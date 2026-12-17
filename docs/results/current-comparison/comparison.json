@@ -1,0 +1,29 @@
+{
+  "observed_at": "2026-12-17T17:06:52.253243+00:00",
+  "scope": "One fixed finite Appendix A experiment; no general model ranking",
+  "baseline": {
+    "status": "passed",
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "regret_gap": 0.6150479326113306,
+    "receipt": "baseline.json"
+  },
+  "local": {
+    "status": "failed_source_review",
+    "model": "qwen3-coder:30b",
+    "run_id": "paper2bench-adam-local-comparison-v1",
+    "receipt": "local-model.json"
+  },
+  "cloud": {
+    "status": "blocked",
+    "reason": "Agent Lab foundation provider UNCONFIGURED; no cloud inference performed"
+  },
+  "mac_repository_binding": {
+    "status": "blocked",
+    "reason": "Current Mac inventory only enrolls swarm-adapter-verifier; no repository-enrollment mutation is exposed. Paper2Bench ID cannot be fabricated."
+  },
+  "complete": false
+}

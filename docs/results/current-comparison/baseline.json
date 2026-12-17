@@ -1,0 +1,223 @@
+{
+  "assurance": {
+    "evidence_authority": "trusted_controller_and_installed_scorers",
+    "method_fidelity": "curator_attested_for_exact_submission",
+    "scope": "only_the_frozen_question_datasets_and_protocol",
+    "source_fidelity": "curator_attested_not_automatically_proven"
+  },
+  "attempt_id": "b812413375a94a448c6384eb5bd29cbe",
+  "child_run_ids": [
+    "c95f7fd005ac4f02b20cce6cfc0aa5d7",
+    "4860b3ca86354b58ac48b9453d979f09",
+    "3232281aa3e540e09abf457e381810b9"
+  ],
+  "contradictory_faithful_result": false,
+  "coverage": {
+    "applicable_weight": 3.0,
+    "blocked_dependencies": {},
+    "counts": {
+      "error": 0,
+      "fail": 0,
+      "inconclusive": 0,
+      "not_applicable": 0,
+      "not_run": 0,
+      "pass": 3
+    },
+    "coverage": 1.0,
+    "critical_blocked": false,
+    "lower_bound": 1.0,
+    "passed_weight": 3.0,
+    "status": "pass",
+    "unknown_weight": 0.0,
+    "upper_bound": 1.0
+  },
+  "criteria": [
+    {
+      "critical": true,
+      "depends_on": [],
+      "dimension": "execution",
+      "evidence_refs": [
+        "runs/4062cd5975e44520ad1a893aa6b796bc/evidence.jsonl"
+      ],
+      "id": "execution",
+      "kind": "execution",
+      "reason": "controller_observed_clean_execution",
+      "verdict": "pass",
+      "weight": 1
+    },
+    {
+      "critical": true,
+      "depends_on": [
+        "execution"
+      ],
+      "dimension": "implementation_fidelity",
+      "evidence_refs": [
+        "examples/papers/adam-counterexample/SOURCE_REVIEW.md"
+      ],
+      "id": "method-fidelity",
+      "kind": "review",
+      "reason": "curator_review_of_exact_submission",
+      "reviewer": "Automated source-review agent, independent of implementation agent; no external human review",
+      "source_citations": [
+        "adam-update",
+        "amsgrad-update",
+        "cyclic-counterexample"
+      ],
+      "verdict": "pass",
+      "weight": 1
+    },
+    {
+      "aggregation": "equal_weight_mean_of_prespecified_run_values",
+      "comparison": {
+        "difference": 0,
+        "interpretation": "point_agreement_with_declared_tolerance",
+        "reference": 0.6150479326113306,
+        "rule": "absolute_tolerance",
+        "tolerance": 1e-10,
+        "verdict": "pass"
+      },
+      "critical": true,
+      "depends_on": [
+        "execution",
+        "method-fidelity"
+      ],
+      "dimension": "empirical_agreement",
+      "evidence_refs": [
+        "runs/c95f7fd005ac4f02b20cce6cfc0aa5d7/evaluation_report.json",
+        "runs/4860b3ca86354b58ac48b9453d979f09/evaluation_report.json",
+        "runs/3232281aa3e540e09abf457e381810b9/evaluation_report.json"
+      ],
+      "expected_seeds": [
+        0,
+        1,
+        2
+      ],
+      "failed_seeds": [],
+      "id": "finite-agreement",
+      "kind": "metric",
+      "metric_id": "adam_vs_amsgrad_average_regret_gap",
+      "missing_seeds": [],
+      "n_runs": 3,
+      "reason": "prespecified_comparison",
+      "sample_counts": [
+        1,
+        1,
+        1
+      ],
+      "summary": {
+        "confidence_interval": null,
+        "mean": 0.6150479326113306,
+        "n_runs": 3,
+        "sample_standard_deviation": 0.0,
+        "standard_error": 0.0,
+        "uncertainty_status": "not_assessed_without_prespecified_bounds_and_independence",
+        "values": [
+          0.6150479326113306,
+          0.6150479326113306,
+          0.6150479326113306
+        ]
+      },
+      "units": "loss_per_round",
+      "variability_source": "Deterministic optimizer trajectories; seeds exercise fresh execution isolation, not population uncertainty. All outcomes retained.",
+      "verdict": "pass",
+      "weight": 1
+    }
+  ],
+  "dimensions": {
+    "empirical_agreement": "pass",
+    "execution": "pass",
+    "implementation_fidelity": "pass",
+    "transfer": "not_assessed"
+  },
+  "evaluation_protocol": "reproduction/v1",
+  "execution": "pass",
+  "paper_sha256": "75a949b0751e81c490e7eee76efadd1eb8868c64f44275d8d1542a8f42cb7c01",
+  "pass": true,
+  "protocol_id": "reddi-2018-appendix-a-finite-30000-v1",
+  "protocol_sha256": "9e25fa34fb001b77863e70b3b7e5ff5c4c8105e410bea19155ad299fc3fd13f3",
+  "resource_budget": {
+    "limits": {
+      "cpu_seconds": 90,
+      "wall_seconds": 90
+    },
+    "reserved": {},
+    "used": {
+      "cpu_seconds": 8.029330048999952,
+      "wall_seconds": 8.029330048999952
+    }
+  },
+  "run_id": "4062cd5975e44520ad1a893aa6b796bc",
+  "run_state": "succeeded",
+  "schema_version": 1,
+  "scientific_evaluator_protocol": "scientific_criteria/v2",
+  "scientific_reproduction": "pass",
+  "scorer_protocol": "adam_counterexample/v1",
+  "seeds": [
+    {
+      "child_run_id": "c95f7fd005ac4f02b20cce6cfc0aa5d7",
+      "execution": "pass",
+      "metric": {
+        "artifact_sha256": "3a35ef90da97c6032eae457af3c519ded28e07ce3fe3b796b27076f6c5f5f9b2",
+        "evidence_refs": [
+          "runs/c95f7fd005ac4f02b20cce6cfc0aa5d7/evaluation_report.json"
+        ],
+        "id": "adam_vs_amsgrad_average_regret_gap",
+        "n": 1,
+        "origin": "trusted_recomputation",
+        "seed": 0,
+        "status": "succeeded",
+        "units": "loss_per_round",
+        "value": 0.6150479326113306
+      },
+      "seed": 0,
+      "status": "succeeded"
+    },
+    {
+      "child_run_id": "4860b3ca86354b58ac48b9453d979f09",
+      "execution": "pass",
+      "metric": {
+        "artifact_sha256": "3a35ef90da97c6032eae457af3c519ded28e07ce3fe3b796b27076f6c5f5f9b2",
+        "evidence_refs": [
+          "runs/4860b3ca86354b58ac48b9453d979f09/evaluation_report.json"
+        ],
+        "id": "adam_vs_amsgrad_average_regret_gap",
+        "n": 1,
+        "origin": "trusted_recomputation",
+        "seed": 1,
+        "status": "succeeded",
+        "units": "loss_per_round",
+        "value": 0.6150479326113306
+      },
+      "seed": 1,
+      "status": "succeeded"
+    },
+    {
+      "child_run_id": "3232281aa3e540e09abf457e381810b9",
+      "execution": "pass",
+      "metric": {
+        "artifact_sha256": "3a35ef90da97c6032eae457af3c519ded28e07ce3fe3b796b27076f6c5f5f9b2",
+        "evidence_refs": [
+          "runs/3232281aa3e540e09abf457e381810b9/evaluation_report.json"
+        ],
+        "id": "adam_vs_amsgrad_average_regret_gap",
+        "n": 1,
+        "origin": "trusted_recomputation",
+        "seed": 2,
+        "status": "succeeded",
+        "units": "loss_per_round",
+        "value": 0.6150479326113306
+      },
+      "seed": 2,
+      "status": "succeeded"
+    }
+  ],
+  "submission_sha256": "4e4a27a7ca3275a3f37c5a39c131753dc9f84c03c50bb7a204a1b25a8d04d2cc",
+  "task_manifest_sha256": "b1b104f281cabbfbf544e35bdc03b30b67a65265ea6c5b3346f4de9e6a5b958e",
+  "transfer_verdict": "not_assessed",
+  "uncertainty_multiplicity": {
+    "comparisons": 1,
+    "family_confidence_level": 0.95,
+    "policy": "bonferroni_for_metric_intervals"
+  },
+  "verdict": "pass"
+}

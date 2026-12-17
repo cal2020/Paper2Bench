@@ -15,7 +15,14 @@
     "status": "failed_source_review",
     "model": "qwen3-coder:30b",
     "run_id": "paper2bench-adam-local-comparison-v1",
-    "receipt": "local-model.json"
+    "receipt": "local-model.json",
+    "isolated_execution": {
+      "execution": "passed",
+      "method_output": "inconclusive",
+      "evaluation_status": "error",
+      "pass": false,
+      "receipt": "local-execution.json"
+    }
   },
   "cloud": {
     "status": "blocked",

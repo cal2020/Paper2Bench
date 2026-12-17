@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "evaluation_protocol": "method_output/v1",
+  "run_id": "a445fa9f15a84c1f9118af635e61fafa",
+  "attempt_id": "da5d068598d149949d45635039bd3c68",
+  "task_sha256": "582d886463ec63496b8ffb48966917553d99e8b246507bf46dcb89e9f0943e52",
+  "seed": null,
+  "evaluator_sha256": "b72bbd6630cf6a933fac8d325e16810676efd56694841952e6157862e0b7882f",
+  "execution": "pass",
+  "method_output": "inconclusive",
+  "scientific_reproduction": "not_assessed",
+  "evidence": {
+    "execution_result": "attempts/da5d068598d149949d45635039bd3c68/execution_result.json"
+  },
+  "scorer_protocol": "adam_counterexample/v1",
+  "evaluation_error": "BundleError",
+  "evaluation_status": "error",
+  "pass": false,
+  "resource_accounting": {
+    "wall_seconds": 4.450418240000033,
+    "cpu_seconds_upper_bound": 4.450418240000033,
+    "cpu_measurement": "conservative_lifecycle_bound_not_measured_cpu"
+  },
+  "run_state": "succeeded"
+}

@@ -36,6 +36,7 @@ dependencies = [
 [project.optional-dependencies]
 anthropic = ["anthropic>=0.40"]
 dev = ["pytest>=8.0"]
+mcp = ["mcp>=2.3,<2.4"]
 # The reproducibility core is optional and has its own Python 3.11+ CLI guard.
 repro = [
     "pydantic>=2.10,<3; python_version >= '3.11'",

@@ -89,6 +89,14 @@ python3 -m venv .venv
 .venv/bin/python -m paper2bench doctor
 ```
 
+Read an existing local journal over MCP (official Python SDK 2.3.x, extra `.[mcp]`). This does not download a paper, call a model, or create a journal:
+
+```bash
+PAPER2BENCH_JOURNAL=/path/to/journal python -m paper2bench.mcp_server
+```
+
+Tools: `list_runs`, `get_run`, `run_events`, `child_runs`. Fields named like keys or tokens are redacted. Creating runs, reservations and cancellation stay on the journal API.
+
 The remaining upstream installation examples describe the original project and
 do **not** install this checkout's 0.4.0a2 changes:
 

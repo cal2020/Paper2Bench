@@ -100,6 +100,20 @@ class RunJournal:
                                 "reserved": self._reserved(db, run_id)}
             return result
 
+    def summaries(self):
+        """Read-only index. Does not return specs."""
+        with self._transaction() as db:
+            rows = list(db.execute("SELECT id, state, created, updated, spec FROM runs ORDER BY created"))
+        found = []
+        for row in rows:
+            spec = json.loads(row["spec"])
+            found.append({
+                "id": row["id"], "state": row["state"], "created": row["created"],
+                "updated": row["updated"], "kind": spec.get("kind"),
+                "parent_run": spec.get("parent_run"),
+            })
+        return found
+
     def event(self, run_id, kind, payload):
         with self._transaction() as db:
             self._event(db, run_id, kind, payload)

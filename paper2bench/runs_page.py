@@ -165,15 +165,15 @@ _HOMES = (r"(?:[A-Za-z]:)?[\\/]+(?:home|[Uu]sers)[\\/]+(?:[^\\/\n]{1,64}(?=[\\/]
 _SECRETS = re.compile(
     r"-----BEGIN[^-]*PRIVATE KEY-----.*"
     r"|(?<![A-Za-z0-9])(?:sk-(?!learn\b)[\w-]{4,}|[spr]k_(?:live|test)_\w{4,}|gh[oprsu]_[A-Za-z0-9]{10,}|github_pat_\w{10,}|glpat-[\w-]{10,}"
-    r"|(?:hf|gsk|npm|r8)_[A-Za-z0-9]{20,}|(?:xai|nvapi|pypi|tvly)-[\w-]{16,}|xox[a-z]-[\w-]{8,}|A[KS]IA[0-9A-Z]{12,}|AIza[\w-]{20,}"
+    r"|(?:hf|gsk|npm|r8|tgp_v1)_[A-Za-z0-9]{20,}|(?:xai|nvapi|pypi|tvly)-[\w-]{16,}|xox[a-z]-[\w-]{8,}|A[KS]IA[0-9A-Z]{12,}|AIza[\w-]{20,}"
     r"|ya29\.[\w.-]{10,}|eyJ[\w-]{4,}\.[\w-]{4,}(?:\.[\w-]*)?)"
-    r"|(?i:\bbearer\s+[\w.~+/=-]{6,})|(?<=://)[^\s/@]+(?=@)", re.S)
-_ASSIGNED = re.compile(r"(?i)((?:(?:api|access|private)[_-]?key|secret|token(?!s)|passw|passphrase|credential|authorization|cookie)[\w-]*"
+    r"|(?i:\bbearer\s+[\w.~+/=-]{6,})|(?<=://)[^\s/@]+(?=@)|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+", re.S)
+_ASSIGNED = re.compile(r"(?i)((?:(?:api|access|private|account|shared|client|master|signing|encryption|auth|ssh)[_-]?key|secret|token(?!s)|passw|passphrase|credential|authorization|cookie)[\w-]*"
                        r"[\"']?\s*[=:]\s*[\"']?)(?:(?:bearer|basic)\s+)?[^\s\"',;&]+")
 # IDs and digests are most of what a record holds, and match no pattern above.
 _PLAIN_ID = re.compile(r"(?:sha256:|p2b-)?[0-9a-f]{8,64}(?::execution)?")
-# Control characters, and marks that reorder or hide text in a terminal or on a page.
-_UNSEEN = re.compile("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+")
+# Control characters, marks that reorder or hide text in a terminal or on a page, and letters that show nothing.
+_UNSEEN = re.compile("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\xad\u034f\u061c\u115f\u1160\u180e\u3164\uffa0\U000e0000-\U000e01ef]+")
 
 
 @lru_cache(maxsize=8)

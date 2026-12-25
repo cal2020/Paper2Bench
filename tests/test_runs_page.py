@@ -150,7 +150,7 @@ def test_a_file_that_is_no_record_is_named(tmp_path, content, message):
 # Nothing private ----------------------------------------------------------------------------------
 
 SECRETS = ["sk-" + "ant-api03-" + "Zq9" * 9, "ghp_" + "Zq9" * 12, "hf_" + "Zq9" * 11, "AKIA" + "ZQ9X" * 4, "Bearer Zq9.Zq9-Zq9",
-           "password=Zq9Zq9", "api_key: Zq9Zq9", "https://person:Zq9Zq9@host.example/x", "eyJhbGciOi." + "eyJzdWIiZq9.Zq9"]
+           "password=Zq9Zq9", "api_key: Zq9Zq9", "AccountName=x;AccountKey=" + "Zq9" * 12 + "==", "tgp_v1_" + "Zq9" * 10, "Zq9@mail.example", "https://person:Zq9Zq9@host.example/x", "eyJhbGciOi." + "eyJzdWIiZq9.Zq9"]
 PRIVATE = ["/home/zoe/work/client/plan.txt", "/Users/zoe/plan.txt", "C:\\Users\\Zoe Zoe\\work\\plan.txt", "/home/zoe", "file:///home/zoe/a/b/c",
            "see /home/zoe/work/client/deep/plan.txt now", "/data/clients/acme/zoe plan/x.txt"]
 
@@ -182,13 +182,15 @@ def test_secrets_and_home_folders_stay_out_wherever_they_are(tmp_path):
 
 
 @pytest.mark.parametrize("kept", ["sk-learn-digits", "task-12345678", "sha256:07d4824036af", "method_output/v1", "meta-llama/Llama-3.1-8B", "python:3.11-slim",
-                                  "0d5e4a8d578349508a8c1dff180e63e9:execution", "input_tokens", "naïve-模型"])
+                                  "0d5e4a8d578349508a8c1dff180e63e9:execution", "input_tokens", "naïve-模型",
+                                  "team/worker@sha256:07d4824036af", "authoring.keys=3"])
 def test_ordinary_names_are_left_alone(kept):
     assert runs_page._label(kept) == kept
 
 
 def test_text_cannot_steer_a_terminal():
     assert runs_page._text("a\x1b[31mred\x07\u202egnp.exe\u2066 b\nc\ud800") == "a [31mred gnp.exe b c?"
+    assert runs_page._text("fit\u061c\u00ad\u034f\u180e\u3164\uffa0\U000e0041\U000e0100") == "fit"       # Nothing that is there but not seen.
 
 
 # The runs folder is only read ----------------------------------------------------------------------

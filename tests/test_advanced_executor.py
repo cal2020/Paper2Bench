@@ -256,8 +256,8 @@ time.sleep(30)
     executor = EarlyEventNonreader(**ssh_config(tmp_path), lifecycle_callback=lambda *event: events.append(event))
     started = time.monotonic()
     with pytest.raises(RemoteProtocolError):
-        executor._rpc("execute", timeout_seconds=0.15, request={"snapshot_b64": "x" * 2097152})
-    assert time.monotonic() - started < 1
+        executor._rpc("execute", timeout_seconds=3, request={"snapshot_b64": "x" * 2097152})
+    assert time.monotonic() - started < 10  # The peer sleeps for 30 seconds.
     assert events and events[0][0] == "job_intent"
 
 

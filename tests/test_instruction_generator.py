@@ -115,7 +115,7 @@ def test_a_question_with_quotation_marks_does_not_end_the_run(extract):
     assert config["research_question"] == question
 
 
-@pytest.mark.parametrize("reply", ["models: [gpt-4o\ndatasets:\n  - name: QM9\n", "name: QM9\n\tsource: unknown\n"])
+@pytest.mark.parametrize("reply", ["models: [gpt-4o\ndatasets:\n  - name: QM9\n", "name: QM9\n   source: unknown\n"])
 def test_a_reply_that_cannot_be_read_is_returned_for_hand_editing(extract, reply):
     assert extract(reply) == reply.strip()
 
@@ -454,3 +454,22 @@ def test_loaders_are_labelled_when_a_local_only_profile_skips_the_check(hub):
 @pytest.mark.parametrize("mark", ["not_run", ["not_run"], None, {"status": None}])
 def test_an_odd_validation_record_does_not_stop_rendering(mark):
     assert "- QM9: QM9" in lines("paper_type: llm_evaluation\ndatasets: [{name: QM9, loader: load()}]", resource_validation=mark)
+
+
+# -- a config in another wrapping ------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["config", "task_config", "task"])
+def test_a_config_nested_under_one_name_keeps_its_datasets(extract, name):
+    nested = name + ":\n" + "".join("  " + line for line in REPLY.splitlines(keepends=True))
+    assert yaml.safe_load(extract(nested)) == yaml.safe_load(REPLY)
+
+
+def test_a_json_reply_is_a_config_too(extract):
+    import json
+    config = yaml.safe_load(REPLY)
+    assert yaml.safe_load(extract(f"Here it is:\n```json\n{json.dumps(config, indent=2)}\n```\nDone.")) == config
+
+
+def test_a_config_indented_with_tabs_can_be_read(extract):
+    reply = REPLY + "models:\n\tapi:\n\t\t- gpt-4o\n"
+    assert yaml.safe_load(extract(reply)) == {**yaml.safe_load(REPLY), "models": {"api": ["gpt-4o"]}}

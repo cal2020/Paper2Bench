@@ -263,12 +263,13 @@ def extract_yaml_from_pdf(
     )
 
     # Strip markdown fences if present, and any words around a single block
-    blocks = re.findall(r"^```(?:ya?ml)?[ \t]*\r?\n(.*?)\r?\n```[ \t]*$", raw_output, flags=re.MULTILINE | re.DOTALL | re.IGNORECASE)
-    if len(blocks) == 1 and re.search(r"^[A-Za-z_]\w*:", blocks[0], flags=re.MULTILINE):
+    blocks = re.findall(r"^```(?:ya?ml|json)?[ \t]*\r?\n(.*?)\r?\n```[ \t]*$", raw_output, flags=re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    if len(blocks) == 1 and re.search(r"^(?:[A-Za-z_]\w*:|\{)", blocks[0], flags=re.MULTILINE):
         cleaned = blocks[0]
     else:
         cleaned = re.sub(r"^```(?:ya?ml)?\s*\n", "", raw_output, flags=re.MULTILINE)
         cleaned = re.sub(r"\n```\s*$", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"^\t+", lambda tabs: "  " * len(tabs.group(0)), cleaned, flags=re.MULTILINE)  # YAML refuses a tab there.
     cleaned = cleaned.strip()
 
     # "$\beta$" in double quotes would lose its first letter to an escape.
@@ -382,6 +383,10 @@ def _keep_given_values(yaml_text: str, given: dict) -> str:
         config = _load_plain(yaml_text, report=True)
     except yaml.YAMLError:
         return yaml_text
+    if isinstance(config, dict) and len(config) == 1:  # The whole config under one name, such as `config:`.
+        [inner] = config.values()
+        if isinstance(inner, dict) and set(given) & set(inner):
+            config = inner
     if not isinstance(config, dict) or (all(config.get(key) == value for key, value in given.items()) and _reads_as(yaml_text, config)):
         return yaml_text
     return yaml.safe_dump({**given, **config, **given}, sort_keys=False, allow_unicode=True)

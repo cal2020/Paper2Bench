@@ -47,7 +47,7 @@ class DraftFiles:
     They are copied together into a new numbered folder and never moved, so a run that stops
     at any point leaves every earlier file either in its place or in that folder.
     """
-    NAMES = ("task_config.yaml", "instruction.txt", "instruction_gt.txt")
+    NAMES = ("task_config.yaml", "instruction.txt", "instruction_gt.txt", "grounding/requirements.json")
 
     def __init__(self, folder, checkpoint=None):
         self.folder = Path(folder)
@@ -92,6 +92,12 @@ class DraftFiles:
             self._keep()
         self._remember({name: raw})  # First, so that a stop right after the write does not make it look like an earlier file.
         (self.folder / name).write_text(text, encoding="utf-8")
+
+    def before_replacing(self, name, same):
+        """Keep the earlier files before something else replaces this one, unless ``same(path)`` finds its content unchanged."""
+        path = self.folder / name
+        if path.exists() and (name, digest(path.read_bytes())) not in self.safe and not same(path):
+            self._keep()
 
     def write_unusable(self, text):
         """Save a configuration that cannot be used, beside an earlier one instead of over it."""

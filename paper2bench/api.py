@@ -247,6 +247,15 @@ def _run(
             instruction = render(config)
             draft_files.write("instruction.txt", instruction)
         supplement = grounded_authoring.strip_tags(grounded["draft"].plan)
+
+        def same_list(path):
+            # A run also saves other fields with the list, so the file differs even when a corrected list was used as it is.
+            try:
+                return checked_requirements(grounded_authoring.reviewed_requirements(path)["requirements"], index) == extraction["requirements"]
+            except Exception:  # Not readable, or about another paper. Then it is certainly not the same.
+                return False
+
+        draft_files.before_replacing("grounding/requirements.json", same_list)
         files = grounded_authoring.write_artifacts(tasks_dir / "grounding", index, extraction, grounded)
         extras["grounding"] = grounded_authoring.summary(grounded, files)
     instruction_gt = build_instruction_gt(instruction, supplement)

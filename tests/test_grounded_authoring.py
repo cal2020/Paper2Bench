@@ -7,6 +7,7 @@ here is a script: these tests say nothing about how well any real model drafts.
 import copy
 import json
 import re
+import shlex
 import threading
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -690,6 +691,58 @@ def test_command_line_grounds_a_run_and_rechecks_a_hand_edited_draft(tmp_path, m
     assert any("not 50,000" in item["message"] for item in shown["findings"])
     assert "30,000" in (tmp_path / "check.md").read_text()
     assert len(script.calls) == calls  # Checking never calls a model.
+
+
+@pytest.fixture
+def grounded_again(tmp_path, monkeypatch, capsys):
+    """Ground one task several times with the same scripted answers, after its requirements were corrected by hand."""
+    monkeypatch.setattr("paper2bench.pdf_utils._parse_in_worker", lambda data, limits: {"text": CASE["source"], "pages": 3})
+    (tmp_path / "paper.pdf").write_bytes(b"%PDF-1.4 synthetic; text extraction is simulated")
+    task = tmp_path / "output/tasks/study"
+    with model_server(Script(flawed(*RECORDED), [fix_recorded_faults] * 4)) as endpoint:
+        (tmp_path / "runtime.json").write_text(json.dumps(profile(endpoint)))
+
+        def go(*more):
+            capsys.readouterr()
+            code = cli("run", "--pdf", tmp_path / "paper.pdf", "--research-question", CASE["research_question"], "--task-id", "study",
+                       "--runtime-config", tmp_path / "runtime.json", "--output-dir", tmp_path / "output", "--model-runs-dir",
+                       tmp_path / "runs", "--skip-hf-validation", "--ground", *more)
+            return code, capsys.readouterr().err
+
+        assert go()[0] == 0 and go()[0] == 0 and not (task / "earlier").exists()  # The same list twice replaces nothing.
+        saved = task / "grounding/requirements.json"
+        corrected = json.loads(saved.read_text())
+        corrected["requirements"][0]["reason"] = "Corrected by hand."
+        saved.write_text(json.dumps(corrected))
+        yield go, task, saved, saved.read_bytes()
+
+
+def test_a_second_grounded_run_keeps_corrected_requirements(grounded_again):
+    go, task, saved, corrected = grounded_again
+    assert go("--requirements", saved)[0] == 0 and not (task / "earlier").exists()  # The run used that very list.
+    saved.write_bytes(corrected)
+    draft = {name: (task / name).read_bytes() for name in ("task_config.yaml", "instruction.txt", "instruction_gt.txt")}
+    code, err = go()
+    kept = task / "earlier/1"
+    assert code == 0 and (kept / "grounding/requirements.json").read_bytes() == corrected and b"Corrected by hand." not in saved.read_bytes()
+    assert {name: (kept / name).read_bytes() for name in draft} == draft and "grounding/requirements.json" in err and str(kept) in err
+
+
+def test_a_resumed_grounded_run_keeps_corrected_requirements_once(grounded_again, monkeypatch):
+    go, task, saved, corrected = grounded_again
+    real, failed = grounded_authoring.write_artifacts, []
+
+    def once(*args, **kwargs):
+        if not failed:
+            failed.append(True)
+            raise ValueError("Disk problem after every model call")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(grounded_authoring, "write_artifacts", once)
+    code, err = go()
+    assert code == 2 and saved.read_bytes() == corrected
+    assert cli(*shlex.split(re.search(r"Next: paper2bench (.*)", err)[1])) == 0 and saved.read_bytes() != corrected
+    assert [path.name for path in (task / "earlier").iterdir()] == ["1"] and (task / "earlier/1/grounding/requirements.json").read_bytes() == corrected
 
 
 def test_command_line_rejects_ambiguous_grounding_options(tmp_path):

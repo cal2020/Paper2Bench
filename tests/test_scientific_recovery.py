@@ -194,3 +194,21 @@ def test_a_seed_whose_job_was_named_is_never_run_twice(tmp_path):
     with pytest.raises(JournalError, match="reconciled"):
         workflow.resume(report["run_id"], runs_dir=runs, executor=worker)
     assert worker.ran == [0]
+
+
+def test_a_blocked_seed_is_only_run_again_when_it_had_no_job(tmp_path):
+    class Refused(LosesOneSeed):
+        def execute(self, request):
+            result = super().execute(request)
+            if request.seed == 1:  # It had a job, whatever the worker says about it.
+                return ExecutionResult("blocked", None, "", "", 0.01, evidence=result.evidence)
+            return result
+
+    task, curator = make_task(tmp_path)
+    worker, runs = Refused(None), tmp_path / "runs"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(workflow, "never_started", lambda journal, run: False)
+        report = execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=runs)
+    journal = RunJournal(runs)
+    child = next(run for run in journal.children(report["run_id"]) if run["spec"]["seed"] == 1)
+    assert child["state"] == "blocked" and not workflow.never_started(journal, child)

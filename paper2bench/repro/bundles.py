@@ -116,10 +116,16 @@ def export_bundle(engine, run_id: str, destination: str | Path) -> Path:
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Exclusive creation prevents accidentally overwriting an existing research artifact.
-    with zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("manifest.json", manifest_bytes)
-        for ref, data in sorted(blobs.items()):
-            archive.writestr(f"artifacts/{ref}", data)
+    archive = zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED)
+    try:
+        with archive:
+            archive.writestr("manifest.json", manifest_bytes)
+            for ref, data in sorted(blobs.items()):
+                archive.writestr(f"artifacts/{ref}", data)
+    except BaseException:
+        # This call created the file. A partial one would block the next attempt.
+        destination.unlink(missing_ok=True)
+        raise
     return destination
 
 

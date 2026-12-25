@@ -1,0 +1,1450 @@
+{
+ "schema_version": 1,
+ "kind": "paper2bench-runs/v1",
+ "generated_at": "2026-12-25T05:20:00Z",
+ "journal": "runs",
+ "totals": {
+  "runs": 12,
+  "active": 2,
+  "attention": 4,
+  "by_state": {
+   "blocked": 1,
+   "cancelled": 1,
+   "failed": 2,
+   "pending": 1,
+   "reconciling": 1,
+   "running": 1,
+   "succeeded": 5
+  }
+ },
+ "runs": [
+  {
+   "id": "75133213f43e4819a7a790af05b243d5",
+   "kind": "model_authoring",
+   "state": "failed",
+   "active": false,
+   "created": 1798176176.273442,
+   "updated": 1798176176.2796736,
+   "parent": null,
+   "children": [],
+   "attention": "The run failed. Open its report for the output.",
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run 75133213f43e4819a7a790af05b243d5 --runs-dir runs"
+    },
+    {
+     "label": "Try again",
+     "command": "paper2bench resume --run 75133213f43e4819a7a790af05b243d5 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Seed",
+     "value": 0
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "input_tokens",
+     "label": "Input tokens",
+     "limit": 400000,
+     "used": 81234,
+     "reserved": 0
+    },
+    {
+     "name": "output_tokens",
+     "label": "Output tokens",
+     "limit": 60000,
+     "used": 9120,
+     "reserved": 0
+    },
+    {
+     "name": "requests",
+     "label": "Model requests",
+     "limit": 40,
+     "used": 7,
+     "reserved": 0
+    }
+   ],
+   "attempts": [
+    {
+     "id": "8e7827a4d72b446b867b4af0ef9bf624",
+     "state": "failed",
+     "created": 1798176176.2746851,
+     "updated": 1798176176.2796736,
+     "reason": null,
+     "error_type": "ProviderError"
+    }
+   ],
+   "evaluation": null,
+   "events": [
+    {
+     "at": 1798176176.273724,
+     "kind": "created",
+     "detail": {
+      "parent_run": null
+     }
+    },
+    {
+     "at": 1798176176.2750006,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "8e7827a4d72b446b867b4af0ef9bf624",
+      "idempotency_key": "8e7827a4d72b446b867b4af0ef9bf624"
+     }
+    },
+    {
+     "at": 1798176176.2762992,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "8e7827a4d72b446b867b4af0ef9bf624:execution"
+     }
+    },
+    {
+     "at": 1798176176.2775207,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "8e7827a4d72b446b867b4af0ef9bf624",
+      "container": "p2b-75133213"
+     }
+    },
+    {
+     "at": 1798176176.2788274,
+     "kind": "budget_settled",
+     "detail": {
+      "key": "8e7827a4d72b446b867b4af0ef9bf624:execution",
+      "overrun": false
+     }
+    },
+    {
+     "at": 1798176176.2799888,
+     "kind": "failed",
+     "detail": {
+      "attempt_id": "8e7827a4d72b446b867b4af0ef9bf624"
+     }
+    }
+   ]
+  },
+  {
+   "id": "d0ae25cf298d43d59d2a0c46ef71d252",
+   "kind": "execution",
+   "state": "succeeded",
+   "active": false,
+   "created": 1798176176.2630703,
+   "updated": 1798176176.2691925,
+   "parent": "eee945da7ff3404a821aee963339de1b",
+   "children": [],
+   "attention": null,
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run d0ae25cf298d43d59d2a0c46ef71d252 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 2
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    }
+   ],
+   "attempts": [
+    {
+     "id": "cdd6e4c8368549c398b0081de7176170",
+     "state": "succeeded",
+     "created": 1798176176.264211,
+     "updated": 1798176176.2691925,
+     "reason": null,
+     "error_type": null
+    }
+   ],
+   "evaluation": {
+    "profile": "method_output/v1",
+    "pass": true,
+    "execution": "pass",
+    "method_output": "pass",
+    "scientific_reproduction": "not_assessed",
+    "evaluation_status": "complete",
+    "metrics": [
+     {
+      "name": "mse",
+      "value": 0.0
+     },
+     {
+      "name": "threshold",
+      "value": 0.0001
+     }
+    ],
+    "seeds": []
+   },
+   "events": [
+    {
+     "at": 1798176176.2633617,
+     "kind": "created",
+     "detail": {
+      "parent_run": "eee945da7ff3404a821aee963339de1b"
+     }
+    },
+    {
+     "at": 1798176176.2645679,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "cdd6e4c8368549c398b0081de7176170",
+      "idempotency_key": "cdd6e4c8368549c398b0081de7176170"
+     }
+    },
+    {
+     "at": 1798176176.2658362,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "cdd6e4c8368549c398b0081de7176170:execution"
+     }
+    },
+    {
+     "at": 1798176176.2670224,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "cdd6e4c8368549c398b0081de7176170",
+      "container": "p2b-d0ae25cf"
+     }
+    },
+    {
+     "at": 1798176176.2682407,
+     "kind": "budget_settled",
+     "detail": {
+      "key": "cdd6e4c8368549c398b0081de7176170:execution",
+      "overrun": false
+     }
+    },
+    {
+     "at": 1798176176.2694995,
+     "kind": "succeeded",
+     "detail": {
+      "attempt_id": "cdd6e4c8368549c398b0081de7176170"
+     }
+    }
+   ]
+  },
+  {
+   "id": "b0ad82e1f9654dc6a6c025721dd0e636",
+   "kind": "execution",
+   "state": "succeeded",
+   "active": false,
+   "created": 1798176176.2552772,
+   "updated": 1798176176.261789,
+   "parent": "eee945da7ff3404a821aee963339de1b",
+   "children": [],
+   "attention": null,
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run b0ad82e1f9654dc6a6c025721dd0e636 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 1
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    }
+   ],
+   "attempts": [
+    {
+     "id": "fbc2378906a745d58dd51141d54c026d",
+     "state": "succeeded",
+     "created": 1798176176.2566068,
+     "updated": 1798176176.261789,
+     "reason": null,
+     "error_type": null
+    }
+   ],
+   "evaluation": {
+    "profile": "method_output/v1",
+    "pass": true,
+    "execution": "pass",
+    "method_output": "pass",
+    "scientific_reproduction": "not_assessed",
+    "evaluation_status": "complete",
+    "metrics": [
+     {
+      "name": "mse",
+      "value": 0.0
+     },
+     {
+      "name": "threshold",
+      "value": 0.0001
+     }
+    ],
+    "seeds": []
+   },
+   "events": [
+    {
+     "at": 1798176176.2555575,
+     "kind": "created",
+     "detail": {
+      "parent_run": "eee945da7ff3404a821aee963339de1b"
+     }
+    },
+    {
+     "at": 1798176176.2569244,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "fbc2378906a745d58dd51141d54c026d",
+      "idempotency_key": "fbc2378906a745d58dd51141d54c026d"
+     }
+    },
+    {
+     "at": 1798176176.2582786,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "fbc2378906a745d58dd51141d54c026d:execution"
+     }
+    },
+    {
+     "at": 1798176176.2595067,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "fbc2378906a745d58dd51141d54c026d",
+      "container": "p2b-b0ad82e1"
+     }
+    },
+    {
+     "at": 1798176176.2608957,
+     "kind": "budget_settled",
+     "detail": {
+      "key": "fbc2378906a745d58dd51141d54c026d:execution",
+      "overrun": false
+     }
+    },
+    {
+     "at": 1798176176.2621353,
+     "kind": "succeeded",
+     "detail": {
+      "attempt_id": "fbc2378906a745d58dd51141d54c026d"
+     }
+    }
+   ]
+  },
+  {
+   "id": "94eed11d915f493d8ad9bb00a4e14c42",
+   "kind": "execution",
+   "state": "succeeded",
+   "active": false,
+   "created": 1798176176.2465782,
+   "updated": 1798176176.2536995,
+   "parent": "eee945da7ff3404a821aee963339de1b",
+   "children": [],
+   "attention": null,
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run 94eed11d915f493d8ad9bb00a4e14c42 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 0
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    }
+   ],
+   "attempts": [
+    {
+     "id": "3903566cc1654b89bf106630ca35f23a",
+     "state": "succeeded",
+     "created": 1798176176.2485704,
+     "updated": 1798176176.2536995,
+     "reason": null,
+     "error_type": null
+    }
+   ],
+   "evaluation": {
+    "profile": "method_output/v1",
+    "pass": true,
+    "execution": "pass",
+    "method_output": "pass",
+    "scientific_reproduction": "not_assessed",
+    "evaluation_status": "complete",
+    "metrics": [
+     {
+      "name": "mse",
+      "value": 0.0
+     },
+     {
+      "name": "threshold",
+      "value": 0.0001
+     }
+    ],
+    "seeds": []
+   },
+   "events": [
+    {
+     "at": 1798176176.246894,
+     "kind": "created",
+     "detail": {
+      "parent_run": "eee945da7ff3404a821aee963339de1b"
+     }
+    },
+    {
+     "at": 1798176176.2488964,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "3903566cc1654b89bf106630ca35f23a",
+      "idempotency_key": "3903566cc1654b89bf106630ca35f23a"
+     }
+    },
+    {
+     "at": 1798176176.2501853,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "3903566cc1654b89bf106630ca35f23a:execution"
+     }
+    },
+    {
+     "at": 1798176176.251221,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "3903566cc1654b89bf106630ca35f23a",
+      "container": "p2b-94eed11d"
+     }
+    },
+    {
+     "at": 1798176176.2522411,
+     "kind": "budget_settled",
+     "detail": {
+      "key": "3903566cc1654b89bf106630ca35f23a:execution",
+      "overrun": false
+     }
+    },
+    {
+     "at": 1798176176.2540445,
+     "kind": "succeeded",
+     "detail": {
+      "attempt_id": "3903566cc1654b89bf106630ca35f23a"
+     }
+    }
+   ]
+  },
+  {
+   "id": "eee945da7ff3404a821aee963339de1b",
+   "kind": "scientific",
+   "state": "succeeded",
+   "active": false,
+   "created": 1798176176.241242,
+   "updated": 1798176176.2721055,
+   "parent": null,
+   "children": [
+    "94eed11d915f493d8ad9bb00a4e14c42",
+    "b0ad82e1f9654dc6a6c025721dd0e636",
+    "d0ae25cf298d43d59d2a0c46ef71d252"
+   ],
+   "attention": null,
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run eee945da7ff3404a821aee963339de1b --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 0
+    },
+    {
+     "label": "Evaluation",
+     "value": "reproduction/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 600,
+     "used": 13.5,
+     "reserved": 0
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 600,
+     "used": 13.5,
+     "reserved": 0
+    }
+   ],
+   "attempts": [
+    {
+     "id": "220faa9f31454f2f924b50b48b45f2c4",
+     "state": "succeeded",
+     "created": 1798176176.2425795,
+     "updated": 1798176176.2721055,
+     "reason": null,
+     "error_type": null
+    }
+   ],
+   "evaluation": {
+    "profile": "reproduction/v1",
+    "pass": true,
+    "execution": "pass",
+    "method_output": "not_run",
+    "scientific_reproduction": "pass",
+    "evaluation_status": "complete",
+    "metrics": [],
+    "seeds": [
+     {
+      "seed": 0,
+      "status": "succeeded",
+      "run": "94eed11d915f493d8ad9bb00a4e14c42"
+     },
+     {
+      "seed": 1,
+      "status": "succeeded",
+      "run": "b0ad82e1f9654dc6a6c025721dd0e636"
+     },
+     {
+      "seed": 2,
+      "status": "succeeded",
+      "run": "d0ae25cf298d43d59d2a0c46ef71d252"
+     }
+    ]
+   },
+   "events": [
+    {
+     "at": 1798176176.2415311,
+     "kind": "created",
+     "detail": {
+      "parent_run": null
+     }
+    },
+    {
+     "at": 1798176176.2429004,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "220faa9f31454f2f924b50b48b45f2c4",
+      "idempotency_key": "220faa9f31454f2f924b50b48b45f2c4"
+     }
+    },
+    {
+     "at": 1798176176.2443092,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "220faa9f31454f2f924b50b48b45f2c4:execution"
+     }
+    },
+    {
+     "at": 1798176176.2454505,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "220faa9f31454f2f924b50b48b45f2c4",
+      "container": "p2b-eee945da"
+     }
+    },
+    {
+     "at": 1798176176.2711248,
+     "kind": "budget_settled",
+     "detail": {
+      "key": "220faa9f31454f2f924b50b48b45f2c4:execution",
+      "overrun": true
+     }
+    },
+    {
+     "at": 1798176176.2725146,
+     "kind": "succeeded",
+     "detail": {
+      "attempt_id": "220faa9f31454f2f924b50b48b45f2c4"
+     }
+    }
+   ]
+  },
+  {
+   "id": "192bc41c67534906a9717c95544d6bc4",
+   "kind": "execution",
+   "state": "pending",
+   "active": true,
+   "created": 1798176176.2388427,
+   "updated": 1798176176.2388427,
+   "parent": null,
+   "children": [],
+   "attention": null,
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run 192bc41c67534906a9717c95544d6bc4 --runs-dir runs"
+    },
+    {
+     "label": "Stop it",
+     "command": "paper2bench cancel --run 192bc41c67534906a9717c95544d6bc4 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 0
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 60,
+     "used": 0,
+     "reserved": 0
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 60,
+     "used": 0,
+     "reserved": 0
+    }
+   ],
+   "attempts": [],
+   "evaluation": null,
+   "events": [
+    {
+     "at": 1798176176.2391114,
+     "kind": "created",
+     "detail": {
+      "parent_run": null
+     }
+    }
+   ]
+  },
+  {
+   "id": "8bbac670ce964eba8f7059c81dc825e3",
+   "kind": "execution",
+   "state": "running",
+   "active": true,
+   "created": 1798176176.2343462,
+   "updated": 1798176176.2354722,
+   "parent": null,
+   "children": [],
+   "attention": null,
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run 8bbac670ce964eba8f7059c81dc825e3 --runs-dir runs"
+    },
+    {
+     "label": "Stop it",
+     "command": "paper2bench cancel --run 8bbac670ce964eba8f7059c81dc825e3 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 0
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 60,
+     "used": 0,
+     "reserved": 4.5
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 60,
+     "used": 0,
+     "reserved": 4.5
+    }
+   ],
+   "attempts": [
+    {
+     "id": "666949f81f714cdbaa792edd577199c0",
+     "state": "submission_intent",
+     "created": 1798176176.2354722,
+     "updated": 1798176176.2354722,
+     "reason": null,
+     "error_type": null
+    }
+   ],
+   "evaluation": null,
+   "events": [
+    {
+     "at": 1798176176.2346213,
+     "kind": "created",
+     "detail": {
+      "parent_run": null
+     }
+    },
+    {
+     "at": 1798176176.2357993,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "666949f81f714cdbaa792edd577199c0",
+      "idempotency_key": "666949f81f714cdbaa792edd577199c0"
+     }
+    },
+    {
+     "at": 1798176176.237105,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "666949f81f714cdbaa792edd577199c0:execution"
+     }
+    },
+    {
+     "at": 1798176176.2380412,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "666949f81f714cdbaa792edd577199c0",
+      "container": "p2b-8bbac670"
+     }
+    }
+   ]
+  },
+  {
+   "id": "1df743a52e134c499d70fa835a04fe45",
+   "kind": "execution",
+   "state": "cancelled",
+   "active": false,
+   "created": 1798176176.2265837,
+   "updated": 1798176176.233215,
+   "parent": null,
+   "children": [],
+   "attention": null,
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run 1df743a52e134c499d70fa835a04fe45 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 0
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    }
+   ],
+   "attempts": [
+    {
+     "id": "658dde05c75a4953a7c74dbd5aefef90",
+     "state": "cancelled",
+     "created": 1798176176.2277238,
+     "updated": 1798176176.233215,
+     "reason": "cancelled",
+     "error_type": null
+    }
+   ],
+   "evaluation": null,
+   "events": [
+    {
+     "at": 1798176176.2269058,
+     "kind": "created",
+     "detail": {
+      "parent_run": null
+     }
+    },
+    {
+     "at": 1798176176.2280211,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "658dde05c75a4953a7c74dbd5aefef90",
+      "idempotency_key": "658dde05c75a4953a7c74dbd5aefef90"
+     }
+    },
+    {
+     "at": 1798176176.229153,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "658dde05c75a4953a7c74dbd5aefef90:execution"
+     }
+    },
+    {
+     "at": 1798176176.230221,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "658dde05c75a4953a7c74dbd5aefef90",
+      "container": "p2b-1df743a5"
+     }
+    },
+    {
+     "at": 1798176176.2312055,
+     "kind": "budget_settled",
+     "detail": {
+      "key": "658dde05c75a4953a7c74dbd5aefef90:execution",
+      "overrun": false
+     }
+    },
+    {
+     "at": 1798176176.2322705,
+     "kind": "cancellation_requested",
+     "detail": {}
+    },
+    {
+     "at": 1798176176.233512,
+     "kind": "cancelled",
+     "detail": {
+      "attempt_id": "658dde05c75a4953a7c74dbd5aefef90"
+     }
+    }
+   ]
+  },
+  {
+   "id": "e31ea3f5dd314dab9c4d7a25242aa5d2",
+   "kind": "execution",
+   "state": "blocked",
+   "active": false,
+   "created": 1798176176.2190897,
+   "updated": 1798176176.2249858,
+   "parent": null,
+   "children": [],
+   "attention": "The run could not be prepared, so nothing was executed.",
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run e31ea3f5dd314dab9c4d7a25242aa5d2 --runs-dir runs"
+    },
+    {
+     "label": "Try again",
+     "command": "paper2bench resume --run e31ea3f5dd314dab9c4d7a25242aa5d2 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 0
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    }
+   ],
+   "attempts": [
+    {
+     "id": "ed61d567070842948d467520b99b958c",
+     "state": "blocked",
+     "created": 1798176176.2202349,
+     "updated": 1798176176.2249858,
+     "reason": "preparation_failed",
+     "error_type": "BundleError"
+    }
+   ],
+   "evaluation": null,
+   "events": [
+    {
+     "at": 1798176176.2193587,
+     "kind": "created",
+     "detail": {
+      "parent_run": null
+     }
+    },
+    {
+     "at": 1798176176.220545,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "ed61d567070842948d467520b99b958c",
+      "idempotency_key": "ed61d567070842948d467520b99b958c"
+     }
+    },
+    {
+     "at": 1798176176.2219152,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "ed61d567070842948d467520b99b958c:execution"
+     }
+    },
+    {
+     "at": 1798176176.2229397,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "ed61d567070842948d467520b99b958c",
+      "container": "p2b-e31ea3f5"
+     }
+    },
+    {
+     "at": 1798176176.2241206,
+     "kind": "budget_settled",
+     "detail": {
+      "key": "ed61d567070842948d467520b99b958c:execution",
+      "overrun": false
+     }
+    },
+    {
+     "at": 1798176176.2252798,
+     "kind": "blocked",
+     "detail": {
+      "attempt_id": "ed61d567070842948d467520b99b958c"
+     }
+    }
+   ]
+  },
+  {
+   "id": "9ea8ac40c5ad46b3bd48962aeb70db42",
+   "kind": "execution",
+   "state": "reconciling",
+   "active": false,
+   "created": 1798176176.2130024,
+   "updated": 1798176176.218061,
+   "parent": null,
+   "children": [],
+   "attention": "The outcome is unknown. Check the worker, then reconcile this run.",
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run 9ea8ac40c5ad46b3bd48962aeb70db42 --runs-dir runs"
+    },
+    {
+     "label": "Check the worker",
+     "command": "paper2bench reconcile --run 9ea8ac40c5ad46b3bd48962aeb70db42 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 0
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 60,
+     "used": 0,
+     "reserved": 4.5
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 60,
+     "used": 0,
+     "reserved": 4.5
+    }
+   ],
+   "attempts": [
+    {
+     "id": "480fcfb1fe2347529df9c47f509df93d",
+     "state": "reconciling",
+     "created": 1798176176.21464,
+     "updated": 1798176176.218061,
+     "reason": "ExecutorError",
+     "error_type": null
+    }
+   ],
+   "evaluation": null,
+   "events": [
+    {
+     "at": 1798176176.2132864,
+     "kind": "created",
+     "detail": {
+      "parent_run": null
+     }
+    },
+    {
+     "at": 1798176176.2149687,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "480fcfb1fe2347529df9c47f509df93d",
+      "idempotency_key": "480fcfb1fe2347529df9c47f509df93d"
+     }
+    },
+    {
+     "at": 1798176176.2161963,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "480fcfb1fe2347529df9c47f509df93d:execution"
+     }
+    },
+    {
+     "at": 1798176176.217278,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "480fcfb1fe2347529df9c47f509df93d",
+      "container": "p2b-9ea8ac40"
+     }
+    },
+    {
+     "at": 1798176176.218351,
+     "kind": "reconciling",
+     "detail": {
+      "attempt_id": "480fcfb1fe2347529df9c47f509df93d"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a5b16265e45440ec886f0365f9e8cf93",
+   "kind": "execution",
+   "state": "failed",
+   "active": false,
+   "created": 1798176176.2022092,
+   "updated": 1798176176.210812,
+   "parent": null,
+   "children": [],
+   "attention": "The run failed. Open its report for the output.",
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run a5b16265e45440ec886f0365f9e8cf93 --runs-dir runs"
+    },
+    {
+     "label": "Try again",
+     "command": "paper2bench resume --run a5b16265e45440ec886f0365f9e8cf93 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 0
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    }
+   ],
+   "attempts": [
+    {
+     "id": "90fdb0d8dc3a4393aa9e75d3c903986c",
+     "state": "failed",
+     "created": 1798176176.203257,
+     "updated": 1798176176.210812,
+     "reason": null,
+     "error_type": null
+    }
+   ],
+   "evaluation": {
+    "profile": "method_output/v1",
+    "pass": false,
+    "execution": "fail",
+    "method_output": "not_run",
+    "scientific_reproduction": "not_assessed",
+    "evaluation_status": "complete",
+    "metrics": [],
+    "seeds": []
+   },
+   "events": [
+    {
+     "at": 1798176176.202486,
+     "kind": "created",
+     "detail": {
+      "parent_run": null
+     }
+    },
+    {
+     "at": 1798176176.2035308,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "90fdb0d8dc3a4393aa9e75d3c903986c",
+      "idempotency_key": "90fdb0d8dc3a4393aa9e75d3c903986c"
+     }
+    },
+    {
+     "at": 1798176176.2047467,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "90fdb0d8dc3a4393aa9e75d3c903986c:execution"
+     }
+    },
+    {
+     "at": 1798176176.206906,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "90fdb0d8dc3a4393aa9e75d3c903986c",
+      "container": "p2b-a5b16265"
+     }
+    },
+    {
+     "at": 1798176176.20908,
+     "kind": "budget_settled",
+     "detail": {
+      "key": "90fdb0d8dc3a4393aa9e75d3c903986c:execution",
+      "overrun": false
+     }
+    },
+    {
+     "at": 1798176176.2111318,
+     "kind": "failed",
+     "detail": {
+      "attempt_id": "90fdb0d8dc3a4393aa9e75d3c903986c"
+     }
+    }
+   ]
+  },
+  {
+   "id": "0d5e4a8d578349508a8c1dff180e63e9",
+   "kind": "execution",
+   "state": "succeeded",
+   "active": false,
+   "created": 1798176176.1944573,
+   "updated": 1798176176.200966,
+   "parent": null,
+   "children": [],
+   "attention": null,
+   "commands": [
+    {
+     "label": "Show this run",
+     "command": "paper2bench status --run 0d5e4a8d578349508a8c1dff180e63e9 --runs-dir runs"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Task",
+     "value": "linear-fit/task_manifest.json"
+    },
+    {
+     "label": "Seed",
+     "value": 0
+    },
+    {
+     "label": "Evaluation",
+     "value": "method_output/v1"
+    },
+    {
+     "label": "Image",
+     "value": "sha256:07d4824036af"
+    },
+    {
+     "label": "Attempts allowed",
+     "value": 3
+    }
+   ],
+   "budget": [
+    {
+     "name": "cpu_seconds",
+     "label": "CPU time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    },
+    {
+     "name": "wall_seconds",
+     "label": "Wall time (seconds)",
+     "limit": 60,
+     "used": 4.5,
+     "reserved": 0
+    }
+   ],
+   "attempts": [
+    {
+     "id": "7622644637c64501999a058198645a9e",
+     "state": "succeeded",
+     "created": 1798176176.1960049,
+     "updated": 1798176176.200966,
+     "reason": null,
+     "error_type": null
+    }
+   ],
+   "evaluation": {
+    "profile": "method_output/v1",
+    "pass": true,
+    "execution": "pass",
+    "method_output": "pass",
+    "scientific_reproduction": "not_assessed",
+    "evaluation_status": "complete",
+    "metrics": [
+     {
+      "name": "mse",
+      "value": 0.0
+     },
+     {
+      "name": "threshold",
+      "value": 0.0001
+     }
+    ],
+    "seeds": []
+   },
+   "events": [
+    {
+     "at": 1798176176.1947434,
+     "kind": "created",
+     "detail": {
+      "parent_run": null
+     }
+    },
+    {
+     "at": 1798176176.1964314,
+     "kind": "submission_intent",
+     "detail": {
+      "attempt_id": "7622644637c64501999a058198645a9e",
+      "idempotency_key": "7622644637c64501999a058198645a9e"
+     }
+    },
+    {
+     "at": 1798176176.1978962,
+     "kind": "budget_reserved",
+     "detail": {
+      "key": "7622644637c64501999a058198645a9e:execution"
+     }
+    },
+    {
+     "at": 1798176176.198918,
+     "kind": "job_intent",
+     "detail": {
+      "attempt_id": "7622644637c64501999a058198645a9e",
+      "container": "p2b-0d5e4a8d"
+     }
+    },
+    {
+     "at": 1798176176.2000642,
+     "kind": "budget_settled",
+     "detail": {
+      "key": "7622644637c64501999a058198645a9e:execution",
+      "overrun": false
+     }
+    },
+    {
+     "at": 1798176176.20127,
+     "kind": "succeeded",
+     "detail": {
+      "attempt_id": "7622644637c64501999a058198645a9e"
+     }
+    }
+   ]
+  }
+ ]
+}

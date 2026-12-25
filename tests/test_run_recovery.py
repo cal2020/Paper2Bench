@@ -258,6 +258,13 @@ def test_a_cancelled_run_is_not_resumed_and_the_message_says_why(tmp_path, task,
         workflow.resume(run_id, executor=Worker(), runs_dir=runs)
 
 
+def test_an_unknown_parent_is_refused_before_anything_is_recorded(tmp_path, task):
+    worker = Worker()
+    with pytest.raises(JournalError, match="Unknown run ID"):
+        workflow.execute(task, executor=worker, runs_dir=tmp_path / "runs", parent_run="a" * 32)
+    assert RunJournal(tmp_path / "runs").summaries() == [] and worker.calls == 0
+
+
 def test_inspecting_a_scientific_run_skips_a_seed_that_never_started(tmp_path, monkeypatch):
     from test_scientific_runs import Worker as SeedWorker, make_task
     from paper2bench.scientific_runs import execute_scientific

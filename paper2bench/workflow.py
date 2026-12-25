@@ -129,6 +129,8 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     total_cpu = (context.config.budgets.get("experiments", {}).get("cpu_seconds", total_wall * limits["cpus"])
                  if context else total_wall * limits["cpus"])
     journal = RunJournal(runs_dir)
+    # An unknown parent fails here, before a run or a reservation is recorded for it.
+    owned_by_scientific_parent = bool(parent_run and journal.get(parent_run)["spec"].get("kind") == "scientific")
     spec = {"task": str(path), "task_sha256": task_hash,
             "kind": "execution", "seed": seed, "executor_config": frozen_executor,
             "evaluation_bundle": str(Path(evaluation_bundle).resolve()) if curator else None,
@@ -195,7 +197,6 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
             "reason": "cancelled" if state == "cancelled" else "budget_exhausted"})
         raise error
     stop = threading.Event()
-    owned_by_scientific_parent = bool(parent_run and journal.get(parent_run)["spec"].get("kind") == "scientific")
 
     def monitor_cancel():
         while not stop.wait(0.2):

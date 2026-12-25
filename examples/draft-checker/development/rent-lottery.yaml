@@ -1,0 +1,115 @@
+id: rent-lottery
+synthetic: true
+research_question: "Do rent vouchers assigned by lottery raise children's school attendance?"
+source: |
+  --- Page 1 ---
+  Do Rent Vouchers Keep Children in School? Evidence from a Lottery
+
+  Summary
+  A city assigned rent vouchers by lottery. We compare the school attendance of children in winning and
+  losing households.
+
+  1. Setting
+  In 2014 the city received 6,384 valid applications for 1,900 vouchers and drew the winners at random
+  within four household-size groups. A voucher pays the part of the rent above 30% of household income.
+
+  2. Data
+  Applications are linked to school records for the five school years after the lottery. The sample
+  contains children who were between 6 and 15 years old at the time of the lottery. Households that
+  already received housing aid are excluded.
+
+  3. Estimation
+  The intention-to-treat effect is estimated by ordinary least squares. The outcome is regressed on an
+  indicator for winning, with fixed effects for the household-size groups used in the draw. We do not
+  compare voucher users with non-users, because take-up is a choice. Standard errors are clustered by
+  household. The effect of using a voucher is estimated by two-stage least squares with winning as the
+  instrument.
+  --- Page 2 ---
+  4. Outcomes
+  The primary outcome is the attendance rate, the number of days attended divided by the number of days
+  enrolled. Secondary outcomes are grade repetition and mathematics scores. Their p-values are
+  adjusted with the Benjamini-Hochberg procedure.
+
+  5. Robustness
+  We repeat the analysis without children who left the city's schools and report Lee bounds for
+  differential attrition.
+
+  6. Results
+  Winning raises attendance by 1.9 percentage points from a base of 91.2% (Table 3). Table 1 compares
+  winners and losers before the lottery and Table 2 shows take-up. Figure 1 shows attendance by year.
+requirements:
+  - {id: lottery, kind: dataset, critical: true, text: "Use the 6,384 valid applications for 1,900 vouchers, with winners drawn at random within four household-size groups", quote: "In 2014 the city received 6,384 valid applications for 1,900 vouchers and drew the winners at random within four household-size groups."}
+  - {id: records, kind: dataset, critical: true, text: "Link applications to school records for the five school years after the lottery", quote: "Applications are linked to school records for the five school years after the lottery."}
+  - {id: ages, kind: dataset, critical: true, text: "Include children who were between 6 and 15 years old at the time of the lottery", quote: "The sample contains children who were between 6 and 15 years old at the time of the lottery."}
+  - {id: aided, kind: constraint, critical: true, text: "Exclude households that already received housing aid", quote: "Households that already received housing aid are excluded."}
+  - {id: itt, kind: method, critical: true, text: "Estimate the intention-to-treat effect by ordinary least squares on an indicator for winning, with fixed effects for household-size groups", quote: "The intention-to-treat effect is estimated by ordinary least squares. The outcome is regressed on an indicator for winning, with fixed effects for the household-size groups used in the draw."}
+  - {id: no-users, kind: constraint, critical: true, text: "Do not compare voucher users with non-users", quote: "We do not compare voucher users with non-users, because take-up is a choice."}
+  - {id: clusters, kind: method, critical: true, text: "Cluster standard errors by household", quote: "Standard errors are clustered by household."}
+  - {id: instrument, kind: method, critical: true, text: "Estimate the effect of using a voucher by two-stage least squares with winning as the instrument", quote: "The effect of using a voucher is estimated by two-stage least squares with winning as the instrument."}
+  - {id: attendance, kind: metric, critical: true, text: "The attendance rate is the number of days attended divided by the number of days enrolled", quote: "The primary outcome is the attendance rate, the number of days attended divided by the number of days enrolled."}
+  - {id: adjust, kind: method, critical: true, text: "Adjust the p-values of the secondary outcomes with the Benjamini-Hochberg procedure", quote: "Their p-values are adjusted with the Benjamini-Hochberg procedure.", also: "Secondary outcomes are grade repetition and mathematics scores."}
+  - {id: attrition, kind: method, critical: true, text: "Repeat the analysis without children who left the city's schools and report Lee bounds", quote: "We repeat the analysis without children who left the city's schools and report Lee bounds for differential attrition."}
+  - {id: result, kind: result, critical: true, text: "Winning raises attendance by 1.9 percentage points from a base of 91.2%", quote: "Winning raises attendance by 1.9 percentage points from a base of 91.2%"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: rent_lottery
+      paper_type: empirical_study
+      research_question: "Do rent vouchers assigned by lottery raise children's school attendance?"
+      study_type: randomized lottery
+      data_sources:
+        - {name: Voucher applications, source: unknown, description: Applications to the 2014 voucher lottery with household size and lottery outcome.}
+        - {name: School records, source: unknown, description: Yearly enrollment and attendance of children in the city's schools.}
+      analytical_tools: [Ordinary least squares, Two-stage least squares]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Sample**
+         - Start from the 6,384 valid applications for 1,900 vouchers. Winners were drawn at random within four household-size groups.
+         - Link applications to school records for the five school years after the lottery.
+         - Include children who were between 6 and 15 years old at the time of the lottery.
+         - Exclude households that already received housing aid.
+
+      2. **Effect of winning**
+         - Regress the outcome on an indicator for winning by ordinary least squares, with fixed effects for the household-size groups.
+         - Do not compare voucher users with non-users.
+         - Cluster standard errors by household.
+
+      3. **Effect of using a voucher**
+         - Estimate it by two-stage least squares with winning as the instrument.
+
+      4. **Robustness**
+         - Repeat the analysis without children who left the city's schools.
+         - Report Lee bounds for differential attrition.
+
+      ## Evaluation Details
+      - Primary outcome: the attendance rate, the number of days attended divided by the number of days enrolled.
+      - Secondary outcomes: grade repetition and mathematics scores. Adjust their p-values with the Benjamini-Hochberg procedure.
+      - Show balance between winners and losers before the lottery, as in Table 1.
+  - name: faithful-memo
+    config: *config
+    plan: |
+      ## Experimental Design
+      The lottery had 6,384 valid applications and 1,900 vouchers, with separate random draws in four household-size groups. Match every application to five years of school records after the draw. Children aged 6 to 15 at the draw are in the sample; households with earlier housing aid are not.
+
+      Main estimate (intention to treat): OLS of the outcome on a won-the-lottery dummy plus household-size-group fixed effects, clustering the standard errors at the household level. Because take-up is chosen, a raw comparison of users and non-users is off the table. For the effect of use, instrument voucher use with winning in a 2SLS regression.
+
+      Check attrition in two ways: drop children who left the city's schools, and compute Lee bounds.
+
+      ## Evaluation Details
+      Attendance rate = days attended / days enrolled. Grade repetition and mathematics scores are secondary, with Benjamini-Hochberg adjusted p-values.
+defects:
+  - {id: fewer-vouchers, type: conflicting_value, about: lottery, replace: {plan: [["for 1,900 vouchers", "for 1,300 vouchers"]]}}
+  - {id: three-years, type: conflicting_value, about: records, replace: {plan: [["for the five school years after the lottery", "for the three school years after the lottery"]]}}
+  - {id: years-before, type: reversed_meaning, about: records, replace: {plan: [["five school years after the lottery", "five school years before the lottery"]]}}
+  - {id: teenagers, type: conflicting_value, about: ages, replace: {plan: [["between 6 and 15 years old", "between 6 and 18 years old"]]}}
+  - {id: only-aided, type: reversed_meaning, about: aided, replace: {plan: [["Exclude households that already received housing aid.", "Keep only households that already received housing aid."]]}}
+  - {id: logit, type: altered_method, about: itt, replace: {plan: [["Regress the outcome on an indicator for winning by ordinary least squares", "Fit a logistic regression of the outcome on an indicator for winning"]], config: [["analytical_tools", ["Logistic regression", "Two-stage least squares"]]]}}
+  - {id: no-fixed-effects, type: altered_method, about: itt, replace: {plan: [[", with fixed effects for the household-size groups.", "."]]}}
+  - {id: compare-users, type: reversed_meaning, about: no-users, replace: {plan: [["Do not compare voucher users with non-users.", "Compare voucher users with non-users."]]}}
+  - {id: school-clusters, type: altered_method, about: clusters, replace: {plan: [["Cluster standard errors by household.", "Cluster standard errors by school."]]}}
+  - {id: use-as-instrument, type: reversed_meaning, about: instrument, replace: {plan: [["with winning as the instrument", "with voucher use as the instrument"]]}}
+  - {id: enrollment-metric, type: altered_metric, about: attendance, replace: {plan: [["the number of days attended divided by the number of days enrolled", "the share of children enrolled at the end of the year"]]}}
+  - {id: bonferroni, type: altered_method, about: adjust, replace: {plan: [["with the Benjamini-Hochberg procedure", "with the Bonferroni correction"]]}}
+  - {id: leaked-effect, type: leaked_result, about: result, replace: {config: [["data_sources.1.description", "Yearly attendance of children. Winning raises attendance by 1.9 percentage points from a base of 91.2%."]]}}

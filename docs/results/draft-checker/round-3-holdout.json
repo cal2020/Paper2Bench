@@ -1,7 +1,7 @@
 {
   "round": 3,
   "checker_commit": "86cb68a",
-  "note": "First and only run of the checker frozen at this commit on papers written after the freeze. This is the figure to quote. The four papers then moved to the development set; later fixes are not reflected here.",
+  "note": "First and only run of the checker frozen at this commit on papers written after the freeze. The four papers then moved to the development set; later fixes are not reflected here.",
   "schema_version": 1,
   "protocol": "draft-grounding/v1",
   "corpus": "holdout",

@@ -910,11 +910,6 @@ def drops_only(required, written):
 _UNIVERSAL = re.compile(r"\b(?:all|every|each|everyone|whether or not|regardless|any)\b", re.I)
 
 
-def universal(text):
-    """Whether a passage claims every case: "all", "each", "regardless"."""
-    return bool(_UNIVERSAL.search(text))
-
-
 def adds_only(required, written):
     """A new restriction where the source includes every case."""
     limits = re.search(r"\b(?:only|solely|exclusively)\b(?!\s+(?:then|after|once|when|now|later|afterwards?)\b)", written, re.I)

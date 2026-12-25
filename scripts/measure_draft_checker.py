@@ -2,10 +2,15 @@
 
     python scripts/measure_draft_checker.py examples/draft-checker/development
     python scripts/measure_draft_checker.py examples/draft-checker/holdout -o result.json
+    python scripts/measure_draft_checker.py --rounds -o docs/results/draft-checker/track-record.json
 
 Reported separately:
   false alarms  errors and warnings raised on drafts written to be faithful
   detection     planted mistakes that raise a new error, and those that only warn
+
+``--rounds`` runs no checker. It reads the five recorded runs on papers the checker had
+never seen and counts how often each kind of finding was right. That decides which kinds
+block a draft: see ``blocks`` and ``TRACK_RECORD`` in paper2bench/grounding.py.
 
 The papers and drafts are original synthetic text. Results describe this checker on
 these cases. They are not a measurement of any model or of published papers.
@@ -15,8 +20,9 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import yaml
@@ -24,8 +30,18 @@ import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from paper2bench.evidence import index_text, locate_quote  # noqa: E402
-from paper2bench.grounding import GROUNDING_PROTOCOL, SourceView, audit_draft, requirement_labels  # noqa: E402
+from paper2bench.grounding import GROUNDING_PROTOCOL, SourceView, audit_draft, blocks, requirement_labels  # noqa: E402
 from paper2bench.instruction_generator import render_instruction  # noqa: E402
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RECORDS = ROOT / "docs/results/draft-checker"
+PAPERS = ROOT / "examples/draft-checker/development"      # The papers of a round moved here once it was scored.
+ROUNDS = (1, 2, 3, 4, 5)
+FACTS = frozenset({"conflicting_value", "fabricated_value", "fabricated_name", "wrong_reference", "leaked_result", "omitted"})
+# Findings about a value, name or reference itself; any other finding is about a requirement.
+DIRECT = frozenset({"conflicting_value", "unsupported_value", "unsupported_name", "unknown_reference", "result_leak",
+                    "unverified_identifier", "wrong_unit"})
 
 
 def load_case(path):
@@ -94,20 +110,17 @@ def measure(directory):
                    and before.get(item["fingerprint"]) != item["severity"]]
             errors = [item for item in new if item["severity"] == "error"]
             target = labels.get(defect.get("about"))
-            direct = {"conflicting_value", "unsupported_value", "unsupported_name", "unknown_reference", "result_leak",
-                      "unverified_identifier", "wrong_unit"}
-            on_target = [item for item in new if item["requirement"] == target or item["code"] in direct]
+            on_target = [item for item in new if item["requirement"] == target or item["code"] in DIRECT]
             outcome = ("error" if errors and any(item["severity"] == "error" for item in on_target)
                        else "warning" if on_target else "off_target" if new else "missed")
             planted.append({"case": case["id"], "defect": defect["id"], "type": defect["type"],
-                            "recorded": bool(defect.get("recorded")), "expected": defect.get("severity", "error"),
-                            "outcome": outcome, "findings": [f"{item['severity']} {item['code']}: {item['message']}" for item in new]})
-    detected = [item for item in planted if item["outcome"] == "error" or item["outcome"] == item["expected"]]
+                            "recorded": bool(defect.get("recorded")), "outcome": outcome, "findings": [f"{item['severity']} {item['code']}: {item['message']}" for item in new]})
     by_type = {}
     for item in planted:
-        entry = by_type.setdefault(item["type"], {"planted": 0, "detected": 0})
+        entry = by_type.setdefault(item["type"], {"planted": 0, "error": 0, "warning": 0})
         entry["planted"] += 1
-        entry["detected"] += item in detected
+        if item["outcome"] in entry:
+            entry[item["outcome"]] += 1
     return {"schema_version": 1, "protocol": GROUNDING_PROTOCOL, "corpus": Path(directory).name, "synthetic": True,
             "papers": len({item["case"] for item in faithful}),
             "faithful_drafts": {"drafts": len(faithful), "errors": sum(item["errors"] for item in faithful),
@@ -115,9 +128,149 @@ def measure(directory):
                                 "statements_supported": sum(item["statements_supported"] for item in faithful),
                                 "critical_requirements": sum(item["critical_requirements"] for item in faithful),
                                 "critical_requirements_reflected": sum(item["critical_requirements_reflected"] for item in faithful)},
-            "planted_mistakes": {"planted": len(planted), "detected": len(detected),
-                                 "outcomes": dict(Counter(item["outcome"] for item in planted)), "by_type": by_type},
+            "planted_mistakes": {"planted": len(planted), "outcomes": dict(Counter(item["outcome"] for item in planted)), "by_type": by_type},
             "faithful": faithful, "planted": planted}
+
+
+# -- the recorded rounds -------------------------------------------------------------
+
+# A record holds the message of a finding, not its rule. Rules are told apart by how their messages began in those runs.
+_RULES = {
+    "reversed_meaning": [
+        ("denial", "The paper rules this out"), ("limit", "The paper makes "), ("exchanged", 'The paper says ".*?" here;'),
+        ("opposite", "The paper says "), ("unit", "The paper uses "), ("function", "The paper applies "), ("sign", "The paper gives "),
+        ("traded", "The draft gives "), ("order", "The draft swaps "), ("only_added", "The paper covers every case"),
+        ("only_dropped", "The paper limits this"), ("lost_clause", "Nothing nearby reflects "), ("lost_detail", "The draft leaves out "),
+        ("metric", "The paper measures ")],
+    "incomplete_requirement": [("missing", ".* It is missing "), ("other_name", ".* It names .*, which the paper never mentions"),
+                               ("wording", ".* Check the wording against the quote")]}
+_NAME_LISTS = re.compile(r"(?:proposed_method\.name|baselines|analytical_tools|models\.api|(?:datasets|data_sources)(?:\[|\.)[0-9]+\]?\.name)\b")
+
+
+def _mentions(text, wanted):
+    return re.search(r"(?<![\w.])" + re.escape(wanted) + r"(?!\w|\.[0-9])", text) is not None
+
+
+def recorded_findings(entry, case):
+    """Findings of one recorded audit as (severity, kind, right, critical), with the kinds of paper2bench/grounding.py.
+
+    A finding is right when a planted mistake raised it and it is about that mistake: it names the same requirement,
+    or flags a value, name or reference. Nothing raised on a correct plan is right.
+    """
+    defect = next((item for item in case["defects"] if item["id"] == entry.get("defect")), None)
+    edits = defect["replace"] if defect else {}
+    removed = [old for old, _ in edits.get("plan", [])]
+    written = [new for _, new in edits.get("plan", [])] + [yaml.safe_dump(new) for place, new in edits.get("config", []) if not _NAME_LISTS.match(place)]
+    seen = Counter()
+    for text in entry["findings"] if defect else entry["alarms"]:
+        severity, code, place, message = re.match(r"(\w+) (\w+)(?: (line [0-9]+|[^\s:]+))?: (.*)", text, re.S).groups()
+        rule = next(rule for rule, start in _RULES[code] if re.match(start, message, re.S)) if code in _RULES else ""
+        if code == "unsupported_name" and severity == "warning":
+            name = message.removeprefix("The paper does not mention ").removesuffix(".")
+            # The same name can be flagged in running text and again in a list of names, in that order.
+            in_text = not _NAME_LISTS.match(place) if place else "," not in name and seen[text] < sum(_mentions(new, name) for new in written)
+            rule = "in_text" if in_text else "reworded"
+        seen[text] += 1
+        label = re.search(r"\bR(?:EQ-)?([0-9]+): ", message)
+        about = case["requirements"][int(label[1]) - 1] if label else None
+        value = message.split(" ")[0]
+        right = defect is not None and (
+            code in DIRECT or about is not None and about["id"] == defect.get("about")
+            # "10 appears in the paper, but not about this" is right when the mistake put that 10 there.
+            or code == "value_out_of_context" and any(_mentions(new, value) for new in written) and not any(_mentions(old, value) for old in removed))
+        yield severity, f"{code}:{rule}" if rule else code, right, about is None or about["critical"]
+
+
+def load_rounds():
+    cases = {}
+    for path in sorted(PAPERS.glob("*.yaml")):
+        case = yaml.safe_load(path.read_text(encoding="utf-8"))
+        cases[case["id"]] = case
+    loaded = []
+    for number in ROUNDS:
+        record = json.loads((RECORDS / f"round-{number}-holdout.json").read_text(encoding="utf-8"))
+        plans = [(item["case"], list(recorded_findings(item, cases[item["case"]]))) for item in record["faithful"]]
+        mistakes = [(item, list(recorded_findings(item, cases[item["case"]]))) for item in record["planted"]]
+        for item, found in mistakes:
+            if caught(found, None) != {"off_target": "missed"}.get(item["outcome"], item["outcome"]):
+                raise ValueError(f"round {number}, {item['case']}/{item['defect']}: this reading of the record disagrees with its outcome")
+        loaded.append({"round": number, "plans": plans, "mistakes": mistakes})
+    return loaded
+
+
+def count_kinds(rounds):
+    """How often each kind of finding was right and wrong, and on how many papers it was right."""
+    kinds, papers = defaultdict(Counter), defaultdict(set)
+    for entry in rounds:
+        for _, found in entry["plans"]:
+            for _, kind, _, _ in found:
+                kinds[kind]["on_correct_plans"] += 1
+        for item, found in entry["mistakes"]:
+            for _, kind, right, _ in found:
+                kinds[kind]["right" if right else "about_something_else"] += 1
+                if right:
+                    papers[kind].add(item["case"])
+    rows = [{"kind": kind, "right": counts["right"], "wrong": counts["on_correct_plans"] + counts["about_something_else"],
+             "wrong_on_correct_plans": counts["on_correct_plans"], "papers": len(papers[kind])} for kind, counts in kinds.items()]
+    rows = [dict(row, blocks=blocks(row["right"], row["wrong"], row["papers"])) for row in rows]
+    return sorted(rows, key=lambda row: (not row["blocks"], -row["right"] / (row["right"] + row["wrong"]), -row["right"], row["kind"]))
+
+
+def graded(finding, blocking):
+    """The severity a recorded finding has now, or had then when no list of blocking kinds is given."""
+    severity, kind, _, critical = finding
+    return severity if blocking is None else "error" if critical and kind in blocking else "warning"
+
+
+def caught(found, blocking):
+    grades = {graded(item, blocking) for item in found if item[2]}
+    return "error" if "error" in grades else "warning" if grades else "missed"
+
+
+def outcome(rounds, blocking):
+    """What a reader is told: how planted mistakes were caught, and what correct plans were accused of."""
+    result = {}
+    for name, wanted in (("mistakes", lambda kind: True), ("facts", lambda kind: kind in FACTS), ("wording", lambda kind: kind not in FACTS)):
+        counts = Counter(caught(found, blocking) for entry in rounds for item, found in entry["mistakes"] if wanted(item["type"]))
+        result[name] = {"caught_as_error": counts["error"], "caught_as_warning": counts["warning"], "missed": counts["missed"]}
+    plans = [[graded(item, blocking) for item in found] for entry in rounds for _, found in entry["plans"]]
+    result["correct_plans"] = {"plans": len(plans), "false_errors": sum(grades.count("error") for grades in plans),
+                               "false_warnings": sum(grades.count("warning") for grades in plans),
+                               "blocked": sum("error" in grades for grades in plans), "without_a_finding": sum(not grades for grades in plans)}
+    return result
+
+
+def _add(parts):
+    return {name: dict(sum((Counter(part[name]) for part in parts), Counter({key: 0 for key in parts[0][name]}))) for name in parts[0]}
+
+
+def track_record():
+    """Count the recorded rounds and grade them again: with the list they give, and with each round left out of its own list."""
+    rounds = load_rounds()
+    kinds = count_kinds(rounds)
+    blocking = {row["kind"] for row in kinds if row["blocks"]}
+    left_out = [outcome([entry], {row["kind"] for row in count_kinds([other for other in rounds if other is not entry]) if row["blocks"]})
+                for entry in rounds]
+    rows = [{"round": entry["round"], "as_recorded": outcome([entry], None), "now": outcome([entry], blocking),
+             "now_judged_by_the_other_rounds": other} for entry, other in zip(rounds, left_out)]
+    return {"schema_version": 1, "synthetic": True, "rounds": list(ROUNDS), "rule": " ".join(blocks.__doc__.split()), "kinds": kinds,
+            "totals": {"as_recorded": outcome(rounds, None), "now": outcome(rounds, blocking), "now_judged_by_the_other_rounds": _add(left_out)},
+            "by_round": rows}
+
+
+def print_track_record(result):
+    print("| Kind of finding | Right | Wrong | Papers it was right on | Blocks |\n|---|---|---|---|---|")
+    for row in result["kinds"]:
+        print(f"| `{row['kind']}` | {row['right']} | {row['wrong']} | {row['papers']} | {'yes' if row['blocks'] else 'no'} |")
+    print()
+    for name, total in result["totals"].items():
+        print_outcome(name.replace("_", " "), total["mistakes"], total["correct_plans"])
+        print("    " + "; ".join(f"{group} {total[group]['caught_as_error']}/{total[group]['caught_as_warning']}/{total[group]['missed']}" for group in ("facts", "wording")))
+
+
+def print_outcome(name, mistakes, plans):
+    print(f"  {name}: {sum(mistakes.values())} mistakes, {mistakes['caught_as_error']} caught as an error, {mistakes['caught_as_warning']} as a warning, "
+          f"{mistakes['missed']} missed; {plans['plans']} correct plans, {plans['false_errors']} false errors, {plans['false_warnings']} false warnings")
 
 
 def dump(result):
@@ -134,18 +287,29 @@ def dump(result):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("corpus", type=Path)
+    parser.add_argument("corpus", type=Path, nargs="?")
+    parser.add_argument("--rounds", action="store_true", help="count the recorded rounds instead of running the checker")
     parser.add_argument("-o", "--output", type=Path)
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv)
+    if args.rounds == bool(args.corpus):
+        parser.error("name a folder of papers or pass --rounds")
+    if args.rounds:
+        result = track_record()
+        if args.output:
+            args.output.write_text(dump(result), encoding="utf-8")
+        print_track_record(result)
+        return result
     result = measure(args.corpus)
     if args.output:
         args.output.write_text(dump(result), encoding="utf-8")
     faithful, planted = result["faithful_drafts"], result["planted_mistakes"]
     print(f"{result['corpus']}: {result['papers']} papers")
-    print(f"  faithful drafts: {faithful['errors']} false errors, {faithful['warnings']} warnings across {faithful['drafts']} drafts; "
-          f"{faithful['critical_requirements_reflected']}/{faithful['critical_requirements']} critical requirements reflected")
-    print(f"  planted mistakes: {planted['detected']}/{planted['planted']} detected {planted['outcomes']}")
+    outcomes = Counter(planted["outcomes"])
+    print_outcome("this checker", {"caught_as_error": outcomes["error"], "caught_as_warning": outcomes["warning"],
+                                   "missed": outcomes["missed"] + outcomes["off_target"]},       # Pointing elsewhere is a miss.
+                  {"plans": faithful["drafts"], "false_errors": faithful["errors"], "false_warnings": faithful["warnings"]})
+    print(f"  correct plans: {faithful['critical_requirements_reflected']}/{faithful['critical_requirements']} critical requirements reflected")
     if args.verbose:
         for item in result["faithful"]:
             for alarm in item["alarms"]:

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from paper2bench.evidence import index_text
-from paper2bench.grounding import GroundingError, SourceView, audit_draft, report_markdown
+from paper2bench.grounding import TRACK_RECORD, GroundingError, SourceView, audit_draft, blocks, report_markdown
 from paper2bench.instruction_generator import render_instruction
 from paper2bench.source_facts import (acronyms, attachments, converted, cuts_number, denies, exchanged, forbidden, is_negated, lex, limit_of,
                                       locators, opposite_wording, same_filter, stem, swapped_order, swapped_values, term, unit_of)
@@ -98,23 +98,23 @@ def test_faithful_draft_is_clean_and_every_value_carries_a_source_quote(index):
         assert spans[entry["span_id"]][entry["start"]:entry["end"]] == entry["quote"]
 
 
-@pytest.mark.parametrize(("old", "new", "code", "message"), [
-    ("learning rate of 0.01", "learning rate of 0.05", "conflicting_value", "gives 0.01 for this setting, not 0.05"),
-    ("batch size of 256", "batch size of 64", "conflicting_value", "not 64"),
-    ("a random forest of 500 trees", "a random forest of 100 trees", "conflicting_value", "500"),
-    ("for 45 min", "for 45 h", "wrong_unit", "in minutes, not hours"),
-    ("(Table 1)", "(Table 4)", "unknown_reference", "no table 4, only table 1."),
-    ("- Heat the sample for 45 min at 350 K.", "- Heat the sample for 45 min at 350 K, then cool it for 77 min.", "unsupported_value", "never states 77"),
-    ("0.1 / sqrt(t)", "0.1", "incomplete_requirement", "missing sqrt"),
-    ("Decay the step size as 0.1 / sqrt(t).", "Use a constant step size of 0.1.", "reversed_meaning", "constant"),
-    ("Do not use dropout.", "Use dropout after every layer.", "reversed_meaning", "rules this out"),
-    ("for at most 30 epochs", "for at least 30 epochs", "reversed_meaning", "a maximum"),
-    ("- Mean absolute error on the test set.", "- Accuracy on the test set.", "reversed_meaning", "measures mean absolute error"),
-    (" Do not use dropout.", "", "omitted_requirement", "Use no dropout"),
+@pytest.mark.parametrize(("old", "new", "kind", "severity", "message"), [
+    ("learning rate of 0.01", "learning rate of 0.05", "conflicting_value", "error", "gives 0.01 for this setting, not 0.05"),
+    ("batch size of 256", "batch size of 64", "conflicting_value", "error", "not 64"),
+    ("a random forest of 500 trees", "a random forest of 100 trees", "conflicting_value", "error", "500"),
+    ("for 45 min", "for 45 h", "wrong_unit", "error", "in minutes, not hours"),
+    ("(Table 1)", "(Table 4)", "unknown_reference", "error", "no table 4, only table 1."),
+    ("- Heat the sample for 45 min at 350 K.", "- Heat the sample for 45 min at 350 K, then cool it for 77 min.", "unsupported_value", "error", "never states 77"),
+    ("0.1 / sqrt(t)", "0.1", "incomplete_requirement:missing", "warning", "missing sqrt"),
+    ("Decay the step size as 0.1 / sqrt(t).", "Use a constant step size of 0.1.", "reversed_meaning:opposite", "warning", "constant"),
+    ("Do not use dropout.", "Use dropout after every layer.", "reversed_meaning:denial", "warning", "rules this out"),
+    ("for at most 30 epochs", "for at least 30 epochs", "reversed_meaning:limit", "warning", "a maximum"),
+    ("- Mean absolute error on the test set.", "- Accuracy on the test set.", "reversed_meaning:metric", "error", "measures mean absolute error"),
+    (" Do not use dropout.", "", "omitted_requirement", "warning", "Use no dropout"),
 ])
-def test_each_kind_of_mistake_is_named_with_its_line(index, old, new, code, message):
+def test_each_kind_of_mistake_is_named_with_its_line(index, old, new, kind, severity, message):
     assert PLAN.count(old) == 1
-    found = [item for item in errors(audit(index, plan=PLAN.replace(old, new))) if item["code"] == code]
+    found = [item for item in flagged(audit(index, plan=PLAN.replace(old, new))) if (item["kind"], item["severity"]) == (kind, severity)]
     assert any(message in item["message"] for item in found), found
     if found[0]["line"]:
         assert new.split("\n")[0][:12].strip("- ") in PLAN.replace(old, new).splitlines()[found[0]["line"] - 1]
@@ -174,19 +174,19 @@ def test_requirement_that_overstates_its_own_quote_cannot_judge_a_draft(index):
 def test_unresolved_critical_requirement_must_be_declared_in_the_draft(index):
     open_item = {"id": "seed", "kind": "hyperparameter", "text": "The random seed", "status": "unresolved", "critical": True,
                  "reason": "The paper gives no seed", "evidence": []}
-    assert any(item["code"] == "unresolved_requirement" for item in errors(audit(index, items=requirements(index) + [open_item])))
+    assert any(item["code"] == "unresolved_requirement" for item in flagged(audit(index, items=requirements(index) + [open_item])))
     stated = audit(index, items=requirements(index) + [open_item], plan=PLAN + "- Random seed: [uncertain]\n")
-    assert not errors(stated)
+    assert not flagged(stated)
 
 
 def test_citation_tags_must_exist_and_fit_their_line(index):
     unknown = audit(index, plan=PLAN + "- Clean up afterwards. [REQ-99]\n")
-    assert any(item["code"] == "unknown_requirement" for item in errors(unknown))
+    assert any(item["code"] == "unknown_requirement" for item in flagged(unknown))
     wrong = audit(index, plan=PLAN + "\n## Notes\n\nWash the glassware.\nDry it overnight.\nLabel the flasks. [REQ-1]\nStore them.\nClose the lab.\nGo home.\n")
-    assert any(item["code"] == "mislabelled_citation" for item in errors(wrong))
+    assert any(item["code"] == "mislabelled_citation" for item in flagged(wrong))
     # A tag cannot stand in for the content it points at.
     tagged = PLAN.replace("0.1 / sqrt(t)", "0.1").replace("Decay the step size as 0.1.", "Decay the step size as 0.1. [REQ-3]")
-    assert any(item["requirement"] == "REQ-3" for item in errors(audit(index, plan=tagged)))
+    assert any(item["requirement"] == "REQ-3" for item in flagged(audit(index, plan=tagged)))
 
 
 def test_stale_edited_or_foreign_evidence_is_refused(index):
@@ -200,6 +200,76 @@ def test_stale_edited_or_foreign_evidence_is_refused(index):
     tampered["pages"][0]["text"] = tampered["pages"][0]["text"].replace("0.01", "0.02")
     with pytest.raises(ValueError):
         audit(tampered, items=[])
+
+
+# -- how sure a finding is ------------------------------------------------------------
+
+def test_a_kind_of_finding_blocks_only_after_it_was_right_nine_times_in_ten():
+    assert blocks(9, 1, 3) and not blocks(8, 1, 3)
+    assert not blocks(50, 0, 2)                         # Two papers may share one habit.
+    assert not blocks(0, 0, 0)                          # Never seen is not the same as never wrong.
+
+
+def test_the_record_in_the_checker_is_the_one_counted_from_the_recorded_rounds():
+    counted = _script("measure_draft_checker").track_record()
+    assert counted == json.loads((ROOT / "docs/results/draft-checker/track-record.json").read_text())
+    assert {row["kind"]: (row["right"], row["wrong"], row["papers"]) for row in counted["kinds"]} == TRACK_RECORD
+    # The first-run records say the same as the totals counted from their findings.
+    rounds = [json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text()) for number in range(1, 6)]
+    recorded = counted["totals"]["as_recorded"]
+    assert recorded["mistakes"]["caught_as_error"] == sum(item["planted_mistakes"]["outcomes"]["error"] for item in rounds) == 173
+    assert recorded["correct_plans"]["false_errors"] == sum(item["faithful_drafts"]["errors"] for item in rounds) == 35
+    # Grading again changes how sure a finding sounds, never whether there is one.
+    for total in counted["totals"].values():
+        assert total["mistakes"]["missed"] == recorded["mistakes"]["missed"]
+        assert sum(total["correct_plans"][key] for key in ("false_errors", "false_warnings")) == 35 + 57
+
+
+def test_every_finding_says_how_sure_it_is(index):
+    config = dict(CONFIG, baselines=["random forest", "SchNet"])
+    report = audit(index, config=config, plan=PLAN.replace("0.01", "0.05").replace("Do not use", "Use").replace("(Table 1)", "(Table 4)")
+                   + "- Compare with SMOTE. [REQ-99]\n")
+    assert len({item["kind"] for item in report["findings"]}) >= 6
+    for item in report["findings"]:
+        right, wrong, papers = TRACK_RECORD.get(item["kind"], (0, 0, 0))
+        assert item["record"] == {"right": right, "wrong": wrong} and item["kind"].split(":")[0] == item["code"]
+        assert item["severity"] != "error" or blocks(right, wrong, papers), item
+    text = report_markdown(report)
+    assert "How sure: 20 of 34 right." in text          # A lost "not".
+    assert "How sure: not known." in text               # A tag that names no requirement never came up.
+    assert "The errors block this draft." in text
+
+
+def test_a_draft_with_only_warnings_does_not_read_as_checked(index):
+    report = audit(index, plan=PLAN.replace("Do not use dropout.", "Use dropout after every layer."))
+    assert not errors(report) and report["summary"]["warnings"] == 1
+    assert report["status"] == "warnings"
+    # The requirement is contradicted, so it does not count as reflected either.
+    assert report["summary"]["critical_requirements_reflected"] == report["summary"]["critical_requirements"] - 1
+    text = report_markdown(report)
+    assert "Nothing blocks this draft, but it is not fully checked" in text and "Nothing was flagged" not in text
+    assert "Nothing was flagged. That does not show that the draft is right" in report_markdown(audit(index))
+    # An incomplete extraction outranks warnings: there may be requirements nobody checked.
+    assert audit(index, plan=PLAN.replace("Do not use dropout.", "Use dropout."), extraction={"status": "inconclusive"})["status"] == "inconclusive"
+
+
+def test_check_draft_exits_zero_only_when_nothing_was_flagged(index, tmp_path, capsys):
+    from paper2bench.cli import main
+    task = tmp_path / "task"
+    (task / "grounding").mkdir(parents=True)
+    (task / "grounding/evidence_index.json").write_text(json.dumps(index))
+    (task / "grounding/requirements.json").write_text(json.dumps({"status": "complete", "requirements": requirements(index)}))
+    (task / "task_config.yaml").write_text(json.dumps(CONFIG))
+    (task / "instruction.txt").write_text(render_instruction(CONFIG))
+    for plan, status, code in ((PLAN, "clean", 0), (PLAN.replace("Do not use dropout.", "Use dropout after every layer."), "warnings", 1),
+                               (PLAN.replace("0.01", "0.05"), "findings", 1)):
+        (task / "instruction_gt.txt").write_text(render_instruction(CONFIG) + "\n\n---\n\n" + plan)
+        try:
+            main(["check-draft", "--task", str(task), "-o", str(tmp_path / "check.json")])
+            exited = 0
+        except SystemExit as stop:
+            exited = stop.code or 0
+        assert (json.loads(capsys.readouterr().out)["status"], exited) == (status, code)
 
 
 def test_messages_read_as_sentences():
@@ -339,8 +409,8 @@ def test_a_filter_turned_around_twice_is_the_same_filter():
 
     def check(plan):
         return audit_draft(paper, [item], config={"task_id": "t", "research_question": "q"}, plan=plan)
-    assert not errors(check("- Discard every label with a confidence below 0.7.\n"))
-    assert errors(check("- Discard every label with a confidence above 0.7.\n")) and errors(check("- Keep a label only if its confidence is below 0.7.\n"))
+    assert not flagged(check("- Discard every label with a confidence below 0.7.\n"))
+    assert flagged(check("- Discard every label with a confidence above 0.7.\n")) and flagged(check("- Keep a label only if its confidence is below 0.7.\n"))
 
 
 def test_an_exchanged_word_needs_the_rest_of_the_phrase():
@@ -362,9 +432,11 @@ def test_a_required_value_is_no_rival_of_its_neighbour(index):
     plan = "- Registers: 16 integer registers (2 of them reserved) and 16 floating-point registers.\n- {}\n- Network: MLP (256, 128, 64).\n"
     config = {"task_id": "t", "research_question": "q"}
     restated = audit_draft(paper, items, config=config, plan=plan.format("Arguments always stay in their registers."))
-    assert not errors(restated) and any(item["code"] == "reversed_meaning" for item in restated["findings"])  # A warning, not a repair.
-    assert errors(audit_draft(paper, items, config=config, plan=plan.format("First spill an interval that holds an argument.")))
-    assert errors(audit_draft(paper, items, config=config, plan=plan.format("Never spill an argument.").replace("(256, 128, 64)", "(256, 64, 128)")))
+    softened = [item for item in flagged(restated) if item["code"] == "reversed_meaning"]
+    assert softened and not any(item["repairable"] for item in flagged(restated))       # A question for a person, not for the author model.
+    for wrong in (plan.format("First spill an interval that holds an argument."),
+                  plan.format("Never spill an argument.").replace("(256, 128, 64)", "(256, 64, 128)")):
+        assert any(item["repairable"] for item in flagged(audit_draft(paper, items, config=config, plan=wrong)))
 
 
 # -- the measured record -------------------------------------------------------------
@@ -389,7 +461,9 @@ def test_report_does_not_depend_on_pythons_hash_seed():
             "print(json.dumps(t.audit(index, plan=plan)))")
     outputs = {subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=dict(os.environ, PYTHONHASHSEED=seed), check=True,
                               capture_output=True, text=True).stdout for seed in ("0", "1", "2", "3")}
-    assert len(outputs) == 1 and json.loads(outputs.pop())["summary"]["errors"] >= 5
+    assert len(outputs) == 1
+    summary = json.loads(outputs.pop())["summary"]
+    assert summary["errors"] >= 4 and summary["warnings"] >= 3
 
 
 def test_value_change_measurement_is_reproducible():
@@ -442,7 +516,7 @@ def test_oversized_and_malformed_drafts_are_refused(index):
         with pytest.raises(GroundingError):
             audit_draft(index, [], config=config, plan=PLAN)
     odd = {"proposed_method": "text", "datasets": "QM9", "models": ["x"], "baselines": {"a": 1}, "data_sources": [1, None, {"name": 5}]}
-    assert audit(index, config=odd)["status"] in {"findings", "clean"}
+    assert audit(index, config=odd)["status"] in {"findings", "warnings", "clean"}
 
 
 def test_reviewer_report_cannot_carry_live_markup(index):

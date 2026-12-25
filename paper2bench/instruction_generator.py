@@ -261,12 +261,16 @@ def extract_yaml_from_pdf(
         f"total: {response.total_tokens}  |  provider: {response.provider}"
     )
 
-    # Strip markdown fences if present
-    cleaned = re.sub(r"^```(?:ya?ml)?\s*\n", "", raw_output, flags=re.MULTILINE)
-    cleaned = re.sub(r"\n```\s*$", "", cleaned, flags=re.MULTILINE)
+    # Strip markdown fences if present, and any words around a single block
+    blocks = re.findall(r"^```(?:ya?ml)?[ \t]*\r?\n(.*?)\r?\n```[ \t]*$", raw_output, flags=re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    if len(blocks) == 1 and re.search(r"^[A-Za-z_]\w*:", blocks[0], flags=re.MULTILINE):
+        cleaned = blocks[0]
+    else:
+        cleaned = re.sub(r"^```(?:ya?ml)?\s*\n", "", raw_output, flags=re.MULTILINE)
+        cleaned = re.sub(r"\n```\s*$", "", cleaned, flags=re.MULTILINE)
     cleaned = cleaned.strip()
 
-    cleaned = _quote_unparseable_top_level_scalars(cleaned)
+    cleaned = _quote_unparseable_scalars(cleaned)
     cleaned = _keep_given_values(cleaned, {
         "task_id": task_id, "paper_type": paper_type, "research_question": research_question})
 
@@ -278,33 +282,40 @@ def extract_yaml_from_pdf(
     return cleaned
 
 
-def _quote_unparseable_top_level_scalars(yaml_text: str) -> str:
-    """If the YAML fails to parse, wrap any top-level unquoted scalar value
-    that contains a colon in double quotes and retry. LLMs frequently emit
-    `research_question: RQ1: Do X...` which YAML reads as a nested mapping.
-    """
-    import yaml as _yaml
-    try:
-        _yaml.safe_load(yaml_text)
-        return yaml_text
-    except _yaml.YAMLError:
-        pass
+_SCALAR_LINE = re.compile(r"^(\s*(?:- +)*(?:[A-Za-z_][\w-]*:[ \t]+)?)(\S.*?)[ \t]*$")
 
-    fixed_lines = []
-    for line in yaml_text.splitlines():
-        m = re.match(r'^([A-Za-z_][A-Za-z0-9_]*):[ \t]+(.+?)[ \t]*$', line)
-        if m:
-            key, value = m.group(1), m.group(2)
-            if value and value[0] not in '"\'[{|>&*!' and ':' in value:
-                escaped = value.replace('\\', '\\\\').replace('"', '\\"')
-                line = f'{key}: "{escaped}"'
-        fixed_lines.append(line)
-    candidate = '\n'.join(fixed_lines)
-    try:
-        _yaml.safe_load(candidate)
-        return candidate
-    except _yaml.YAMLError:
-        return yaml_text
+
+def _quote_unparseable_scalars(yaml_text: str) -> str:
+    """If the YAML fails to parse, quote the value on each line the parser
+    stops at and retry. LLMs frequently emit `research_question: RQ1: Do X...`,
+    which YAML reads as a nested mapping, or `description: "QM9" molecules`.
+    Text that still does not parse is returned unchanged.
+    """
+    lines, quoted = yaml_text.splitlines(), set()
+    while True:
+        try:
+            yaml.safe_load("\n".join(lines))
+            return "\n".join(lines) if quoted else yaml_text
+        except yaml.MarkedYAMLError as error:
+            number = error.problem_mark.line if error.problem_mark else len(lines)
+        except yaml.YAMLError:
+            return yaml_text
+        match = _SCALAR_LINE.match(lines[number]) if number < len(lines) and number not in quoted else None
+        if not match or not match.group(1).strip():  # Neither a "key: value" nor a "- item" line.
+            return yaml_text
+        lines[number] = match.group(1) + _quoted(match.group(2))
+        quoted.add(number)
+
+
+def _quoted(value: str) -> str:
+    """The value as one double-quoted YAML string, without quotes it already has around it."""
+    inner = value[1:-1]
+    if value[0] in "\"'" and len(value) > 1 and value.endswith(value[0]):
+        before, another, after = inner.partition(value[0])
+        # `"a "b" c"` is one quoted text; `"a" and "b"` only starts and ends with a quoted word.
+        if not another or not before or before[-1] in " ([-/" or after[:1].isalnum():
+            value = inner
+    return json.dumps(value, ensure_ascii=False)
 
 
 def _keep_given_values(yaml_text: str, given: dict) -> str:

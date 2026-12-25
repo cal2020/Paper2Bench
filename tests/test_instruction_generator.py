@@ -64,3 +64,56 @@ def test_a_given_value_the_model_left_out_is_put_back(extract, line):
     config = yaml.safe_load(extract(REPLY.replace(line, "")))
     assert (config["task_id"], config["research_question"]) == ("widget", QUESTION)
     assert config["proposed_method"]["name"] == "Widget"
+
+
+# -- replies that are not quite the YAML that was asked for ---------------------------
+
+@pytest.mark.parametrize("before, after", [
+    ("Here is the configuration:\n\n", ""), ("", "\n\nLet me know if you want changes."),
+    ("Here is the configuration you asked for.\n\n", "\n\nNote: the paper reports a gain of 12%.\n")])
+def test_words_around_the_fenced_block_are_not_part_of_the_config(extract, before, after):
+    expected = yaml.safe_load(REPLY)
+    assert yaml.safe_load(extract(f"{before}```yaml\n{REPLY}```{after}")) == expected
+
+
+@pytest.mark.parametrize("written, meant", [
+    ("Three parts: train, validation and test", "Three parts: train, validation and test"),
+    ('"Questions "in the wild" from users"', 'Questions "in the wild" from users'),
+    ('"QM9" molecules from "GDB-17"', '"QM9" molecules from "GDB-17"'),
+    ("'The model's own answers'", "The model's own answers"),
+    ("`qm9` as released", "`qm9` as released"),
+    ("[CLS] token states", "[CLS] token states"),
+    (r'"Energies with a $\lambda$ penalty"', r"Energies with a $\lambda$ penalty")])
+def test_a_description_yaml_cannot_read_is_kept_as_text(extract, written, meant):
+    reply = REPLY.replace("description: Small molecules", "description: " + written)
+    with pytest.raises(yaml.YAMLError):
+        yaml.safe_load(reply)
+    config = yaml.safe_load(extract(reply))
+    assert config["datasets"] == [{"name": "QM9", "source": "unknown", "description": meant}]
+
+
+def test_repairing_one_line_leaves_loader_code_and_numbers_alone(extract):
+    reply = REPLY.replace("    source: unknown\n    description: Small molecules\n", """\
+    source: synthetic
+    loader: |
+      def make(n: int) -> dict:
+          return {"a": 1}
+    description: Two columns: a and b
+budget_per_model: 250
+""").replace("    - gate\n", "    - gate: opens and closes: twice\n    - `skip` path\n")
+    config = yaml.safe_load(extract(reply))
+    assert config["datasets"][0]["loader"] == 'def make(n: int) -> dict:\n    return {"a": 1}\n'
+    assert config["datasets"][0]["description"] == "Two columns: a and b"
+    assert config["budget_per_model"] == 250
+    assert config["proposed_method"]["key_components"] == [{"gate": "opens and closes: twice"}, "`skip` path"]
+
+
+def test_a_question_with_quotation_marks_does_not_end_the_run(extract):
+    question = 'Do models "hallucinate" more?'
+    config = yaml.safe_load(extract(REPLY.replace(QUESTION, question), question=question))
+    assert config["research_question"] == question
+
+
+@pytest.mark.parametrize("reply", ["models: [gpt-4o\ndatasets:\n  - name: QM9\n", "name: QM9\n\tsource: unknown\n"])
+def test_a_reply_that_cannot_be_read_is_returned_for_hand_editing(extract, reply):
+    assert extract(reply) == reply.strip()

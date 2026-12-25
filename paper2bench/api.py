@@ -66,9 +66,12 @@ def _slugify(name: str) -> str:
 
 
 def _dates_as_text(value):
-    """YAML reads a bare 2024-05-01 as a date, which the JSON records of a run cannot hold."""
+    """YAML reads a bare 2024-05-01 as a date, which the JSON records of a run cannot hold.
+
+    A bare 5 as the name of a field is a number, which they cannot sort among other names.
+    """
     if isinstance(value, dict):
-        return {key: _dates_as_text(item) for key, item in value.items()}
+        return {str(key): _dates_as_text(item) for key, item in value.items()}
     if isinstance(value, list):
         return [_dates_as_text(item) for item in value]
     return value.isoformat() if isinstance(value, datetime.date) else value

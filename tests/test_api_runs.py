@@ -226,6 +226,14 @@ def test_a_date_in_the_configuration_does_not_end_a_finished_run(author, place):
     assert author.resume().config == result.config
 
 
+def test_a_number_as_the_name_of_a_field_does_not_end_a_run(author):
+    """JSON records sort names, and cannot sort a number among text."""
+    config = {**CONFIG, "splits": {2019: 10, "later": [{5: "five", "six": 6}]}}
+    author.replies["extract"] = [yaml.safe_dump(config, sort_keys=False)]
+    result = author.run(runtime_config=PROFILE)
+    assert yaml.safe_load(result.config_path.read_text())["splits"] == {"2019": 10, "later": [{"5": "five", "six": 6}]}
+
+
 def test_a_resumed_run_is_verified_in_the_image_it_was_started_with(author, monkeypatch):
     monkeypatch.setattr(DockerExecutor, "preflight", lambda self: {"image_id": "sha256:" + "a" * 64})
     used = []

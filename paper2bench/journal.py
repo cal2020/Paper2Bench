@@ -342,11 +342,21 @@ class RunJournal:
     def _amounts(amounts):
         result = {}
         for key, value in amounts.items():
-            if (not isinstance(key, str) or type(value) not in {int, float}
-                    or not math.isfinite(value) or value < 0):
+            try:
+                valid = isinstance(key, str) and type(value) in {int, float} and math.isfinite(value) and value >= 0
+            except OverflowError:  # A whole number too large for a float.
+                valid = False
+            if not valid:
                 raise JournalError("Budget values must be finite nonnegative numbers")
             result[key] = value
         return result
+
+    @staticmethod
+    def _exceeds(total, limit):
+        """Whole numbers are exact. Sums of fractions get room for binary rounding, no more."""
+        if total <= limit:
+            return False
+        return type(total) is int and type(limit) is int or not math.isclose(total, limit, rel_tol=1e-9)
 
     @staticmethod
     def _reserved(db, run_id):
@@ -363,6 +373,8 @@ class RunJournal:
             if existing:
                 if existing["run_id"] != run_id or json.loads(existing["amounts"]) != amounts:
                     raise JournalError("Idempotency key reused for different reservation")
+                if existing["state"] != "reserved":
+                    raise JournalError("Reservation already settled; new work needs a new key")
                 return
             budget = db.execute("SELECT * FROM budgets WHERE run_id=?", (run_id,)).fetchone()
             if budget is None:
@@ -373,7 +385,8 @@ class RunJournal:
             limits, used = json.loads(budget["limits"]), json.loads(budget["used"])
             reserved = self._reserved(db, run_id)
             for dimension, value in amounts.items():
-                if dimension not in limits or used.get(dimension, 0) + reserved.get(dimension, 0) + value > limits[dimension]:
+                if dimension not in limits or self._exceeds(
+                        used.get(dimension, 0) + reserved.get(dimension, 0) + value, limits[dimension]):
                     raise JournalError(f"Budget exhausted or unspecified: {dimension}")
             db.execute("INSERT INTO reservations VALUES (?,?,?,'reserved',NULL)",
                        (key, run_id, _json(amounts)))

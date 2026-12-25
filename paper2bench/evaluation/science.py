@@ -201,6 +201,9 @@ def freeze_protocol(protocol, *, task_manifest, submission_sha256):
                     raise EvaluationError("Tolerance cannot be negative")
             elif "tolerance" in criterion:
                 raise EvaluationError("Threshold comparisons do not use a tolerance")
+            if rule == "equivalence_interval" and ("bounds" not in criterion or not plan["independence_assumption"]):
+                # Without both there is no interval, so every seed would run for a result that stays inconclusive.
+                raise EvaluationError("Interval equivalence needs bounds and an independence assumption")
             if rule == "relative_tolerance" and reference == 0:
                 raise EvaluationError("Zero-reference relative comparison is undefined")
             if "min_samples_per_run" in criterion and (type(criterion["min_samples_per_run"]) is not int or criterion["min_samples_per_run"] < 1):
@@ -249,7 +252,8 @@ def freeze_protocol(protocol, *, task_manifest, submission_sha256):
     if protocol["profile"] == "transfer/v1":
         transformation = _object(protocol.get("transformation"), {"parent_task_sha256", "changed_factors", "expected_outcome_source"},
                                  "transfer transformation", {"parent_task_sha256", "changed_factors", "expected_outcome_source"})
-        _sha(transformation["parent_task_sha256"], "parent task")
+        if _sha(transformation["parent_task_sha256"], "parent task") == protocol["task_manifest_sha256"]:
+            raise EvaluationError("Transfer task is identical to its parent; nothing was changed")
         _references(transformation["changed_factors"], "changed factors")
         if transformation["expected_outcome_source"] != "variant_protocol":
             raise EvaluationError("Transfer result rules must belong to the changed protocol, not the source answer")

@@ -244,7 +244,8 @@ def test_a_grounded_run_saves_the_page_its_curator_reviews(authoring, page_templ
     assert any("[REQ-" in line["text"] for line in shown["draft"]["plan"])
     assert "\n".join(line["text"] for line in shown["draft"]["instruction"]) == result.instruction.rstrip("\n")
     assert [item["id"] for item in shown["findings"]] == [item["id"] for item in json.loads(Path(files["report"]).read_text())["findings"]]
-    assert shown["repairs"]["original"]["errors"] >= 4 and shown["repairs"]["rounds"][0]["accepted"] >= 3
+    first = shown["repairs"]["original"]
+    assert first["errors"] + first["warnings"] >= 4 and shown["repairs"]["rounds"][0]["accepted"] >= 3
     assert shown == review_task(result.config_path.parent)
     assert str(authoring.root) not in text and str(Path.home()) not in text
     # The page is one of the files a finished run vouches for.

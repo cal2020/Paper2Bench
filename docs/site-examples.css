@@ -1,0 +1,380 @@
+/* The scroll-driven walkthrough, the instruction comparison and the example detail pages. Loaded after site-styles.css. */
+
+/* The walkthrough section doesn't use the standard section title — it just
+ * contains the sticky tree-scroll directly. */
+.section.walkthrough-section { padding-top: 48px; }
+.walk-scroller {
+  position: relative;
+  /* Three stages worth of scroll distance \u2014 snappier, less scroll fatigue. */
+  height: 280vh;
+}
+.walk-sticky {
+  position: sticky;
+  top: 70px;
+  height: calc(100vh - 90px);
+  min-height: 720px;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 18px;
+}
+
+/* Stage progress bar */
+.walk-stages-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface);
+}
+.walk-stage-dot {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 18px;
+  border-right: 1px solid var(--rule);
+  transition: background .4s ease, color .4s ease;
+  cursor: pointer;
+}
+.walk-stage-dot:last-child { border-right: none; }
+.walk-stage-dot .dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--rule);
+  flex-shrink: 0;
+  transition: background .4s ease, transform .4s ease, box-shadow .4s ease;
+}
+.walk-stage-dot .dot-label {
+  font-family: var(--mono); font-size: 11px;
+  text-transform: uppercase; letter-spacing: 1.5px;
+  color: var(--faint);
+  transition: color .4s ease;
+}
+.walk-stage-dot .dot-label .n {
+  font-family: var(--display); font-style: italic;
+  font-size: 16px; letter-spacing: -0.3px;
+  color: var(--rule-strong);
+  margin-right: 6px;
+  text-transform: none; letter-spacing: 0;
+  transition: color .4s ease;
+}
+.walk-stage-dot.past .dot { background: var(--accent); opacity: 0.4; }
+.walk-stage-dot.past .dot-label .n { color: var(--accent); opacity: 0.5; }
+.walk-stage-dot.active {
+  background: var(--accent-bg);
+}
+.walk-stage-dot.active .dot {
+  background: var(--accent);
+  transform: scale(1.4);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.walk-stage-dot.active .dot-label {
+  color: var(--fg);
+}
+.walk-stage-dot.active .dot-label .n {
+  color: var(--accent);
+}
+
+/* Big tree canvas */
+.walk-canvas {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* PDF card lives as an HTML overlay on top of the SVG so we can smoothly
+   scale + translate it between the "big & centered" stage-1 state and the
+   "small & top-aligned" stage-2+ state. CSS transitions on transform handle
+   the morph cleanly, unlike SVG attribute transforms. */
+.pdf-overlay {
+  position: absolute;
+  top: 32px; left: 50%;
+  transform: translate(-50%, 0) scale(1);
+  transform-origin: center center;
+  z-index: 6;
+  transition:
+    top .9s cubic-bezier(.34, .7, .25, 1),
+    transform .9s cubic-bezier(.34, .7, .25, 1);
+  will-change: transform, top;
+  pointer-events: none;
+}
+.pdf-overlay.big {
+  /* Centered vertically inside the canvas. Scaled around its own center so
+     the geometric center sits at ~45% of canvas height. */
+  top: calc(45% - 40px);
+  transform: translate(-50%, 0) scale(1.85);
+}
+.pdf-card-html {
+  display: flex; align-items: center; gap: 16px;
+  background: var(--surface-2);
+  border: 2px solid var(--fg);
+  border-radius: 8px;
+  padding: 12px 20px 12px 14px;
+  min-width: 260px;
+}
+.pdf-icon-html { flex-shrink: 0; }
+.pdf-meta { min-width: 0; }
+.pdf-name {
+  font-family: var(--display); font-style: italic;
+  font-size: 18px; font-weight: 500; color: var(--fg);
+  letter-spacing: -0.3px; line-height: 1.1;
+}
+.pdf-sub {
+  font-family: var(--mono); font-size: 10px;
+  color: var(--faint); margin-top: 4px;
+  text-transform: uppercase; letter-spacing: 0.8px;
+}
+
+/* Stage-1 hint card, next to the big PDF. */
+.pdf-annot {
+  position: absolute;
+  top: 45%; left: 68%;
+  transform: translateY(-50%);
+  width: 280px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--accent);
+  padding: 14px 16px;
+  border-radius: 2px;
+  z-index: 6;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .5s ease .25s;
+  box-shadow: 0 4px 18px rgba(0,0,0,0.04);
+}
+.pdf-annot.show { opacity: 1; }
+
+.walk-canvas svg.tree-svg {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  display: block;
+}
+
+/* SVG tree node fades — kept here for clarity. Only opacity. */
+.tree-svg { display: block; }
+
+/* Annotation chips inside foreignObject */
+.annot {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--accent);
+  padding: 10px 12px;
+  border-radius: 2px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+.annot.annot-left { border-left: 2px solid var(--accent); }
+.annot-label {
+  font-family: var(--mono); font-size: 10.5px;
+  color: var(--accent); font-weight: 600;
+  text-transform: uppercase; letter-spacing: 1.5px;
+  display: block;
+}
+.annot-title {
+  font-family: var(--display); font-size: 18px;
+  font-weight: 500; letter-spacing: -0.3px;
+  color: var(--fg); margin-top: 4px; line-height: 1.2;
+}
+.annot-body {
+  font-family: var(--sans); font-size: 12px;
+  line-height: 1.45; color: var(--muted); margin-top: 6px;
+}
+
+/* Stage description card below tree */
+.walk-stage-card {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 2px;
+  padding: 14px 18px;
+}
+.walk-stage-card-inner {
+  animation: walkStageFade .6s ease;
+}
+@keyframes walkStageFade {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+.walk-stage-card p {
+  margin: 6px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5;
+}
+
+/* ---- Diff (variant A) ---- */
+.diff {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 2px; overflow: hidden;
+  display: grid; grid-template-columns: 1fr 1fr;
+}
+.diff-col + .diff-col { border-left: 1px solid var(--rule); }
+.diff-col-head {
+  background: var(--surface-2); padding: 12px 18px; border-bottom: 1px solid var(--rule);
+  display: flex; justify-content: space-between; align-items: center;
+}
+.diff-col-head.gt { background: var(--accent-soft); }
+.diff-col-head .filename { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--fg); }
+.diff-body { padding: 12px 0; max-height: 720px; overflow-y: auto; }
+.diff-line {
+  display: grid; grid-template-columns: 44px 18px 1fr;
+  align-items: baseline;
+  border-left: 2px solid transparent;
+  padding: 1px 0;
+}
+.diff-line.added { background: var(--accent-bg); border-left-color: var(--accent); }
+.diff-line.pad { opacity: 0.4; font-style: italic; }
+.diff-line .ln {
+  color: var(--faint); font-family: var(--mono); font-size: 10.5px;
+  text-align: right; padding-right: 8px; user-select: none;
+}
+.diff-line .gutter {
+  color: var(--faint); font-family: var(--mono); font-size: 11px;
+  text-align: center; user-select: none; font-weight: 700;
+}
+.diff-line.added .gutter { color: var(--accent); }
+.diff-line .text {
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.65;
+  white-space: pre-wrap; word-break: break-word; padding-right: 16px;
+  color: var(--fg);
+}
+.diff-line.section .text { color: var(--accent); font-weight: 700; }
+.diff-line.pad .text { color: var(--faint); }
+
+.diff-legend {
+  display: flex; gap: 18px; align-items: center;
+  font-family: var(--mono); font-size: 11px; color: var(--muted);
+  margin-top: 14px;
+}
+.diff-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 2px;
+  margin-bottom: 20px;
+}
+.diff-stat { padding: 14px 18px; border-right: 1px solid var(--rule); }
+.diff-stat:last-child { border-right: none; }
+.diff-stat .n {
+  font-family: var(--display); font-size: 32px; line-height: 1; font-weight: 400;
+  color: var(--accent); letter-spacing: -1px;
+}
+.diff-stat:first-child .n { color: var(--fg); }
+.diff-stat .k {
+  font-family: var(--mono); font-size: 10.5px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 1.5px; margin-top: 6px; display: block;
+}
+.diff-stat .sub { font-size: 11.5px; color: var(--faint); margin-top: 2px; }
+
+/* ---- Example detail page ---- */
+.example-header {
+  padding: 56px 0 36px;
+  border-bottom: 1px solid var(--rule);
+}
+.example-crumb {
+  font-family: var(--mono); font-size: 11px;
+  color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px;
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 22px;
+}
+.example-crumb a { color: var(--accent); }
+.example-crumb a:hover { color: var(--fg); }
+.example-crumb-sep { color: var(--faint); }
+.example-header-grid {
+  display: grid; grid-template-columns: 1.4fr 1fr; gap: 48px;
+  align-items: start;
+}
+.example-h1 {
+  font-family: var(--display); font-weight: 400;
+  font-size: clamp(40px, 5.5vw, 72px);
+  letter-spacing: -2px; line-height: 1; margin: 8px 0 12px;
+}
+.example-subtitle {
+  font-family: var(--display); font-style: italic;
+  font-size: 18px; line-height: 1.4; color: var(--muted);
+  margin: 0; font-weight: 400;
+}
+.example-meta {
+  margin-top: 22px;
+  font-family: var(--mono); font-size: 11.5px;
+  color: var(--faint); text-transform: uppercase; letter-spacing: 1.5px;
+  display: flex; flex-wrap: wrap; gap: 10px;
+}
+.example-meta .dot-sep { color: var(--rule-strong); }
+.example-rq-card {
+  background: var(--accent-bg);
+  border: 1px solid var(--accent);
+  border-left: 3px solid var(--accent);
+  padding: 22px 24px; border-radius: 2px;
+}
+.example-rq-card p {
+  font-family: var(--display); font-style: italic;
+  font-size: 19px; line-height: 1.4; color: var(--fg);
+  margin: 10px 0 0; letter-spacing: -0.2px;
+}
+.example-section-head {
+  display: flex; align-items: baseline; gap: 18px;
+  margin-bottom: 14px;
+}
+
+.example-actions {
+  display: grid; grid-template-columns: auto 1fr; gap: 56px;
+  align-items: start;
+}
+.example-action-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 14px 20px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  font-family: var(--mono); font-size: 12px;
+  color: var(--fg); text-transform: uppercase; letter-spacing: 1.5px;
+  border-radius: 2px; cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.example-action-btn:hover { border-color: var(--accent); color: var(--accent); }
+.example-other {
+  border-left: 1px solid var(--rule);
+  padding-left: 32px;
+}
+.example-other > .label {
+  display: block; margin-bottom: 14px;
+}
+.example-other-list {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.example-other-link {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  transition: border-color .15s, transform .15s;
+}
+.example-other-link:hover { border-color: var(--accent); transform: translateY(-2px); }
+.example-other-title {
+  font-family: var(--display); font-weight: 500; font-size: 16px;
+  letter-spacing: -0.2px; color: var(--fg);
+}
+.example-other-meta {
+  font-family: var(--mono); font-size: 10px;
+  color: var(--faint); text-transform: uppercase; letter-spacing: 1.2px;
+}
+
+@media (max-width: 980px) {
+  .example-header-grid { grid-template-columns: 1fr; gap: 28px; }
+  .example-actions { grid-template-columns: 1fr; gap: 28px; }
+  .example-other { border-left: none; padding-left: 0; }
+}
+
+@media (max-width: 980px) {
+  .walk-sticky { position: relative; top: 0; height: auto; min-height: 0; }
+  .walk-scroller { height: auto; }
+  .walk-canvas { min-height: 460px; }
+  .diff { grid-template-columns: 1fr; }
+  .diff-col + .diff-col { border-left: none; border-top: 1px solid var(--rule); }
+}
+@media (max-width: 620px) {
+  .walk-stage-dot { min-width: 0; padding: 12px 7px; gap: 6px; }
+  .walk-stage-dot .dot-label { white-space: normal; }
+  .pdf-overlay.big { top: 15%; transform: translate(-50%, 0) scale(1); }
+  .pdf-annot { top: auto; bottom: 16px; left: 16px; right: 16px; width: auto; transform: none; }
+}

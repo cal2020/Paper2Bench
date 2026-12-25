@@ -384,7 +384,32 @@ def ground_draft(index, extraction, draft, *, research_question, render: Callabl
             stopped = "model_proposed_no_change"  # Asking again would repeat it.
             break
     return {"draft": current, "report": report, "original": draft, "original_report": original_report, "history": history,
-            "stopped_because": stopped if _errors(report) else None}
+            "instruction": render(current.config), "stopped_because": stopped if _errors(report) else None}
+
+
+def _write_review(directory, index, extraction, result) -> dict:
+    """Save the page a curator reviews.
+
+    The draft is worth more than its page, so whatever goes wrong here is written
+    down next to the other files and the run goes on.
+    """
+    page, note = directory / "review.html", directory / "review_error.txt"
+    try:
+        for earlier in (page, note):
+            earlier.unlink(missing_ok=True)     # A page from an earlier run shows another draft.
+        from .review_page import review_html
+        atomic_bytes(page, review_html(index, extraction["requirements"], result["draft"].config_text, result["draft"].plan, result["instruction"],
+                                       result["report"], history=result["history"], original_report=result["original_report"]).encode("utf-8"))
+        return {"review": page}
+    except Exception as error:
+        # An operating system error names a path of this machine; its reason is enough.
+        reason = f"{Path(error.filename).name}: {error.strerror}" if isinstance(error, OSError) and error.filename else str(error)
+        try:
+            atomic_bytes(note, (f"The review page could not be built. {type(error).__name__}: {reason[:1000]}\n"
+                                "The draft and its report are complete. Read report.md instead.\n").encode("utf-8", "replace"))
+            return {"review_error": note}
+        except OSError:
+            return {}
 
 
 def write_artifacts(directory, index, extraction, result) -> dict:
@@ -406,6 +431,7 @@ def write_artifacts(directory, index, extraction, result) -> dict:
     atomic_bytes(files["original_config"], result["original"].config_text.encode("utf-8"))
     atomic_bytes(files["original_plan"], result["original"].plan.encode("utf-8"))
     atomic_json(files["original_report"], result["original_report"])
+    files.update(_write_review(directory, index, extraction, result))
     return {name: str(path) for name, path in files.items()}
 
 

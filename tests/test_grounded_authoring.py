@@ -215,6 +215,129 @@ def test_grounding_files_never_reach_the_candidate_bundle(authoring, tmp_path):
     assert "0.667" not in text and "regret 0.052" not in text and "span-" not in text
 
 
+PAGE = ("<html><head><meta content=\"{{PAGE_POLICY}}\"><title>{{PAGE_TITLE}}</title><style>/*PAGE_CSS*/</style></head>"
+        "<body><script type=\"application/json\" id=\"data\">{{PAGE_DATA}}</script></body></html>")
+
+
+@pytest.fixture
+def page_template(tmp_path, monkeypatch):
+    """A small stand-in for the packaged page: these tests are about what it is given and where it is kept."""
+    folder = tmp_path / "page-templates"
+    folder.mkdir()
+    (folder / "page.css").write_text("")
+    (folder / "review.html").write_text(PAGE)
+    monkeypatch.setattr("paper2bench.page.TEMPLATES", folder)
+    return folder
+
+
+def test_a_grounded_run_saves_the_page_its_curator_reviews(authoring, page_template):
+    from paper2bench.review_page import review_task
+    script = Script(flawed(*RECORDED), [fix_recorded_faults])
+    result = authoring(script)
+    files = result.extras["grounding"]["files"]
+    page = Path(files["review"])
+    assert page == result.config_path.parent / "grounding/review.html" and "review_error" not in files
+    text = page.read_text(encoding="utf-8")
+    shown = json.loads(re.search(r'id="data">(.*?)</script>', text)[1])
+    # What the reader sees is the final draft with its tags, the check of exactly that text, and what the repairs did.
+    assert "\n".join(line["text"] for line in shown["draft"]["plan"]) == Path(files["cited_plan"]).read_text().rstrip("\n")
+    assert any("[REQ-" in line["text"] for line in shown["draft"]["plan"])
+    assert "\n".join(line["text"] for line in shown["draft"]["instruction"]) == result.instruction.rstrip("\n")
+    assert [item["id"] for item in shown["findings"]] == [item["id"] for item in json.loads(Path(files["report"]).read_text())["findings"]]
+    assert shown["repairs"]["original"]["errors"] >= 4 and shown["repairs"]["rounds"][0]["accepted"] >= 3
+    assert shown == review_task(result.config_path.parent)
+    assert str(authoring.root) not in text and str(Path.home()) not in text
+    # The page is one of the files a finished run vouches for.
+    calls, runs = len(script.calls), authoring.root / "runs"
+    paper2bench.resume_generation(result.extras["model_run_id"], model_runs_dir=runs)
+    page.write_text(text.replace("</body>", "changed</body>"), encoding="utf-8")
+    with pytest.raises(ValueError, match="changed or is unavailable"):
+        paper2bench.resume_generation(result.extras["model_run_id"], model_runs_dir=runs)
+    assert len(script.calls) == calls
+
+
+def _no_template(folder, monkeypatch):
+    (folder / "review.html").unlink()
+
+
+def _too_large(folder, monkeypatch):
+    monkeypatch.setattr("paper2bench.page.MAX_PAGE_BYTES", 100)
+
+
+def _full_disk(folder, monkeypatch):
+    real = grounded_authoring.atomic_bytes
+
+    def write(path, raw):
+        if Path(path).name == "review.html":
+            raise OSError(28, "No space left on device", str(path))
+        real(path, raw)
+    monkeypatch.setattr(grounded_authoring, "atomic_bytes", write)
+
+
+def _defect(folder, monkeypatch):
+    monkeypatch.setattr("paper2bench.review_page.build_review", lambda *args, **more: {}["missing"])
+
+
+@pytest.mark.parametrize(("trouble", "reason"), [
+    (_no_template, "FileNotFoundError: review.html: No such file or directory"), (_too_large, "PageError: This document is too large"),
+    (_full_disk, "OSError: review.html: No space left on device"), (_defect, "KeyError: 'missing'")])
+def test_a_page_that_cannot_be_built_never_costs_the_draft(authoring, page_template, monkeypatch, trouble, reason):
+    folder = authoring.root / "output/tasks/study/grounding"
+    folder.mkdir(parents=True)
+    (folder / "review.html").write_text("the page of an earlier draft")
+    trouble(page_template, monkeypatch)
+    result = authoring(Script(flawed(*RECORDED), [fix_recorded_faults]))
+    report = result.extras["grounding"]
+    assert report["final_draft"]["errors"] == 0 and "Average regret" in result.instruction_gt_path.read_text()
+    assert RunJournal(authoring.root / "runs").get(result.extras["model_run_id"])["state"] == "succeeded"
+    assert "review" not in report["files"] and not (folder / "review.html").exists()    # Never the page of another draft.
+    assert all(Path(name).is_file() for name in report["files"].values()) and {"report", "report_markdown", "history"} < set(report["files"])
+    note = Path(report["files"]["review_error"]).read_text()
+    assert reason in note and "report.md" in note and str(authoring.root) not in note
+    # Once the cause is gone, the next run replaces the note with a page.
+    monkeypatch.undo()
+    monkeypatch.setattr("paper2bench.page.TEMPLATES", page_template)
+    (page_template / "review.html").write_text(PAGE)
+    index, extraction = (json.loads(Path(report["files"][name]).read_text()) for name in ("evidence_index", "requirements"))
+    final = json.loads(Path(report["files"]["report"]).read_text())
+    draft = Draft(result.config_path.read_text(), Path(report["files"]["cited_plan"]).read_text())
+    files = grounded_authoring.write_artifacts(folder, index, extraction, {
+        "draft": draft, "report": final, "original": draft, "original_report": final, "history": [], "instruction": result.instruction})
+    assert Path(files["review"]).is_file() and "review_error" not in files and not (folder / "review_error.txt").exists()
+
+
+def test_a_page_and_its_note_that_cannot_be_written_still_leave_the_other_files(authoring, page_template, monkeypatch):
+    real = grounded_authoring.atomic_bytes
+
+    def write(path, raw):
+        if Path(path).name.startswith("review"):
+            raise OSError(28, "No space left on device", str(path))
+        real(path, raw)
+    monkeypatch.setattr(grounded_authoring, "atomic_bytes", write)
+    files = authoring(Script(FAITHFUL)).extras["grounding"]["files"]
+    assert not {"review", "review_error"} & set(files) and Path(files["report"]).is_file()
+
+
+def test_the_review_page_never_enters_a_candidate_bundle(authoring, page_template, tmp_path):
+    """The page shows the paper with its results, the reference plan and the findings: everything a candidate must not see."""
+    result = authoring(Script(flawed(*RECORDED), [fix_recorded_faults]))
+    task, page = result.config_path.parent, Path(result.extras["grounding"]["files"]["review"])
+    secret = page.read_text(encoding="utf-8")
+    assert "0.667" in secret and "Average regret" in secret and "paper2bench-review/v1" in secret
+    manifests = [json.loads(path.read_text()) for path in (task / "task_manifest.json", task / "candidate/task_manifest.json")]
+    assert [sorted(Path(name).name for name in manifest["files"]) for manifest in manifests] == [["instruction.txt", "task_config.yaml"]] * 2
+    # An export copies what the manifest lists, so even a page dropped into the public folder stays behind.
+    (task / "candidate/review.html").write_text(secret)
+    (task / "candidate/grounding").mkdir()
+    (task / "candidate/grounding/review.html").write_text(secret)
+    for number, source in enumerate((task, task / "candidate", task / "task_manifest.json", task / "candidate/task_manifest.json")):
+        exported = export_bundle(source, tmp_path / f"bundle-{number}", audience="candidate").parent
+        assert sorted(path.relative_to(exported).as_posix() for path in exported.rglob("*") if path.is_file()) == [
+            "instruction.txt", "task_config.yaml", "task_manifest.json"]
+        text = "".join(path.read_text() for path in exported.rglob("*") if path.is_file())
+        assert not any(mark in text for mark in ("paper2bench-review", "0.667", "Average regret", "span-", "REQ-", "<script"))
+
+
 def test_a_fix_that_adds_a_new_error_is_refused_while_good_ones_are_kept(authoring):
     def mixed(user):
         edits = json.loads(fix_recorded_faults(user))["edits"]

@@ -51,7 +51,8 @@ def _split_query(query: str) -> tuple[str, str]:
 
 # New identifiers look like 2309.12288v4, old ones like math/0211159 or math.DG/0211159.
 _ARXIV_ID = re.compile(r"(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?", re.I)
-_ARXIV_ADDRESS = re.compile(r"(?:https?://)?(?:www\.|export\.)?arxiv\.org/(?:abs|pdf|html)/([^?#]+).*", re.I)
+_ARXIV_ADDRESS = re.compile(r"(?:https?://)?(?:(?:www\.|export\.)?arxiv\.org/(?:abs|pdf|html)/|"
+                            r"(?:dx\.)?doi\.org/10\.48550/arxiv\.)([^?#]+).*", re.I)
 
 
 def _arxiv_id(query: str) -> str:
@@ -73,6 +74,10 @@ def _free_text(query: str) -> str:
     return " ".join(re.sub(r'[":()\\]', " ", query).split())
 
 
+def _numbers(text: str) -> list[str]:
+    return re.findall(r"\d+(?:\.\d+)*", re.sub(r"(?<=\d),(?=\d{3})", "", text))
+
+
 def _title_similarity(title_query: str, author_hint: str, result: dict) -> tuple[float, str]:
     """Compare what the user typed with one search result.
 
@@ -92,9 +97,9 @@ def _title_similarity(title_query: str, author_hint: str, result: dict) -> tuple
     typed, title = " ".join(words[:end]), _normalize_title(result["title"])
     # A number that the title lacks means another paper: "GPT-3.5 Technical
     # Report" is not "GPT-4 Technical Report". A year may simply be extra.
-    shown = set(re.findall(r"\d+(?:\.\d+)*", result["title"]))
+    shown = set(_numbers(result["title"]))
     year = re.compile(r"(?:19|20)\d\d")
-    for number in re.findall(r"\d+(?:\.\d+)*", title_query):
+    for number in _numbers(title_query):
         if number not in shown and not (year.fullmatch(number) and not any(map(year.fullmatch, shown))):
             return 0.0, f"the number {number} in the query is not in this title"
     if named and typed and typed == _normalize_title(result["title"].split(":")[0]):

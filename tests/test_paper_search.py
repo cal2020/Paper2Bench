@@ -58,8 +58,9 @@ def test_auto_never_takes_a_paper_with_another_number_in_its_title(arxiv, capsys
     assert "In the best match, the number " in capsys.readouterr().out
 
 
-def test_auto_accepts_a_year_that_the_title_does_not_show(arxiv):
+def test_auto_accepts_numbers_that_do_not_disagree(arxiv):
     assert arxiv.find("Attention Is All You Need 2017", [], [ATTENTION])
+    assert arxiv.find("A Study of 1000 Models", [("1", "A Study of 1,000 Models", ["A. Person"])])
     assert arxiv.find("LLaMA Open and Efficient Foundation Language Models",
                       [("1", "LLaMA 1: Open and Efficient Foundation Language Models", ["Hugo Touvron"])])
 
@@ -112,6 +113,7 @@ def test_a_field_query_written_on_purpose_is_sent_unchanged(arxiv):
     ("https://arxiv.org/abs/1706.03762v7", "1706.03762v7"),
     ("http://www.arxiv.org/pdf/1706.03762v7.pdf", "1706.03762v7"),
     ("arxiv.org/pdf/1706.03762?download=1#page=3", "1706.03762"),
+    ("https://doi.org/10.48550/arXiv.1706.03762", "1706.03762"),
     ("math/0211159", "math/0211159"),
     ("https://arxiv.org/abs/math.DG/0211159v1", "math/0211159v1"),
 ])

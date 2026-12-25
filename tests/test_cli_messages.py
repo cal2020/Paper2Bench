@@ -436,6 +436,39 @@ def test_a_draft_that_fails_its_check_exits_1_like_check_draft(run, drafted, mon
         assert shown[0] == code and ("report.md" in shown[2]) == bool(code)
 
 
+def unchecked(shown):
+    """The lines that say a draft was not checked. They never belong on stdout."""
+    assert "not compared" not in shown[1]
+    return [line for line in shown[2].splitlines() if "not compared with the paper" in line]
+
+
+def test_a_draft_made_without_ground_says_that_it_was_not_checked(place, run, drafted, monkeypatch):
+    base = ["run", "--task-id", "t", "--pdf", "paper.pdf", "--research-question", "q", "--paper-type", "empirical_study"]
+    shown = run(*base)
+    [line] = unchecked(shown)
+    assert shown[0] == 0 and "output/tasks/t/instruction.txt may give away a result" in line and "--ground" in line and json.loads(shown[1])
+    drafted.update({"pass": False, "f1": 62.5})
+    assert len(unchecked(run(*base, "--verify"))) == 1
+    monkeypatch.setattr(api, "extract_yaml_from_pdf", lambda *args, **options: "- not a mapping")
+    shown = run(*base)
+    assert shown[0] == 2 and not unchecked(shown)  # There is no draft to speak of.
+    checked = type("Result", (), {"task_id": "t", "instruction_path": Path("i"), "instruction_gt_path": Path("g"), "verify_metrics": None,
+                                  "extras": {"grounding": {"status": "clean", "files": {"report_markdown": "report.md"}}}})
+    monkeypatch.setattr(api, "run", lambda **options: checked)
+    assert not unchecked(run(*base, "--ground"))
+
+
+def test_split_and_resumed_drafts_say_that_they_were_not_checked(place, run, paid, monkeypatch):
+    monkeypatch.setattr("paper2bench.tree_parser.extract_rqs_from_tree", lambda tree, **options: [{"index": n, "rq_text": "Q", "subtree": {}} for n in (1, 2)])
+    [line] = unchecked(run("run", "--task-id", "t", "--pdf", "paper.pdf", "--split-rqs", "--paper-type", "empirical_study"))
+    assert "--research-question" in line and "--ground" in line  # --ground does not go together with --split-rqs.
+    run_id = RunJournal("runs").create({"kind": "authoring"})
+    drafted = {"pass": True, "scope": "authoring_artifact_generation", "instruction_path": "out/instruction.txt"}
+    for report, lines in ((dict(drafted, extras={}), 1), (dict(drafted, extras={"grounding": {"status": "clean"}}), 0), ({"pass": True, "execution": "pass"}, 0)):
+        monkeypatch.setattr("paper2bench.workflow.resume", lambda *args, **options: report)
+        assert len(unchecked(run("resume", "--run", run_id))) == lines
+
+
 def test_split_runs_report_missing_and_unscored_tasks(place, run, paid, monkeypatch):
     from paper2bench import tree_parser
     questions = [{"index": number, "rq_text": f"Question {number}", "subtree": {}} for number in (1, 2)]

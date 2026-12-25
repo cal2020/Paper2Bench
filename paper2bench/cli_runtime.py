@@ -214,6 +214,11 @@ def draft_is_clean(extras):
     return extras.get("grounding", {}).get("status", "clean") == "clean"
 
 
+def say_unchecked(command, instruction, how, drafts="the draft was"):
+    """Only --ground looks for results of the paper in what the tested agent reads. Say so when it was not used."""
+    print(f"paper2bench {command}: {drafts} not compared with the paper, so {instruction} may give away a result. {how}", file=sys.stderr)
+
+
 def progress_on_stderr():
     """Keep stdout for the JSON result of a command whose steps report their progress."""
     return redirect_stdout(sys.stderr)
@@ -356,6 +361,8 @@ def resume(args):
     with progress_on_stderr():
         report = run(args.run, runs_dir=args.runs_dir)
     _print(report)
+    if report.get("scope") == "authoring_artifact_generation" and "grounding" not in report["extras"]:
+        say_unchecked("resume", report["instruction_path"], "To check it, draft it again with run --ground.")
     return 0 if report["pass"] and draft_is_clean(report.get("extras", {})) else 1
 
 

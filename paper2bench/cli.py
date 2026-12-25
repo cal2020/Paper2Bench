@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from .cli_runtime import (dispatch, draft_is_clean, hosted_models, input_file, input_folder, input_pdf, input_text,
-                          named_fields, number, output_file, output_folder, progress_on_stderr, register, where)
+                          named_fields, number, output_file, output_folder, progress_on_stderr, register, say_unchecked, where)
 
 
 def cmd_download(args):
@@ -460,6 +460,8 @@ def cmd_run(args):
         problems.append(f"it did not pass verification, {_verdict(result.verify_metrics)}, see {shown['verify']['results']}")
     if problems:
         print(f"paper2bench run: the draft was written, but {' and '.join(problems)}", file=sys.stderr)
+    if not args.ground:
+        say_unchecked("run", result.instruction_path, "Add --ground to check it.")
     return 1 if problems else 0
 
 
@@ -570,6 +572,8 @@ def _run_steps(args):
             print(f"  [{r['task_id']}] {r['instruction_gt']}{v}")
         if len(results) < len(rqs):
             print(f"  [warn] {len(rqs) - len(results)} of {len(rqs)} research questions produced no complete task; see the messages above")
+        if results:
+            say_unchecked("run", "each instruction.txt", "To check one, run its question with --research-question and --ground.", drafts="the drafts were")
         return 1 if len(results) < len(rqs) or any(r["verify"] is not None and not r["verify"]["pass"] for r in results) else 0
     else:
         # Combined mode -- all RQs in one prompt (original behaviour)

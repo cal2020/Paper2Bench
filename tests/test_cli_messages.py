@@ -250,6 +250,20 @@ def test_a_pdf_that_cannot_be_read_says_why(place, run, monkeypatch):
             assert code == 2 and said in err.splitlines()[-1] and "sources" not in err.splitlines()[-1]
 
 
+def test_no_variant_replaces_another(place, run, monkeypatch):
+    made = [{"id": "v1", "instruction": "first"}, {"id": "V1", "instruction": "second"}, {"id": "../out", "instruction": "third"}, {"id": "v4", "instruction": "fourth"}]
+    monkeypatch.setattr("paper2bench.benchmark_generator.generate_variants", lambda *args, **options: made)
+    base = ["generate", "--spec", "fields.json", "--pdf", "paper.pdf", "-o", "variants"]
+    code, out, _ = run(*base)
+    assert code == 1 and "2 of 4 instance(s) written" in out and "repeated ID, 'V1'" in out and "unusable ID, '../out'" in out
+    assert {path.name: (path / "instruction.txt").read_text() for path in (place / "variants").iterdir() if path.is_dir()} == {"v1": "first", "v4": "fourth"}
+    assert json.loads((place / "variants/instances.json").read_text()) == made and not (place / "out").exists()
+    made[1:3] = []
+    assert run(*base)[0] == 0
+    made.clear()
+    assert run(*base)[0] == 1
+
+
 def test_an_input_is_never_overwritten(place, run, paid):
     for arguments in ("render --config config.yaml -o config.yaml", "render --config config.yaml -o ./folder/../config.yaml",
                       "plan --instruction plan.txt --pdf paper.pdf -o plan.txt", "parse paper.pdf -o paper.pdf"):

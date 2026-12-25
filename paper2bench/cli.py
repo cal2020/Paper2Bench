@@ -201,11 +201,16 @@ def cmd_generate(args):
     clean_count = 0
     leaked_count = 0
     unknown_count = 0
-    for inst in instances:
+    written = set()
+    for number, inst in enumerate(instances, 1):
         inst_id = inst.get("id", "unknown")
-        import re
-        if not isinstance(inst_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", inst_id):
-            raise ValueError("Variant ID must be a normalized identifier")
+        # The ID names a folder: an odd one could lead out of it, and a repeated one would replace another variant.
+        usable = isinstance(inst_id, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", inst_id)
+        if not usable or inst_id.lower() in written:
+            print(f"  [warn] variant {number} has {'a repeated' if usable else 'an unusable'} ID, {inst_id!r}, and gets no folder; "
+                  f"it is saved in {manifest_path}")
+            continue
+        written.add(inst_id.lower())
         inst_dir = output_dir / inst_id
         inst_dir.mkdir(parents=True, exist_ok=True)
 
@@ -239,10 +244,11 @@ def cmd_generate(args):
         else:
             unknown_count += 1
 
-    print(f"\n{len(instances)} instance(s) written to {output_dir}/")
+    print(f"\n{len(written)} of {len(instances)} instance(s) written to {output_dir}/")
     print(f"  No leak detected (advisory): {clean_count}  |  Leaked: {leaked_count}  |  Ungraded: {unknown_count}")
     if leaked_count or unknown_count:
         print("  [warn] Leaked or ungraded instances require review or regeneration.")
+    return 0 if instances and len(written) == len(instances) else 1
 
 
 def _verdict(metrics):

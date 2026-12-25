@@ -191,29 +191,42 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "draft":
             if args.out.exists():
                 raise FileExistsError("draft output already exists")
+            if args.source_manifest:
+                manifest = engine.artifacts.get_json(args.source_manifest)
+                if not isinstance(manifest, dict) or manifest.get("source_sha256") != args.source:
+                    raise ValueError("--source-manifest does not belong to --source")
             profile = ProviderProfile.model_validate(engine.artifacts.get_json(args.profile))
             client = ProviderClient(profile)
             if args.budget:
                 from .budgets import BudgetedProviderClient
 
                 client = BudgetedProviderClient(client, engine.budgets, args.budget)
-            spec = draft_experiment(
-                args.source,
-                args.dataset,
-                engine.artifacts,
-                client,
-                args.model,
-                not args.allow_cloud,
-                DockerRunner().resolve_image(args.image),
-                args.max_output_tokens,
-            )
-            if args.source_manifest:
-                spec = ExperimentSpec.model_validate(
-                    {**spec.model_dump(mode="json"), "source_manifest_sha256": args.source_manifest}
-                )
             # Exclusive creation keeps an existing reviewed draft from being overwritten.
+            # Create the file first: a missing or read-only folder must be found before
+            # the model request, which cannot be taken back, and not after it.
             with args.out.open("x", encoding="utf-8") as handle:
-                handle.write(json.dumps(spec.model_dump(mode="json"), indent=2) + "\n")
+                try:
+                    spec = draft_experiment(
+                        args.source,
+                        args.dataset,
+                        engine.artifacts,
+                        client,
+                        args.model,
+                        not args.allow_cloud,
+                        DockerRunner().resolve_image(args.image),
+                        args.max_output_tokens,
+                    )
+                    if args.source_manifest:
+                        spec = ExperimentSpec.model_validate(
+                            {
+                                **spec.model_dump(mode="json"),
+                                "source_manifest_sha256": args.source_manifest,
+                            }
+                        )
+                    handle.write(json.dumps(spec.model_dump(mode="json"), indent=2) + "\n")
+                except BaseException:
+                    args.out.unlink()
+                    raise
             _print({"draft": str(args.out), "unresolved": list(spec.unresolved), "frozen": False})
         elif args.command == "freeze":
             _print({"spec_hash": engine.freeze(_read_json(args.path))})

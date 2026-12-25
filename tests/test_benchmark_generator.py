@@ -1,9 +1,11 @@
 """Variant generation driven by fixed model replies; no network and no PDF parser."""
 import json
+import re
 
 import pytest
 
 from paper2bench import benchmark_generator as generator
+from paper2bench import cli
 from paper2bench.llm import ChatResponse, ProviderError
 from paper2bench.runtime_config import BudgetExceeded
 
@@ -74,3 +76,26 @@ def test_one_failed_leak_check_keeps_every_variant(generate, error, reason):
     assert [item["id"] for item in instances] == ["a", "b", "c"]
     assert [item["leakage_check"]["leaked"] for item in instances] == [False, None, False]
     assert instances[1]["leakage_check"]["reason"] == reason
+
+
+def test_every_variant_gets_its_own_folder_safe_id(generate):
+    names = ["shift", "Shift", "shift", "cross domain!", "", None, "x" * 100, "shift_2"]
+    replies = [dict(variant(f"v{number}"), id=name) for number, name in enumerate(names)]
+    instances = generate({"instances": replies})
+    ids = [item["id"] for item in instances]
+    assert all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", name) for name in ids)
+    assert len({name.lower() for name in ids}) == len(names)
+    assert ids[0] == "shift" and ids[3] == "cross_domain"
+    assert [item["task_config"]["task_id"] for item in instances] == ids
+
+
+def test_the_command_writes_one_folder_for_each_variant(generate, tmp_path, monkeypatch):
+    first, second = variant("shift"), variant("shift", research_question="Another question?")
+    instances = generate({"instances": [first, second]})
+    monkeypatch.setattr(generator, "generate_variants", lambda *args, **kwargs: instances)
+    (tmp_path / "paper.pdf").write_bytes(b"fixture")
+    cli.main(["generate", "--spec", str(tmp_path / "spec.json"), "--pdf", str(tmp_path / "paper.pdf"),
+              "-o", str(tmp_path / "variants")])
+    written = sorted(path.read_text() for path in (tmp_path / "variants").glob("*/instruction.txt"))
+    assert len(written) == 2
+    assert any("Question shift?" in text for text in written) and any("Another question?" in text for text in written)

@@ -345,6 +345,8 @@ def generate_variants(
     instances = result.get("instances", [])
     print(f"[generate] Got {len(instances)} instance(s)")
 
+    _assign_ids(instances)
+
     # ---- Step 2: Sanitize task_configs (strip self-references / repo URLs) ----
     print("[generate] Sanitizing task_configs ...")
     _strip_self_references(spec, instances)
@@ -480,6 +482,26 @@ def _build_paper_digest(spec: dict) -> str:
         f"Year: {year}\n"
         f"Main claims:\n{claim_lines}"
     )
+
+
+def _assign_ids(instances: list) -> None:
+    """Give each variant its own ID that is safe as a folder name.
+
+    Callers write one folder for each ID, so a repeated ID would overwrite an
+    earlier variant and an odd one would stop the export half way. Some file
+    systems ignore case, so IDs that differ only in case count as repeated.
+    """
+    seen = set()
+    for inst in instances:
+        base = re.sub(r"[^A-Za-z0-9_-]+", "_", str(inst.get("id") or "")).strip("_-")[:80] or "variant"
+        ident, number = base, 1
+        while ident.lower() in seen:
+            number += 1
+            ident = f"{base[:75]}_{number}"
+        seen.add(ident.lower())
+        inst["id"] = ident
+        if isinstance(inst.get("task_config"), dict) and inst["task_config"]:
+            inst["task_config"]["task_id"] = ident
 
 
 def _author_last_name(name: str) -> str:

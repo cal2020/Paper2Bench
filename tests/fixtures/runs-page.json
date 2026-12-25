@@ -27,7 +27,7 @@
    "updated": 1798176176.2796736,
    "parent": null,
    "children": [],
-   "attention": "The run failed. Open its report for the output.",
+   "attention": "The run failed. What it printed is in execution_result.json, in the folder of its last attempt.",
    "commands": [
     {
      "label": "Show this run",
@@ -972,7 +972,7 @@
    "updated": 1798176176.2249858,
    "parent": null,
    "children": [],
-   "attention": "The run could not be prepared, so nothing was executed.",
+   "attention": "The run could not be prepared, so nothing was executed. Try again.",
    "commands": [
     {
      "label": "Show this run",
@@ -1198,7 +1198,7 @@
    "updated": 1798176176.210812,
    "parent": null,
    "children": [],
-   "attention": "The run failed. Open its report for the output.",
+   "attention": "The run failed. What it printed is in execution_result.json, in the folder of its last attempt.",
    "commands": [
     {
      "label": "Show this run",

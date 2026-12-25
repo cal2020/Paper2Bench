@@ -223,7 +223,7 @@ const SIGNALS = {
   "stopped": ["Stopped by you", "calm", "stop", "stopped by you"], "could-not-start": ["Could not start", "bad", "bar", "could not start"], "blocked": ["Blocked", "bad", "bar", "blocked"],
 };
 const STATES = { failed: "failed", reconciling: "outcome-unknown", cancelled: "stopped", pending: "working", submission_intent: "working", running: "working", cancellation_requested: "working" };
-const NOT_STARTED = new Set(["preparation_failed", "scientific_preparation_failed", "budget_exhausted"]);
+const NOT_STARTED = new Set(["preparation_failed", "scientific_preparation_failed", "budget_exhausted", "backend_failed_before_job", "interrupted_before_job", "no_job_started"]);
 const lastOf = (items) => items[items.length - 1];
 /* Finishing and passing differ: only an evaluation that says so in as many words is a pass. */
 function keyOf(run) {
@@ -250,7 +250,9 @@ const EVENTS = { created: "Run created", submission_intent: "Attempt started", b
   job_cleanup: "Worker cleaned up", succeeded: "Finished", failed: "Failed", blocked: "Blocked", cancelled: "Stopped", reconciling: "Outcome unknown", cancellation_requested: "You asked to stop it",
   orphan_termination_confirmed: "Worker confirmed stopped", scientific_protocol_locked: "Protocol locked", scientific_seed_intent: "Seed handed out", scientific_child_call_error: "A seed run reported an error",
   model_usage_unknown: "Model usage not reported", model_usage_overage_unknown: "Model used more than was set aside", orchestration_recovery: "Protocol run recovered", authoring_recovery: "Authoring recovered" };
-const REASONS = { preparation_failed: "It could not be prepared.", budget_exhausted: "The budget was used up.", scientific_preparation_failed: "The protocol run could not be prepared.", scientific_orchestration_interrupted: "It was interrupted.",
+const REASONS = { preparation_failed: "It could not be prepared.", budget_exhausted: "The budget was used up.", backend_failed_before_job: "The worker failed before it started a job.",
+  interrupted_before_job: "It was interrupted before it started a job.", no_job_started: "No job was started on the worker.", controller_error: "An error in Paper2Bench stopped it after the code had run.",
+  child_resource_usage_requires_reconciliation: "It is not known how much time a child run used.", scientific_preparation_failed: "The protocol run could not be prepared.", scientific_orchestration_interrupted: "It was interrupted.",
   child_outcome_requires_reconciliation: "A child run has an unknown outcome.", aggregate_resource_budget_exhausted: "Its time was used up before every seed had run.",
   scientific_measurements_violate_protocol: "A measured value breaks an assumption of the protocol.", child_preflight_failed_before_submission: "The worker was not ready.", cancelled: "You stopped it.", authoring_checkpoint_recovered: "It was recovered from its checkpoints." };
 const VERDICTS = { pass: "Yes", fail: "No", not_run: "Not checked", inconclusive: "Could not be decided", not_assessed: "Not assessed" };
@@ -335,7 +337,8 @@ function address(run) {
   for (const name of ["state", "kind", "q"]) if (filter[name]) query.set(name, filter[name]);
   return `#${query}`;
 }
-function remember() { try { history.replaceState(null, "", address()); } catch { /* The filter still works, it is only not kept. */ } }
+let routed = null;
+function remember() { try { history.replaceState(null, "", address()); routed = location.hash; } catch { /* The filter still works, it is only not kept. */ } }
 
 /* The list */
 /* Totals describe the whole record, also when the page holds only a part of it. The headline counts only what is on the page. */
@@ -376,6 +379,8 @@ function head() {
   if (still.length === 1) $("quiet").replaceChildren(el("a", { href: address(still[0].id) }, el("bdi", null, taskName(still[0]))), ` is working, but it had recorded nothing for ${span(silence(still[0]))} when this snapshot was made. It may be stuck.`);
   else if (still.length) $("quiet").replaceChildren(el("a", { href: "#state=working" }, plural(still.length, "working run")), " had recorded nothing for over an hour when this snapshot was made. They may be stuck.");
   $("made-when").textContent = snapshotText();
+  const at = folder(), nearby = total && !/^'?[~\/]/.test(at);       /* A name that is not written out in full is only found from one place. */
+  $("made-where").hidden = !nearby; if (nearby) $("made-where").replaceChildren("The commands on this page work in the folder where ", el("bdi", null, spelled(at)), " is.");
   if (total) $("made-how").replaceChildren(commandBox("Make a new snapshot", renew()));   /* The empty page lists it as its last step. */
   setInterval(() => { $("made-when").textContent = snapshotText(); }, 30000);
 }
@@ -413,7 +418,7 @@ function row(run, index) {
   const cell = (look, ...children) => el("td", { class: look, role: "cell" }, ...children), aside = asideOf(run), seed = seedText(run);
   const node = el("tr", { class: "run", role: "row", "aria-rowindex": index + 2 },
     cell("when", whenNode(run)), cell("state", signalNode(signal(run)), aside ? el("span", { class: "aside" }, aside) : null),
-    cell("task", el("span", { class: "name" }, el("a", { href: address(run.id) }, el("bdi", null, taskName(run))), seed ? el("span", { class: "muted" }, " ", el("bdi", null, seed)) : null)),
+    cell("task", el("span", { class: "name" }, el("a", { href: address(run.id), "aria-label": [taskName(run), seed, signal(run).word, `run ${short(run.id)}`].filter(Boolean).join(", ") }, el("bdi", null, taskName(run))), seed ? el("span", { class: "muted" }, " ", el("bdi", null, seed)) : null)),
     cell("kind", el("bdi", { class: "name" }, kindName(run.kind))), cell("score", scoreOf(run) ? el("bdi", { class: "name" }, scoreOf(run)) : null), cell("long", lengthOf(run), run.active && lengthOf(run) ? el("span", { class: "aside" }, " so far") : null), cell("id mono", el("bdi", null, short(run.id))));
   node.run = run;
   return node;
@@ -613,6 +618,8 @@ function showList() {
 }
 let drawn = null;
 function route() {
+  if (started && location.hash === routed) return;   /* Going back fast reports the last address once for each step. Building the list again would lose the focus. */
+  routed = location.hash;
   const query = new URLSearchParams(location.hash.slice(1)), id = query.get("run"), before = JSON.stringify(filter), wasList = open === null;
   filter.state = query.get("state") || ""; filter.kind = query.get("kind") || ""; filter.q = query.get("q") || "";
   if (id !== null) return showRun(id);
@@ -670,7 +677,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   <div id="list" hidden>
     <div class="lead">
       <div><h1 id="answer" tabindex="-1">Reading the runs</h1><ul class="tally" id="tally" role="list"></ul><p class="quiet" id="partial" hidden></p><p class="quiet" id="quiet" hidden></p></div>
-      <div class="made"><p id="made-when"></p><div id="made-how"></div></div>
+      <div class="made"><p id="made-when"></p><div id="made-how"></div><p class="muted small" id="made-where" hidden></p></div>
     </div>
     <section class="block" id="needs" aria-labelledby="needs-title" hidden>
       <h2 id="needs-title">What needs you</h2>

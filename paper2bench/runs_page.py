@@ -165,15 +165,15 @@ _HOMES = (r"(?:[A-Za-z]:)?[\\/]+(?:home|[Uu]sers)[\\/]+(?:[^\\/\n]{1,64}(?=[\\/]
 _SECRETS = re.compile(
     r"-----BEGIN[^-]*PRIVATE KEY-----.*"
     r"|(?<![A-Za-z0-9])(?:sk-(?!learn\b)[\w-]{4,}|[spr]k_(?:live|test)_\w{4,}|gh[oprsu]_[A-Za-z0-9]{10,}|github_pat_\w{10,}|glpat-[\w-]{10,}"
-    r"|(?:hf|gsk|npm|r8)_[A-Za-z0-9]{20,}|(?:xai|nvapi|pypi|tvly)-[\w-]{16,}|xox[a-z]-[\w-]{8,}|A[KS]IA[0-9A-Z]{12,}|AIza[\w-]{20,}"
+    r"|(?:hf|gsk|npm|r8|tgp_v1)_[A-Za-z0-9]{20,}|(?:xai|nvapi|pypi|tvly)-[\w-]{16,}|xox[a-z]-[\w-]{8,}|A[KS]IA[0-9A-Z]{12,}|AIza[\w-]{20,}"
     r"|ya29\.[\w.-]{10,}|eyJ[\w-]{4,}\.[\w-]{4,}(?:\.[\w-]*)?)"
-    r"|(?i:\bbearer\s+[\w.~+/=-]{6,})|(?<=://)[^\s/@]+(?=@)", re.S)
-_ASSIGNED = re.compile(r"(?i)((?:(?:api|access|private)[_-]?key|secret|token(?!s)|passw|passphrase|credential|authorization|cookie)[\w-]*"
+    r"|(?i:\bbearer\s+[\w.~+/=-]{6,})|(?<=://)[^\s/@]+(?=@)|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+", re.S)
+_ASSIGNED = re.compile(r"(?i)((?:(?:api|access|private|account|shared|client|master|signing|encryption|auth|ssh)[_-]?key|secret|token(?!s)|passw|passphrase|credential|authorization|cookie)[\w-]*"
                        r"[\"']?\s*[=:]\s*[\"']?)(?:(?:bearer|basic)\s+)?[^\s\"',;&]+")
 # IDs and digests are most of what a record holds, and match no pattern above.
 _PLAIN_ID = re.compile(r"(?:sha256:|p2b-)?[0-9a-f]{8,64}(?::execution)?")
-# Control characters, and marks that reorder or hide text in a terminal or on a page.
-_UNSEEN = re.compile("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+")
+# Control characters, marks that reorder or hide text in a terminal or on a page, and letters that show nothing.
+_UNSEEN = re.compile("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\xad\u034f\u061c\u115f\u1160\u180e\u3164\uffa0\U000e0000-\U000e01ef]+")
 
 
 @lru_cache(maxsize=8)
@@ -245,6 +245,16 @@ def _detail(payload):
 # What happened, and what to do next -------------------------------------------------------------
 
 RETRY, CHECK, STOP, FRESH = ("Try again", "resume"), ("Check the worker", "reconcile"), ("Stop it", "cancel"), ("Start a new run", "reproduce")
+START = ("Start it", "resume")
+# Why an execution ended before any job existed. Each of these can be tried again.
+_NEVER_RAN = {"preparation_failed": "The run could not be prepared, so nothing was executed.",
+              "backend_failed_before_job": "The worker failed before it started a job, so nothing was executed.",
+              "interrupted_before_job": "The run was interrupted before it started a job, so nothing was executed.",
+              "no_job_started": "No job was started on the worker, so nothing was executed."}
+# The short words of the page for each state, so that a run reads the same in a terminal. Finishing is not passing.
+_WORDS = {"failed": "failed", "reconciling": "outcome unknown", "cancelled": "stopped by you", "submission_intent": "working", "running": "working",
+          "pending": "not started yet", "cancellation_requested": "stopping"}
+_NOT_STARTED = {*_NEVER_RAN, "scientific_preparation_failed", "budget_exhausted"}
 # Errors after which the saved steps of an authoring run accept a resume: the step ended with a known outcome.
 _KNOWN_END = {"ValueError", "BundleError", "ContractError", "EvidenceError", "GroundingError", "ModelBrokerError", "NetworkFetchError",
               "PDFExtractionError", "JSONDecodeError", "UnicodeDecodeError"}
@@ -265,6 +275,12 @@ def _has_job(run):
     """Whether the last attempt recorded a job on the worker. Without one, reconcile refuses."""
     last = run["attempts"][-1]["id"] if run["attempts"] else None
     return any(event["kind"] in {"job_intent", "job_created"} and event["payload"].get("attempt_id") == last for event in run["events"])
+
+
+def _can_check(run):
+    """Whether reconcile accepts the last attempt: it recorded a job, or it was cut off before a worker that names every job first."""
+    return _has_job(run) or (bool(run["attempts"]) and run["attempts"][-1]["state"] in {"submission_intent", "running"}
+                             and _inside(run["spec"], "executor_config", "backend") in {"docker", "ssh"})
 
 
 def _silence(run, now):
@@ -296,16 +312,26 @@ def _advise_execution(run, parent, quiet):
             return "The code ran, but its output could not be scored. Check the predictions file that it writes, then start a new run.", []
         return None, []
     if state in {"failed", "blocked"}:
-        what = ("The run failed." if state == "failed" else "The run could not be prepared, so nothing was executed." if reason == "preparation_failed"
+        never_ran = state == "failed" and report.get("execution") == "inconclusive"     # No exit code: the worker is at fault, not the submission.
+        what = ("The code ran, but an error in Paper2Bench stopped the run before its result was recorded." if reason == "controller_error"
+                else "The worker failed, so the code never ran." if never_ran else "The run failed." if state == "failed" else _NEVER_RAN[reason] if reason in _NEVER_RAN
                 else "The run used up its budget, so nothing more was executed." if reason == "budget_exhausted" else "The run was blocked before it finished.")
-        look = " Open its report for the output." if state == "failed" else ""
+        look = (f" {'The error' if never_ran else 'What it printed'} is in execution_result.json, in the folder of its last attempt."
+                if state == "failed" and reason != "controller_error" else "")
+        worker = never_ran or reason == "backend_failed_before_job"
+        if seed_of_protocol and reason in _NEVER_RAN:       # Nothing was tried, so this seed is still to be done.
+            if parent["state"] in ACTIVE:
+                return f"{what} Open its protocol run.", parent_only
+            if RETRY in _advise_scientific(parent, None)[1]:
+                return f"{what} Try its protocol run again.", [("Try its protocol run again", "resume")]
+            return f"{what} Its protocol run is over, so correct the cause, then start a new protocol run.", parent_only
         if seed_of_protocol:
             return f"{what} A protocol run never repeats a seed.{look or ' Correct the cause, then start a new protocol run.'}", parent_only
         if reason == "budget_exhausted":
             return f"{what} Start a new run.", [FRESH]
         if not _attempts_left(run) or _spent(run):
             return f"{what}{look} It has no {'attempts' if not _attempts_left(run) else 'time'} left, so start a new run.", [FRESH]
-        return what + look, [RETRY]
+        return what + look + (" Check that the worker is available, then try again." if worker else "" if look else " Try again."), [RETRY]
     again = parent_only if seed_of_protocol else [FRESH]
     if state == "reconciling":
         if _has_job(run):
@@ -317,12 +343,16 @@ def _advise_execution(run, parent, quiet):
     if state == "pending":
         if seed_of_protocol:
             return "This seed was recorded but never started. Try its protocol run again.", [("Try its protocol run again", "resume")]
-        return "The run was recorded but never started, and nothing will start it now. Stop it, then start a new run.", [STOP, FRESH]
+        return "The run was recorded but never started, and nothing will start it by itself. Start it, or stop it.", [START, STOP]
+    what = _stopping(quiet) if state == "cancellation_requested" else f"Nothing was recorded for {_hours(quiet)}, so the program that ran it has probably ended."
+    if _has_job(run):
+        return f"{what} Check the worker.", [CHECK]
+    if _can_check(run):
+        after = "." if state == "cancellation_requested" else ", then open its protocol run." if seed_of_protocol else ", then it can be tried again."
+        return f"{what} It recorded no job. Check the worker to close it{after}", [CHECK]
     if state == "cancellation_requested":
-        what = _stopping(quiet)
-        return (f"{what} Check the worker.", [CHECK]) if _has_job(run) else (f"{what} No job was recorded on the worker, so nothing is left to stop.", [])
-    what = f"Nothing was recorded for {_hours(quiet)}, so the program that ran it has probably ended."
-    return (f"{what} Check the worker.", [CHECK]) if _has_job(run) else (f"{what} {'Open its protocol run' if seed_of_protocol else 'Start a new run'}.", again)
+        return f"{what} No job was recorded on the worker, so nothing is left to stop.", []
+    return f"{what} {'Open its protocol run' if seed_of_protocol else 'Start a new run'}.", again
 
 
 def _advise_scientific(run, quiet):
@@ -333,12 +363,16 @@ def _advise_scientific(run, quiet):
         return None, []
     if state in ACTIVE and quiet is None:
         return None, [STOP] if state != "cancellation_requested" else []
-    unknown = any(_is_open(child) for child in seeds)
+    unknown = [child for child in seeds if _is_open(child)]
+    checkable = all(_can_check(child) for child in unknown)
     lost = any(child["reserved"] for child in seeds if not _is_open(child) and child["state"] != "pending")
-    copied = len(seeds) < len(run["children"])      # A new run made from this one: resume then refuses the original.
     if state == "cancellation_requested":
         what = _stopping(quiet)
-        return (f"{what} Check the worker.", [CHECK]) if unknown else (f"{what} No seed is running, so nothing is left to stop.", [])
+        if not unknown:
+            return f"{what} No seed is running, so nothing is left to stop.", []
+        if not checkable:
+            return f"{what} A seed has an unknown outcome and recorded no job, so there is nothing to check on the worker.", []
+        return f"{what} Check the worker.", [CHECK]
     if state == "pending":
         return "The protocol run was recorded but never started, and nothing will start it now. Stop it, then run paper2bench execute again.", [STOP]
     what = {"scientific_preparation_failed": "The protocol run could not be prepared, so nothing was executed.",
@@ -351,7 +385,12 @@ def _advise_scientific(run, quiet):
     if reason == "scientific_preparation_failed":
         return f"{what} Check the task and its evaluation file, then run paper2bench execute again.", []
     if unknown:
-        return f"{what + ' ' if state in ACTIVE else ''}A child run has an unknown outcome. Check the worker, then start a new run.", [CHECK, FRESH]
+        before = what + " " if state in ACTIVE else ""
+        if not checkable:
+            return f"{before}A child run has an unknown outcome and recorded no job, so there is nothing to check on the worker. Start a new run.", [FRESH]
+        if not any(_has_job(child) for child in unknown):
+            return f"{before}A child run was cut off before it started a job. Check the worker to close it, then this run can be tried again.", [CHECK]
+        return f"{before}A child run has an unknown outcome. Check the worker, then start a new run.", [CHECK, FRESH]
     if lost:
         return "A child run ended without a record of the time it used, so this protocol run cannot continue. Start a new run.", [FRESH]
     if reason == "aggregate_resource_budget_exhausted":
@@ -359,8 +398,6 @@ def _advise_scientific(run, quiet):
     if reason == "scientific_measurements_violate_protocol":
         return f"{what} Review the protocol, then run paper2bench execute with the corrected one.", []
     what = what or ("The protocol run failed." if state == "failed" else "The protocol run stopped before it finished.")
-    if copied:
-        return f"{what} It cannot continue, because a new run was already made from it. Start a new run.", [FRESH]
     check = " Check that the worker is available, then try again." if reason == "child_preflight_failed_before_submission" else " Try again to run the seeds that are left."
     return what + check, [RETRY]
 
@@ -427,12 +464,12 @@ def _advise(run, runs, now, software):
     sentence, actions = (_advise_authoring(run, quiet, software) if kind == "authoring" else _advise_scientific(run, quiet) if kind == "scientific"
                          else _advise_execution(run, parent, quiet))
     selection = run["spec"].get("executor_config")
-    if isinstance(selection, dict) and selection.get("backend") == "injected" and sentence and {RETRY, CHECK, FRESH} & set(actions):
+    if isinstance(selection, dict) and selection.get("backend") == "injected" and sentence and {RETRY, START, CHECK, FRESH} & set(actions):
         # The command line cannot rebuild a worker that a program supplied, and refuses.
         return f"{sentence} Do that in the Python program that started it, because it supplied its own worker.", [], parent
-    if kind != "authoring" and {RETRY, FRESH} & set(actions) and _scorer_changed(run["spec"]):
-        return (f"{sentence} The scorer has changed since this run, so use paper2bench execute to run it again.",
-                [action for action in actions if action not in (RETRY, FRESH)], parent)
+    if kind != "authoring" and {RETRY, START, FRESH} & set(actions) and _scorer_changed(run["spec"]):
+        return (f"{sentence.removesuffix(' Try again.')} The scorer has changed since this run, so use paper2bench execute to run it again.",
+                [action for action in actions if action not in (RETRY, START, FRESH)], parent)
     return sentence, actions, parent
 
 
@@ -504,7 +541,10 @@ def _evaluation(run):
     if not isinstance(result.get("report_data"), dict):
         return None
     metric = report.get("metric") if isinstance(report.get("metric"), dict) else {}
-    metrics = [{"name": _label(name), "value": value} for name, value in sorted(metric.items()) if _number(value) is not None]
+    # The installed scorers keep the name of their value apart from it. That value is the score, so it comes first and by its name.
+    score = _label(metric.get("metric")) if _number(metric.get("value")) is not None else None
+    metrics = [{"name": score, "value": metric["value"]}] if score else []
+    metrics += [{"name": _label(name), "value": value} for name, value in sorted(metric.items()) if _number(value) is not None and not (score and name == "value")]
     for item in report.get("criteria") if isinstance(report.get("criteria"), list) else []:
         summary = item.get("summary") if isinstance(item, dict) else None
         if isinstance(summary, dict) and _number(summary.get("mean")) is not None:
@@ -611,6 +651,15 @@ def _age(seconds):
     return f"{seconds // (365 * 86400):.0f}y"
 
 
+def _word(run):
+    """What the page calls the state of a run."""
+    if run["state"] == "succeeded":
+        return "not scored" if not run["evaluation"] else "passed" if run["evaluation"]["pass"] else "did not pass"
+    if run["state"] == "blocked":
+        return "could not start" if not run["attempts"] or run["attempts"][-1]["reason"] in _NOT_STARTED else "blocked"
+    return _WORDS.get(run["state"], run["state"])
+
+
 def _what(run):
     """A short name for one run and, apart from it, what tells it from its neighbours."""
     facts = {fact["label"]: str(fact["value"]) for fact in run["facts"]}
@@ -629,15 +678,15 @@ def _table(document, *, shown, width, colour):
              f"{'needs' if totals['attention'] == 1 else 'need'} attention"]
     if not runs:
         return lines
-    states = min(22, max(5, *(len(run["state"]) for run in runs[:shown])))
+    states = min(22, max(5, *(len(_word(run)) for run in runs[:shown])))
     room = width - 32 - 2 - 4 - 2 - states - 2
     lines += ["", f"{'RUN ID':32}   AGE  {'STATE':{states}}  WHAT"]
-    paint = {"failed": 31, "blocked": 31, "reconciling": 33, "succeeded": 32, "cancelled": 2}
+    paint = {"failed": 31, "blocked": 31, "could not start": 31, "outcome unknown": 33, "did not pass": 33, "passed": 32, "not scored": 2, "stopped by you": 2}
     for run in runs[:shown]:
         name, more = _what(run)
-        state = _fit(run["state"], states)
+        state = _fit(_word(run), states)
         if colour:
-            state = f"\x1b[{paint.get(run['state'], 36)}m{state}\x1b[0m"
+            state = f"\x1b[{paint.get(_word(run), 36)}m{state}\x1b[0m"
         lines.append(f"{_fit(run['id'], 32)}  {_age(now - run['created']):>4}  {state}  {_fit(name, max(3, room - _width(more))).rstrip()}{more}")
     if len(runs) > shown:
         lines.append(f"The newest {shown} of {len(runs)}. Use --limit {min(len(runs), shown * 5)} to see more.")
@@ -647,7 +696,7 @@ def _table(document, *, shown, width, colour):
     for run in waiting[:min(shown, 10)]:
         # The first command only shows the run. The next one, if there is one, gets it moving.
         following = run["commands"][min(1, len(run["commands"]) - 1)]
-        lines += ["", f"{run['id']}  {run['state']}", *textwrap.wrap(run["attention"], width, initial_indent="  ", subsequent_indent="  "),
+        lines += ["", f"{run['id']}  {_word(run)}", *textwrap.wrap(run["attention"], width, initial_indent="  ", subsequent_indent="  "),
                   f"  {following['label']}:", f"  {following['command']}"]
     left = len(waiting) - min(shown, 10)
     if left > 0:
@@ -665,16 +714,20 @@ def _say(text, stream=None):
 def _write_page(document, target, runs_dir):
     from .bundles import atomic_bytes
     from .page import PageError, render_page
+    if not target:
+        raise ValueError("--html is empty. Name a file for the page")
     place, record = Path(target).expanduser().resolve(), Path(runs_dir).expanduser().resolve()
     if place.is_dir():
         raise ValueError(f"{target} is a folder. Name a file for the page")
+    if place.exists() and not place.is_file():      # Writing replaces what is there, which must not be a device.
+        raise ValueError(f"{target} is not a regular file. Choose another name for the page")
     if place == record or record in place.parents:
         raise ValueError("Choose a place for the page outside the runs folder. This command never writes there")
     try:
         page = render_page("runs.html", document, title=f"Runs in {document['journal']}")
     except PageError as error:
         raise ValueError(f"{error}. Use --limit to leave out older runs") from error
-    atomic_bytes(place, page.encode("utf-8"))
+    atomic_bytes(Path(target).expanduser(), page.encode("utf-8"))      # A link is replaced. What it points to stays as it is.
 
 
 def runs_command(args) -> int:
@@ -682,22 +735,23 @@ def runs_command(args) -> int:
     try:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         # Commands in the terminal name the folder as it was typed. A document that may be passed on does not.
-        name = _shared_folder(args.runs_dir) if args.json or args.html else args.runs_dir
+        paged = args.html is not None
+        name = _shared_folder(args.runs_dir) if args.json or paged else args.runs_dir
         document = build_runs(Path(args.runs_dir).expanduser() / "runs.sqlite3", generated_at=now, name=name)
         states = document["totals"]["by_state"]
         if args.state:
-            document["runs"] = [run for run in document["runs"] if run["state"] == args.state]
-        if args.json or args.html:
+            document["runs"] = [run for run in document["runs"] if args.state.lower() in {run["state"], _word(run)}]     # Either name.
+        if args.json or paged:
             # Totals keep describing the whole record, so a reader can see that runs were left out.
             document["runs"] = document["runs"][:args.limit]
-        if args.html:
+        if paged:
             _write_page(document, args.html, args.runs_dir)
             count, total = len(document["runs"]), document["totals"]["runs"]
             _say(f"Wrote {args.html} with {'all ' if count == total else f'{count} of '}{total} runs. It is a snapshot: run this again for a new one.",
                  sys.stderr if args.json else None)
         if args.json:
             _say(json.dumps(document, indent=2, allow_nan=False, ensure_ascii=(sys.stdout.encoding or "").lower().replace("-", "") != "utf8"))
-        elif not args.html:
+        elif not paged:
             terminal = sys.stdout.isatty()
             width = max(60, min(120, shutil.get_terminal_size((80, 24)).columns)) if terminal else 80
             lines = _table(document, shown=args.limit or 20, width=width,

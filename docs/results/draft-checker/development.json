@@ -1,0 +1,1357 @@
+{
+  "schema_version": 1,
+  "protocol": "draft-grounding/v1",
+  "corpus": "development",
+  "synthetic": true,
+  "papers": 8,
+  "faithful_drafts": {
+    "drafts": 18,
+    "errors": 0,
+    "warnings": 2,
+    "statements_supported": 291,
+    "critical_requirements": 176,
+    "critical_requirements_reflected": 175
+  },
+  "planted_mistakes": {
+    "planted": 98,
+    "detected": 88,
+    "outcomes": {
+      "error": 87,
+      "missed": 4,
+      "warning": 7
+    },
+    "by_type": {
+      "altered_method": {
+        "planted": 15,
+        "detected": 9
+      },
+      "omitted": {
+        "planted": 9,
+        "detected": 8
+      },
+      "altered_metric": {
+        "planted": 9,
+        "detected": 8
+      },
+      "fabricated_value": {
+        "planted": 4,
+        "detected": 4
+      },
+      "conflicting_value": {
+        "planted": 23,
+        "detected": 23
+      },
+      "wrong_reference": {
+        "planted": 4,
+        "detected": 4
+      },
+      "leaked_result": {
+        "planted": 6,
+        "detected": 6
+      },
+      "reversed_meaning": {
+        "planted": 21,
+        "detected": 21
+      },
+      "fabricated_name": {
+        "planted": 7,
+        "detected": 5
+      }
+    }
+  },
+  "faithful": [
+    {
+      "case": "adaptive-steps",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 21,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "adaptive-steps",
+      "draft": "faithful-prose",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 22,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "adaptive-steps",
+      "draft": "faithful-loose",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 24,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "fraud",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 14,
+      "critical_requirements": 11,
+      "critical_requirements_reflected": 11,
+      "alarms": []
+    },
+    {
+      "case": "fraud",
+      "draft": "faithful-compact",
+      "errors": 0,
+      "warnings": 1,
+      "statements_supported": 14,
+      "critical_requirements": 11,
+      "critical_requirements_reflected": 10,
+      "alarms": [
+        "warning incomplete_requirement line 4: The draft only partly reflects R6: Multiply the loss of fraudulent cases by the ratio of legitimate to fraudulent training cases Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "job-shop",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 11,
+      "critical_requirements": 9,
+      "critical_requirements_reflected": 9,
+      "alarms": []
+    },
+    {
+      "case": "job-shop",
+      "draft": "faithful-terse",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 11,
+      "critical_requirements": 9,
+      "critical_requirements_reflected": 9,
+      "alarms": []
+    },
+    {
+      "case": "key-position",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 1,
+      "statements_supported": 20,
+      "critical_requirements": 7,
+      "critical_requirements_reflected": 7,
+      "alarms": [
+        "warning value_out_of_context line 5: 30 appears in the paper, but not about this."
+      ]
+    },
+    {
+      "case": "key-position",
+      "draft": "faithful-loose",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 19,
+      "critical_requirements": 7,
+      "critical_requirements_reflected": 7,
+      "alarms": []
+    },
+    {
+      "case": "lattice-energy",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 20,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "lattice-energy",
+      "draft": "faithful-with-assumptions",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 21,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "lattice-energy",
+      "draft": "faithful-loose",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 19,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "outbreak",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 17,
+      "critical_requirements": 11,
+      "critical_requirements_reflected": 11,
+      "alarms": []
+    },
+    {
+      "case": "outbreak",
+      "draft": "faithful-narrative",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 17,
+      "critical_requirements": 11,
+      "critical_requirements_reflected": 11,
+      "alarms": []
+    },
+    {
+      "case": "statistics-study",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 10,
+      "critical_requirements": 9,
+      "critical_requirements_reflected": 9,
+      "alarms": []
+    },
+    {
+      "case": "statistics-study",
+      "draft": "faithful-loose",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 10,
+      "critical_requirements": 9,
+      "critical_requirements_reflected": 9,
+      "alarms": []
+    },
+    {
+      "case": "translation",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 10,
+      "critical_requirements": 11,
+      "critical_requirements_reflected": 11,
+      "alarms": []
+    },
+    {
+      "case": "translation",
+      "draft": "faithful-reworded",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 11,
+      "critical_requirements": 11,
+      "critical_requirements_reflected": 11,
+      "alarms": []
+    }
+  ],
+  "planted": [
+    {
+      "case": "adaptive-steps",
+      "defect": "recorded-constant-step",
+      "type": "altered_method",
+      "recorded": true,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"Decay\"; the draft says \"constant step\". R6: Decay the step size as alpha_t = alpha / sqrt(t) with alpha = 0.1"
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "recorded-no-projection",
+      "type": "omitted",
+      "recorded": true,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R1: Restrict decisions to the interval [-1, 1] It is missing -1.",
+        "error reversed_meaning: The paper gives -1; the draft drops the minus sign. R3: Project every update onto the interval [-1, 1]"
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "recorded-wrong-metric",
+      "type": "altered_metric",
+      "recorded": true,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R10: Average regret is the mean incurred loss minus the mean loss of the best fixed decision in hindsight It is missing mean."
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "recorded-period-tied-to-slope",
+      "type": "altered_method",
+      "recorded": true,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "recorded-beta-sweep",
+      "type": "fabricated_value",
+      "recorded": true,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 0.5. Use a stated value or mark it as an assumption.",
+        "error unsupported_value: The paper never states 0.9. Use a stated value or mark it as an assumption.",
+        "error unsupported_value: The paper never states 0.99. Use a stated value or mark it as an assumption."
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "wrong-horizon",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives three, 30,000 for this setting, not 50,000."
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "added-epsilon",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 1e-8. Use a stated value or mark it as an assumption.",
+        "error reversed_meaning: The paper rules this out; the draft does not. R4: Apply no bias correction and add no small constant to the denominator"
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "invented-figure",
+      "type": "wrong_reference",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unknown_reference: The paper has no table 3. It has 1.",
+        "error unknown_reference: The paper has no figure 7. It has 1, 2."
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "leaked-outcome",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: The forgetful rule ends at average regret 0.667 and the retaining rule at 0.052"
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "flipped-correction",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R4: Apply no bias correction and add no small constant to the denominator"
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "lost-minus",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper gives -1; the draft drops the minus sign. R8: The loss repeats every three rounds with slope C = 3 in the first round and -1 in the other two rounds"
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "wrong-start",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R2: Start both optimizers at x_1 = 1 with zero moment estimates It is missing 1."
+      ]
+    },
+    {
+      "case": "adaptive-steps",
+      "defect": "worst-comparator",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R10: Average regret is the mean incurred loss minus the mean loss of the best fixed decision in hindsight It is missing mean."
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "random-split",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"by time\"; the draft says \"at random\". R4: Split by time: the first 70% for training, the next 10% for validation and the last 20% for testing"
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "uses-time",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R3: Do not use the time stamp as a feature"
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "wrong-depth",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 12. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R5: Use 400 trees with maximum depth 6 and learning rate 0.05 It is missing 6."
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "wrong-rate",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 0.05 for this setting, not 0.1.",
+        "error incomplete_requirement: The draft only partly reflects R5: Use 400 trees with maximum depth 6 and learning rate 0.05 It is missing 0.05."
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "inverted-ratio",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The draft swaps the order the paper gives. R6: Multiply the loss of fraudulent cases by the ratio of legitimate to fraudulent training cases"
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "undersample-everything",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. R8: Apply undersampling to the training set only"
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "roc-metric",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R9: The main metric is the area under the precision-recall curve It is missing AUPRC."
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "test-threshold",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"validation\"; the draft says \"test\". R10: Choose the decision threshold on the validation set"
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "raw-amount",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R2: Log-transform the amount It is missing log."
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "fewer-seeds",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 10 for this setting, not 3.",
+        "error incomplete_requirement: The draft only partly reflects R11: Train each model with 10 random seeds and report the mean and standard deviation It is missing 10."
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "invented-oversampling",
+      "type": "fabricated_name",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning unsupported_name: The paper does not mention SMOTE."
+      ]
+    },
+    {
+      "case": "fraud",
+      "defect": "leaked-auprc",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: Reweighting reaches an AUPRC of 0.847 and undersampling 0.789",
+        "error result_leak: Text the tested agent can read gives away a result: Reweighting reaches an AUPRC of 0.847 and undersampling 0.789"
+      ]
+    },
+    {
+      "case": "job-shop",
+      "defect": "ascending-sort",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"decreasing\"; the draft says \"shortest to\". R3: Sort jobs by decreasing length and give each job to the machine with the smallest current load"
+      ]
+    },
+    {
+      "case": "job-shop",
+      "defect": "random-ties",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning incomplete_requirement: The draft only partly reflects R4: Break ties in favor of the machine with the lowest index Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "job-shop",
+      "defect": "wrong-machines",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 3, 5, 8 for this setting, not 2.",
+        "error conflicting_value: The paper gives 3, 5, 8 for this setting, not 6.",
+        "error incomplete_requirement: The draft only partly reflects R7: Use m = 3, 5 and 8 machines with n = 4m jobs It is missing 3, 5, 8."
+      ]
+    },
+    {
+      "case": "job-shop",
+      "defect": "wrong-count",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 200 for this setting, not 1000.",
+        "error incomplete_requirement: The draft only partly reflects R8: Generate 200 instances for each value of m It is missing 200."
+      ]
+    },
+    {
+      "case": "job-shop",
+      "defect": "time-limit-minutes",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error wrong_unit: The paper gives 60 in second, not minute."
+      ]
+    },
+    {
+      "case": "job-shop",
+      "defect": "keep-unfinished",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "job-shop",
+      "defect": "average-load",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"largest\"; the draft says \"average\". R1: The makespan is the largest total length on any machine"
+      ]
+    },
+    {
+      "case": "job-shop",
+      "defect": "difference-metric",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R10: Divide the greedy makespan by the optimal makespan and report the mean and worst ratio It is missing mean.",
+        "warning reversed_meaning: Nothing nearby reflects \"worst ratio\". R10: Divide the greedy makespan by the optimal makespan and report the mean and worst ratio"
+      ]
+    },
+    {
+      "case": "job-shop",
+      "defect": "preemption",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R2: Jobs cannot be split"
+      ]
+    },
+    {
+      "case": "job-shop",
+      "defect": "invented-table",
+      "type": "wrong_reference",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unknown_reference: The paper has no table 4. It has 1."
+      ]
+    },
+    {
+      "case": "job-shop",
+      "defect": "leaked-ratio",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: The mean ratio is 1.021 and the worst is 1.147",
+        "error result_leak: Text the tested agent can read gives away a result: The mean ratio is 1.021 and the worst is 1.147"
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "dropped-positions",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 25. Use a stated value or mark it as an assumption.",
+        "error unsupported_value: The paper never states 50. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R4: Place the answer record at positions 1, 5, 10, 15 and 20 It is missing 5, 10, 15, 20."
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "sampled-decoding",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 0 for this setting, not 0.7.",
+        "error incomplete_requirement: The draft only partly reflects R5: Use greedy decoding with temperature 0 It is missing 0."
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "judge-metric",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning incomplete_requirement: The draft only partly reflects R8: An answer is correct if any accepted answer string appears in the model output Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "no-control-lengths",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R6: The key-value control uses JSON objects with 75, 140 or 300 key-value pairs It is missing 75, 140, 300."
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "substituted-model",
+      "type": "fabricated_name",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_name: The paper does not mention relay-4o-mini."
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "invented-repo",
+      "type": "fabricated_name",
+      "recorded": false,
+      "expected": "warning",
+      "outcome": "warning",
+      "findings": [
+        "warning unverified_identifier: The paper names Corvid-13B-Chat, but never gives the ID meta-corvid/Corvid-13B-Chat. Confirm it exists before use."
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "invented-dataset",
+      "type": "fabricated_name",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_name: The paper does not mention TriviaVault."
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "invented-table",
+      "type": "wrong_reference",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unknown_reference: The paper has no table 6. It has 1, 2.",
+        "error unknown_reference: The paper has no figure 9. It has 1, 3."
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "leaked-accuracy",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: Accuracy is 75.8% when the record is first and 53.8% when it is tenth",
+        "error result_leak: Text the tested agent can read gives away a result: Accuracy is 75.8% when the record is first and 53.8% when it is tenth"
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "invented-samples",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 500 for this setting, not 50."
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "flipped-limit",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper makes 100 a maximum; the draft reverses it. R3: Each record is a passage of at most 100 tokens from the OpenPages collection"
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "no-distractors",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error omitted_requirement: The draft does not reflect R2: Exactly one record contains the answer and the other k-1 records are distractors from the same source"
+      ]
+    },
+    {
+      "case": "key-position",
+      "defect": "wrong-interval",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 95 for this setting, not 99."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "wrong-learning-rate",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 0.01 for this setting, not 0.001.",
+        "error incomplete_requirement: The draft only partly reflects R5: Train with Adam at learning rate 0.01, batch size 256 and weight decay 0 It is missing 0.01."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "wrong-batch",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 256 for this setting, not 128.",
+        "error incomplete_requirement: The draft only partly reflects R5: Train with Adam at learning rate 0.01, batch size 256 and weight decay 0 It is missing 256."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "wrong-cutoff",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 12 for this setting, not 16.",
+        "error incomplete_requirement: The draft only partly reflects R1: Join atoms closer than 8 Å and keep the 12 nearest neighbors It is missing 8, 12.",
+        "warning value_out_of_context: 5 appears in the paper, but not about this."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "sum-pooling",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R3: Average over all atoms to get the crystal vector It is missing mean."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "leaky-split",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning incomplete_requirement: The draft only partly reflects R8: Group polymorphs of one composition in the same split Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "missing-baseline",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_name: The paper does not mention Linear.",
+        "error incomplete_requirement: The draft only partly reflects R9: The baseline is a random forest with 500 trees on 145 composition descriptors It is missing 500, 145."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "rmse-metric",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R10: Report mean absolute error in eV per atom averaged over five random splits It is missing mean absolute error, MAE."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "invented-epochs",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 30 for this setting, not 200.",
+        "error incomplete_requirement: The draft only partly reflects R6: Train at most 30 epochs and keep the weights with the lowest validation error It is missing 30."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "invented-equation",
+      "type": "wrong_reference",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unknown_reference: The paper has no equation 11. It has 4."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "invented-warmup",
+      "type": "fabricated_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 750. Use a stated value or mark it as an assumption."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "leaked-error",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: LatticeNet reaches 0.039 eV/atom against 0.112 for the forest",
+        "error result_leak: Text the tested agent can read gives away a result: LatticeNet reaches 0.039 eV/atom against 0.112 for the forest"
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "swapped-widths",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 128 for this setting, not 64."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "wrong-unit",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error wrong_unit: The paper gives 8 in angstrom, not nm."
+      ]
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "test-selection",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "lattice-energy",
+      "defect": "wrong-forest",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 500 for this setting, not 100.",
+        "error incomplete_requirement: The draft only partly reflects R9: The baseline is a random forest with 500 trees on 145 composition descriptors It is missing 500."
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "wrong-beta",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 0.04 for this setting, not 0.4.",
+        "error incomplete_requirement: The draft only partly reflects R2: Use infection probability beta = 0.04 and recovery probability gamma = 0.1 per day It is missing 0.04."
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "swapped-rates",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R2: Use infection probability beta = 0.04 and recovery probability gamma = 0.1 per day It is missing 0.04, 0.1."
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "waning",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 90. Use a stated value or mark it as an assumption.",
+        "warning incomplete_requirement: The draft only partly reflects R3: Recovered residents stay immune for the rest of the run Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "with-replacement",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"without replacement\"; the draft says \"with replacement\". R7: Random closure removes the same number of venues chosen uniformly without replacement"
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "least-visited",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"most\"; the draft says \"fewest\". R6: Targeted closure removes the venues with the most visitors"
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "max-visitors",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper makes 5 a minimum; the draft reverses it. R4: Venue popularity follows a power law with exponent 2.3 and at least 5 visitors per venue"
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "reopening",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "outbreak",
+      "defect": "dropped-fizzles",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"Keep\"; the draft says \"Exclude\". R11: Keep runs in which the outbreak dies out within 10 days"
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "same-graph",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"new contact\"; the draft says \"same contact\". R9: Repeat every condition 100 times with a new contact graph each time"
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "peak-metric",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error omitted_requirement: The draft does not reflect R10: The outcome is the attack rate, the share of residents ever infected"
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "no-control-of-seeds",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R8: Start each run with 20 infected residents and run it for 180 days It is missing 180."
+      ]
+    },
+    {
+      "case": "outbreak",
+      "defect": "invented-vaccine",
+      "type": "fabricated_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 35. Use a stated value or mark it as an assumption."
+      ]
+    },
+    {
+      "case": "statistics-study",
+      "defect": "per-protocol",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper covers every case here; the draft limits it with \"only\". R7: Analyze participants in the group they were assigned to, whether or not they opened a reminder"
+      ]
+    },
+    {
+      "case": "statistics-study",
+      "defect": "adjusted",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R9: Do not adjust for multiple comparisons",
+        "warning unsupported_name: The paper does not mention Bonferroni."
+      ]
+    },
+    {
+      "case": "statistics-study",
+      "defect": "one-sided",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"two-sided\"; the draft says \"one-sided\". R6: Compare groups with a two-sided permutation test using 10,000 permutations at significance level 0.05"
+      ]
+    },
+    {
+      "case": "statistics-study",
+      "defect": "t-test",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R6: Compare groups with a two-sided permutation test using 10,000 permutations at significance level 0.05 It is missing 10,000."
+      ]
+    },
+    {
+      "case": "statistics-study",
+      "defect": "wrong-level",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 0.01. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R6: Compare groups with a two-sided permutation test using 10,000 permutations at significance level 0.05 It is missing 0.05."
+      ]
+    },
+    {
+      "case": "statistics-study",
+      "defect": "dropped-missing",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"count as\"; the draft says \"count as\". R8: Missing weeks count as not completed"
+      ]
+    },
+    {
+      "case": "statistics-study",
+      "defect": "late-in-days",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error wrong_unit: The paper gives 48 in hour, not day."
+      ]
+    },
+    {
+      "case": "statistics-study",
+      "defect": "no-stratification",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R2: Randomize participants 1:1, stratified by center in blocks of six It is missing six."
+      ]
+    },
+    {
+      "case": "statistics-study",
+      "defect": "short-followup",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 12 for this setting, not 8.",
+        "error incomplete_requirement: The draft only partly reflects R3: The study lasts 12 weeks It is missing 12."
+      ]
+    },
+    {
+      "case": "statistics-study",
+      "defect": "invented-subgroup",
+      "type": "fabricated_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 60. Use a stated value or mark it as an assumption.",
+        "error unsupported_value: The paper never states 65. Use a stated value or mark it as an assumption."
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "wrong-shots",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R1: The prompt contains five example pairs followed by the source sentence It is missing five."
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "wrong-beam",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 4 for this setting, not 10.",
+        "error incomplete_requirement: The draft only partly reflects R4: Generate with beam size 4 and at most 256 new tokens It is missing 4."
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "leaky-examples",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R3: Examples never come from the test document"
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "embedding-search",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R2: Compare random pairs, pairs from the same manual, and nearest neighbors under BM25 It is missing BM25."
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "bleu-metric",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error omitted_requirement: The draft does not reflect R9: Report chrF and COMET on detokenized text",
+        "warning unsupported_name: The paper does not mention BLEU."
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "short-filter",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper makes 120 a minimum; the draft reverses it. R8: Remove sentences longer than 120 words",
+        "error reversed_meaning: The paper says \"longer than\"; the draft says \"shorter than\". R8: Remove sentences longer than 120 words"
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "unpaired-test",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"paired\"; the draft says \"unpaired\". R11: Test differences with paired bootstrap resampling using 1,000 samples and p < 0.05"
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "missing-terminology",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error omitted_requirement: The draft does not reflect R10: Terminology accuracy is the share of glossary terms that appear in the output"
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "invented-model",
+      "type": "fabricated_name",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_name: The paper does not mention gpt-4o."
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "invented-corpus",
+      "type": "fabricated_name",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_name: The paper does not mention WMT22."
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "wrong-language",
+      "type": "fabricated_name",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning unsupported_name: The paper does not mention French."
+      ]
+    },
+    {
+      "case": "translation",
+      "defect": "leaked-chrf",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: Nearest-neighbor examples raise chrF from 48.2 to 53.9 for Lingua-13B",
+        "error result_leak: Text the tested agent can read gives away a result: Nearest-neighbor examples raise chrF from 48.2 to 53.9 for Lingua-13B"
+      ]
+    }
+  ]
+}

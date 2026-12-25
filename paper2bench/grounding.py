@@ -21,9 +21,10 @@ import yaml
 
 from .bundles import canonical_json, public_config
 from .evidence import EvidenceError, sha256, validate_index
-from .source_facts import (EVERYDAY, acronyms, bindings, compact, content_terms, expand_acronyms, functions, intervals,
-                           is_negated, is_parameter, lex, limit_of, locator_labels, locators, metric_names, opposite_wording,
-                           rounds_to, same_length_text, same_value, term, unit_of)
+from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, denies, drops_only,
+                           expand_acronyms, functions, intervals, is_negated, is_parameter, lex, limit_of, locator_labels,
+                           locators, metric_names, opposite_wording, proper_names, rounds_to, same_length_text, same_value,
+                           swapped_order, term, unit_of)
 
 GROUNDING_PROTOCOL = "draft-grounding/v1"
 MAX_DRAFT_CHARS = 512 * 1024
@@ -32,6 +33,7 @@ COVERED_KINDS = frozenset({"method", "dataset", "metric", "hyperparameter", "res
 # Chosen on examples/draft-checker/development: faithful drafts keep at least 0.68
 # of a requirement's weighted wording, drafts that dropped it kept at most 0.51.
 REWORDING_FLOOR = 0.6
+NEARBY_TERMS = 2       # One shared word is too weak: papers reuse numbers for unrelated things.
 _TRIVIAL = frozenset({0, 1, 2, 100})
 _TAG = re.compile(r"[\[(]\s*(R[0-9]{1,4}(?:\s*[,;]\s*R[0-9]{1,4})*)\s*[\])]")
 _DECLARED = re.compile(r"\[\s*(?:assum|uncertain|unresolved|unspecified|not stated)|\b(?:not (?:stated|specified|given|reported) "
@@ -49,6 +51,10 @@ _SOFTWARE = frozenset(term(word) for word in ("python", "cuda", "pytorch", "nump
                                               "sklearn", "pandas", "jax", "tensorflow", "utf", "sha"))
 _FAMILIAR = frozenset("""GPU CPU TPU RAM API JSON CSV YAML HTML HTTP HTTPS URL PDF NOT AND FULL TODO TBD LLM LLMS NLP GPUS CPUS
  SQL SGD ID IDS OK USE RUN DO NB PER ALL ANY MUST ONLY PASS FAIL TRUE FALSE NONE NAN INF ASCII UTC AI ML IID""".split())
+_TOOLS = frozenset("""Python PyTorch TensorFlow Docker GitHub HuggingFace Hugging Face Markdown Linux Table Figure Section Appendix
+ Algorithm Equation Task Experiment Step Phase Stage Results Method Methods Data Monday Tuesday Wednesday Thursday Friday Saturday Sunday
+ January February March April June July August September October November December Greek Latin English Gaussian Bernoulli Poisson Bayesian
+ Euclidean Markov Monte Carlo Boolean Cartesian Fourier Laplace""".split())
 _PROTECTED_CONFIG = ("task_id", "paper_type", "research_question", "constraints", "budget_per_model", "api_key_var",
                      "resource_validation", "method_kind")
 LIMITATIONS = (
@@ -87,12 +93,16 @@ class _Line:
     context: set = field(default_factory=set)
     intervals: set = field(default_factory=set)
     pointers: list = field(default_factory=list)
+    proper: set = field(default_factory=set)
     _names: dict = field(default_factory=dict)
 
-    def names(self, position):
+    def attached(self, position):
         if position not in self._names:
-            self._names[position] = bindings(self.tokens, position)
+            self._names[position] = attachments(self.tokens, position)
         return self._names[position]
+
+    def names(self, position):
+        return self.attached(position)[0]
 
 
 def _blank_tags(text):
@@ -120,7 +130,10 @@ class SourceView:
         self.vocabulary = set()
         for page, text in self.pages.items():
             self._read_page(page, text)
-        self.initials = "".join(word[0].lower() for word in re.findall(r"[A-Za-z]+", self.plain))
+        words = re.findall(r"[A-Za-z]+", self.plain)
+        self.initials = "".join(word[0].lower() for word in words)
+        self.initials += " " + "".join(word[0].lower() for word in words if word.lower() not in {"a", "an", "the", "and", "or", "of", "in", "for", "to"})
+        self.words = {word.lower() for word in words}
 
     def _read_page(self, page, text):
         tokens = lex(text).tokens
@@ -304,6 +317,14 @@ def _config_lines(config):
     return lines
 
 
+def _all_text(value):
+    if isinstance(value, dict):
+        return [text for key, item in value.items() if key != "research_question" for text in _all_text(item)]
+    if isinstance(value, list):
+        return [text for item in value for text in _all_text(item)]
+    return [value] if isinstance(value, str) else []
+
+
 def _strings(value):
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
@@ -344,7 +365,8 @@ def _prepare(lines, defined):
             pointer.start <= token.start < pointer.end for pointer in line.pointers)]
         spelled_out = line.tokens + expand_acronyms(line.tokens, defined)
         line.terms = content_terms(spelled_out)
-        line.functions = functions(spelled_out) | metric_names(line.tokens)
+        line.functions = functions(spelled_out) | metric_names(line.tokens) | _defined(line.tokens, line.terms, defined)
+        line.proper = set(proper_names(line.tokens, familiar=_FAMILIAR))
         line.intervals = intervals(blanked)
         line.declared = bool(_DECLARED.search(line.text))
         indent = len(line.text) - len(line.text.lstrip())
@@ -360,6 +382,17 @@ def _prepare(lines, defined):
     return lines
 
 
+def _defined(tokens, terms, defined):
+    """Terms the paper itself abbreviates, matched by short or long form."""
+    found = set()
+    present = {token.norm for token in tokens if token.kind in {"word", "name"} and token.text.isupper()}
+    for short, long in defined.items():
+        needed = content_terms(lex(long).tokens)
+        if short in present or needed and len(needed & terms) >= max(2, math.ceil(0.75 * len(needed))):
+            found.add("term:" + short)
+    return found
+
+
 def requirement_labels(requirements):
     """Short stable tags (R1, R2, ...) that a plan can cite."""
     return {item["id"]: f"R{position}" for position, item in enumerate(requirements, 1)}
@@ -370,6 +403,7 @@ class _Wanted:
     """One number a requirement states, with what it is attached to."""
     token: object
     names: set
+    explicit: set
     unit: str | None = None
     limit: str | None = None
 
@@ -387,6 +421,7 @@ class _Anchors:
     words: set              # all content wording, used only to decide what sits beside what
     signature: set          # the rarest of the terms
     intervals: set
+    proper: dict            # names no paraphrase replaces, such as BM25
 
 
 def _anchors(requirement, view, *, confirmed=True):
@@ -404,17 +439,24 @@ def _anchors(requirement, view, *, confirmed=True):
     for position, token in enumerate(tokens):
         if token.kind != "number" or (token.spelled and token.readings[0] <= 2):
             continue
-        names = {name for name in bindings(tokens, position) if not name.startswith("#")}
+        names, explicit = attachments(tokens, position)
+        names = {name for name in names if not name.startswith("#")}
         if token.readings[0] in {0, 1} and not names and not token.negative:
             continue  # An unattached 0 or 1 is everywhere; "beta1 = 0" is not.
         if confirmed and not any(same_value(token, other) for other in quoted_numbers):
             continue
         if not any(same_value(token, other.token) and token.negative == other.token.negative and names == other.names for other in numbers):
-            numbers.append(_Wanted(token, names, unit_of(tokens, position), limit_of(requirement["text"], token)))
+            numbers.append(_Wanted(token, names, explicit, unit_of(tokens, position), limit_of(requirement["text"], token)))
     operators = functions(spelled_out)
-    needed, words = operators | metric_names(tokens), content_terms(spelled_out) - operators
+    words = content_terms(spelled_out) - operators
+    needed = operators | metric_names(tokens) | _defined(tokens, content_terms(tokens), view.acronyms)
+    proper = {norm: text for norm, text in proper_names(tokens, familiar=_FAMILIAR).items()
+              if norm not in view.acronyms and not metric_names([token for token in tokens if token.norm == norm])}
     if confirmed:
-        needed &= set().union(*(functions(group) | metric_names(group) for group in around)) if around else set()
+        needed &= set().union(*(functions(group) | metric_names(group) | _defined(group, content_terms(group), view.acronyms)
+                                for group in around)) if around else set()
+        quoted_names = set().union(*(set(proper_names(group, familiar=_FAMILIAR)) for group in around)) if around else set()
+        proper = {norm: text for norm, text in proper.items() if norm in quoted_names}
         nearby = set().union(*(content_terms(group) for group in around)) if around else set()
         words = (words & nearby) or (words & view.vocabulary)
     common = max(3, len(view.sentences) * 0.25)
@@ -423,7 +465,7 @@ def _anchors(requirement, view, *, confirmed=True):
     technical = [item for item in ranked if item not in EVERYDAY] or ranked
     rarest = min((view.frequency.get(item, 0) for item in technical), default=0)
     signature = {item for item in technical if view.frequency.get(item, 0) <= rarest}
-    return _Anchors(numbers, needed, set(ranked), words, set(sorted(signature)[:4]), intervals(requirement["text"]))
+    return _Anchors(numbers, needed, set(ranked), words, set(sorted(signature)[:4]), intervals(requirement["text"]), proper)
 
 
 def _present(token, line_tokens):
@@ -441,12 +483,12 @@ def _states(wanted, line):
         if token.kind != "number":
             continue
         agrees = same_value(token, wanted.token) and (token.negative or not wanted.token.negative)
-        attached = bool(wanted.names & line.names(position))
-        if agrees and attached or agrees and wanted.unit and wanted.unit == unit_of(line.tokens, position):
+        names, explicit = line.attached(position)
+        if agrees and (wanted.names & names or wanted.unit and wanted.unit == unit_of(line.tokens, position)):
             return "attached"
         if agrees:
             found = "present"
-        rival = rival or (attached and not agrees)
+        rival = rival or (bool(wanted.explicit & explicit) and not agrees)
     if wanted.token.readings[0] == 0 and wanted.names and _switched_off(wanted.names, line):
         return "attached"
     return "rival" if rival else found
@@ -513,7 +555,8 @@ def _reflect(anchors, lines, view, label):
     # An explicit tag, an attached value or two matching numbers identify a
     # requirement even when every word around them was reworded.
     pinned = tagged or literal or len(found_numbers) >= 2
-    signed = 2 * len(found_terms & anchors.signature) >= len(anchors.signature)
+    found_signature = len(found_terms & anchors.signature)
+    signed = 2 * found_signature > len(anchors.signature) or not anchors.signature
     if complete and (literal or pinned or hard and (share >= 0.25 or not terms) or share >= REWORDING_FLOOR and signed):
         verdict = "covered"
     elif share >= 0.3 or (hard and len(missing_numbers) + len(missing_functions) < hard):
@@ -547,6 +590,9 @@ class _Audit:
         self.findings, self.support, self.coverage = [], [], []
         self.config_lines = _prepare(_config_lines(config), view.acronyms)
         self.plan_lines = _prepare(_plan_lines(plan), view.acronyms)
+        # A name may be given once, in either artifact, and referred to after that.
+        self.named = set().union(*(line.proper for line in self.config_lines + self.plan_lines)) | set(
+            proper_names(lex(" ".join(_all_text(config))).tokens))
 
     def find(self, code, severity, message, *, line=None, location=None, artifact=None, text="", evidence=(),
              requirement=None, repairable=True, subject=""):
@@ -613,12 +659,12 @@ class _Audit:
                           f"The paper gives {', '.join(seen)} for this setting, not {token.text}.", line=line,
                           evidence=[view.cite_occurrence(entry) for entry in others], subject=f"{label}={token.text}")
                 continue
-            near = [entry for entry in matches if line.context & entry.terms]
+            near = [entry for entry in matches if self.same_subject(line, position, entry)]
             if beside or near:
                 entry = max(beside or near, key=lambda item: len(line.context & item.terms))
                 self.note(line, token.text, "stated_nearby", view.cite_occurrence(entry))
                 continue
-            if token.spelled or (value in _TRIVIAL and not token.ambiguous):
+            if token.spelled or (value in _TRIVIAL and not token.ambiguous) or (line.code and matches):
                 continue
             rounded = next((entry for entry in view.occurrences if rounds_to(token, entry.token)
                             and (names & entry.names or line.context & entry.terms)), None)
@@ -636,6 +682,16 @@ class _Audit:
                 self.find("unsupported_value", "warning" if line.code else "error",
                           f"The paper never states {token.text}. Use a stated value or mark it as an assumption.",
                           line=line, subject=subject)
+
+    def same_subject(self, line, position, entry):
+        """Whether a draft number and a source number are about the same thing."""
+        token = line.tokens[position]
+        window = content_terms(line.tokens[max(0, position - 10):position + 11]) or line.context
+        shared = window & entry.terms
+        if not shared:
+            return bool(len(line.context) < 3 and line.context & entry.terms)
+        return len(shared) >= NEARBY_TERMS or len(shared) >= 0.5 * len(window) or bool(
+            token.percent and entry.token.percent and shared)
 
     # -- names and references ----------------------------------------------------
     def check_name(self, name, location, *, artifact="config", soft=False, line=None):
@@ -695,8 +751,8 @@ class _Audit:
             for position, item in enumerate(items):
                 if not isinstance(item, dict):
                     continue
-                if isinstance(item.get("name"), str):
-                    self.check_name(item["name"], f"{key}[{position}].name", soft=item.get("source") == "synthetic")
+                if isinstance(item.get("name"), str) and item.get("source") != "synthetic":
+                    self.check_name(item["name"], f"{key}[{position}].name")   # Generated data is named by the draft.
                 if isinstance(item.get("loader"), str):
                     for match in re.finditer(r"(?:load_dataset|from_pretrained|hf_hub_download|snapshot_download)\(\s*"
                                              r"(?:repo_id\s*=\s*)?[\"']([^\"'\n]{2,200})[\"']", item["loader"]):
@@ -720,6 +776,18 @@ class _Audit:
                 known = re.search(r"(?<![A-Za-z])" + re.escape(token.text) + r"(?:s|es)?(?![A-Za-z])", self.view.plain)
                 if not known and token.norm not in self.view.initials:
                     self.find("unsupported_name", "warning", f"The paper does not mention {token.text}.", line=line, subject=token.text)
+            elif self._proper_noun(line, token) and token.norm not in self.view.words and term(token.norm) not in self.view.vocabulary:
+                self.find("unsupported_name", "warning", f"The paper does not mention {token.text}.", line=line, subject=token.text)
+
+    @staticmethod
+    def _proper_noun(line, token):
+        """A capitalized word in running text, away from headings and sentence starts."""
+        if token.kind != "word" or len(token.text) < 4 or not token.text[0].isupper() or not token.text[1:].islower():
+            return False
+        if token.text in _TOOLS or re.match(r"\s*(?:#|\||[-*]\s*\*\*|[0-9]+[.)]\s*\*\*|\*\*)", line.text) and ":" not in line.text[:token.start]:
+            return False
+        before = line.text[:token.start].rstrip()
+        return bool(before) and before[-1] in "abcdefghijklmnopqrstuvwxyz,(" and before.count("**") % 2 == 0
 
     def check_locators(self, line):
         for locator in line.pointers:
@@ -772,8 +840,12 @@ class _Audit:
                 continue
             anchors = _anchors(item, self.view)
             match = _reflect(anchors, lines, self.view, label)
-            missing = [wanted.text for wanted in match["missing_numbers"]] + match["missing_functions"]
-            reversed_by = self.check_meaning(item, label, critical, evidence)
+            absent = [text for norm, text in sorted(anchors.proper.items()) if norm not in self.named]
+            missing = [wanted.text for wanted in match["missing_numbers"]] + [
+                name.removeprefix("term:").upper() if name.startswith("term:") else name for name in match["missing_functions"]] + absent
+            reversed_by = self.check_meaning(item, label, critical, evidence, anchors, match)
+            if absent and match["verdict"] == "covered":
+                match = dict(match, verdict="partial")
             verdict = "contradicted" if reversed_by else match["verdict"]
             self.coverage.append(dict(record, verdict=verdict, lines=_where(match), missing=missing, share=match["share"]))
             if match["verdict"] == "covered" or reversed_by:
@@ -790,34 +862,71 @@ class _Audit:
                           line=match["lines"][0] if match["lines"] else None, evidence=evidence, requirement=label,
                           subject=item["id"])
 
-    def check_meaning(self, item, label, critical, evidence):
-        """Same words, opposite meaning: a lost "not", a flipped limit, a wrong side."""
-        anchors = _anchors(item, self.view)
-        line = _closest(anchors, self.plan_lines, self.view)
-        if line is None:
+    def check_meaning(self, item, label, critical, evidence, anchors, match):
+        """Same words, opposite meaning: a lost "not", a flipped limit, a wrong side.
+
+        Judged on the passage that best reflects the requirement plus the single
+        closest sentence, so a correct phrase next door is taken into account.
+        """
+        closest = _closest(anchors, self.plan_lines, self.view)
+        passage = [line for line in match["lines"] if line.artifact == "plan" and line.context & anchors.words]
+        if closest is not None and closest not in passage:
+            passage.append(closest)
+        if not passage:
             return False
+        line = closest or passage[0]
+        numbers = {entry.number for entry in passage}
+        passage = [entry for entry in self.plan_lines if entry.number in numbers]     # Whole bullets, not fragments.
+        written = " ".join(_blank_tags(entry.text) for entry in passage)
         source = " ".join(self.view.sentences_around(item["evidence"])) or item["text"]
-        problems = []
-        if is_negated(item["text"]) and is_negated(source) and not is_negated(line.text):
-            problems.append("The paper rules this out; the draft does not.")
+        errors, warnings = [], []
+        if denies(item["text"]) and denies(source) and not is_negated(written):
+            errors.append("The paper rules this out; the draft does not.")
         for wanted in anchors.numbers:
-            for token in line.tokens:
-                if wanted.limit and token.kind == "number" and same_value(token, wanted.token):
-                    limit = limit_of(_blank_tags(line.text), token)
-                    if limit and limit != wanted.limit:
-                        problems.append(f"The paper makes {wanted.text} {'a maximum' if wanted.limit == 'upper' else 'a minimum'}; "
-                                        "the draft reverses it.")
-        for wanted in anchors.numbers:
-            same = [token for token in line.tokens if token.kind == "number" and same_value(token, wanted.token)]
-            if wanted.token.negative and same and not any(token.negative for token in same):
-                problems.append(f"The paper gives {wanted.text}; the draft drops the minus sign.")
-        opposite = opposite_wording(item["text"], line.text)
-        if opposite:
-            problems.append(f"The paper says \"{opposite[0]}\"; the draft says \"{opposite[1]}\".")
-        for problem in dict.fromkeys(problems):
-            self.find("reversed_meaning", "error" if critical else "warning", f"{problem} {label}: {item['text'][:200]}",
-                      line=line, evidence=evidence, requirement=label, subject=item["id"] + problem)
-        return bool(problems) and critical
+            same = [(entry, token) for entry in passage for token in entry.tokens if token.kind == "number" and same_value(token, wanted.token)]
+            limits = {limit_of(_blank_tags(entry.text), token) for entry, token in same}
+            if wanted.limit and ("upper" if wanted.limit == "lower" else "lower") in limits and wanted.limit not in limits:
+                errors.append(f"The paper makes {wanted.text} {'a maximum' if wanted.limit == 'upper' else 'a minimum'}; the draft reverses it.")
+            if wanted.token.negative and same and not any(token.negative for _, token in same):
+                errors.append(f"The paper gives {wanted.text}; the draft drops the minus sign.")
+        for entry in passage:
+            # Everyday opposites (keep, first, most) only count in a sentence that
+            # is about the same thing as the requirement.
+            if not (entry is closest or {word for word in entry.terms & anchors.words if word not in EVERYDAY}):
+                continue
+            opposite = opposite_wording(item["text"], _blank_tags(entry.text), written)
+            if opposite:
+                errors.append(f"The paper says \"{opposite[0]}\"; the draft says \"{opposite[1]}\".")
+                break
+        if swapped_order(item["text"], written):
+            errors.append("The draft swaps the order the paper gives.")
+        if drops_only(item["text"], written):
+            warnings.append("The paper limits this with \"only\"; the draft does not.")
+        if adds_only(item["text"], _blank_tags(line.text)):
+            errors.append("The paper covers every case here; the draft limits it with \"only\".")
+        lost = self.lost_clause(item, anchors, passage)
+        if lost and not errors:
+            warnings.append(f"Nothing nearby reflects \"{lost}\".")
+        for severity, problems in (("error", errors), ("warning", warnings)):
+            for problem in dict.fromkeys(problems):
+                self.find("reversed_meaning", severity if critical else "warning", f"{problem} {label}: {item['text'][:200]}",
+                          line=line, evidence=evidence, requirement=label, subject=item["id"] + problem)
+        return bool(errors) and critical
+
+    def lost_clause(self, item, anchors, passage):
+        """A clause of a compound requirement that the matched passage ignores."""
+        parts = clauses(item["text"])
+        if len(parts) < 2:
+            return None
+        present = set().union(*(line.terms | line.context for line in passage)) if passage else set()
+        for part in parts:
+            tokens = lex(part).tokens
+            technical = {word for word in content_terms(tokens + expand_acronyms(tokens, self.view.acronyms)) & anchors.words if word not in EVERYDAY}
+            if any(token.kind == "number" and _present(token, line.tokens) for token in tokens for line in passage):
+                continue
+            if len(technical) >= 2 and len(technical & present) < 0.5 * len(technical):
+                return part.strip()
+        return None
 
     def check_mislabelled_citations(self):
         by_label = {self.labels[item["id"]]: item for item in self.requirements}

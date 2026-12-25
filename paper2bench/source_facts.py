@@ -55,6 +55,7 @@ then than that this these those it its is are was were be been being as such so 
 i can could may might must shall should will would do does did done has have had having not no any all each every both
 either neither only also more most less least very same other another per via between among during while when where
 which who whom whose what how why there here about above below after before again further once out up down off
+never cannot nothing none whether until regardless however therefore thus hence instead rather
 """.split())
 # Words that appear in nearly every method section identify no particular setting.
 _GENERIC = frozenset("""use used using uses train trained training model models data dataset datasets result results
@@ -338,7 +339,10 @@ _SAME_TERM = {"stepsize": "step siz", "lr": "learn rat", "minibatch": "batch", "
               "behaviour": "behavior", "optimizer": "optimiz", "optimiser": "optimiz", "closest": "nearest",
               "begin": "start", "convolutional": "convolu", "convolution": "convolu", "largest": "max", "biggest": "max",
               "highest": "max", "greatest": "max", "smallest": "min", "lowest": "min", "least": "min",
-              "analysis": "analyz", "analys": "analyz", "analyt": "analyz"}
+              "analysis": "analyz", "analys": "analyz", "analyt": "analyz", "proport": "shar", "fract": "shar",
+              "percentag": "shar", "percent": "shar", "scal": "multipl", "retain": "keep", "discard": "remov", "drop": "remov",
+              "exclud": "remov", "omit": "remov", "pick": "select", "choos": "select", "chosen": "select", "sampl": "sampl",
+              "reserv": "hold", "pair": "pair", "demonstr": "exampl"}
 
 
 def term(word):
@@ -350,13 +354,14 @@ _STOP_TERMS = _STOP | {term(word) for word in _GENERIC} | {stem(word) for word i
 # Everyday words a faithful draft may freely reword; technical nouns it will not.
 EVERYDAY = frozenset(term(word) for word in """
 contain hold keep place put take draw select choose pick get give make count measure start begin end finish last stay remain
-exactly whole full entire total single small large short long new old many few several part kind type form way case point
+exactly whole full entire total single small large short long new old many few several group part kind type form way case point
 source collection member write create build construct allow restrict limit bring treat consider obtain produce
 yield return store describe state list present appear occur happen arrive enter leave add remove drop exclude
 include skip omit ignore avoid join connect link combine merge split divide separate share repeat continue stop run
 compare check verify look find see know ask answer question help need want try work go come move change turn set fix
 throughout overall main primary final initial original common general usual standard simple basic additional extra
 available possible important necessary equal similar close far near high low big wide deep fast slow early late
+sort order rank arrange current rest outcome metric measure score people person year time condition
 """.split())
 
 
@@ -475,20 +480,31 @@ _LOWER = re.compile(r"(?:\b(?:at least|no (?:fewer|less|earlier|smaller|lower|sh
 
 def limit_of(text, token):
     """"upper" for "at most 100", "lower" for "at least 100", else None."""
-    before = same_length_text(text[max(0, token.start - 40):token.start])
+    before = same_length_text(text[max(0, token.start - 64):token.start])
     after = same_length_text(text[token.end:token.end + 32])
-    if _UPPER.search(before) or re.match(r"\s?%?\s*(?:\w+\s+)?or (?:less|fewer|younger|below|lower|under)\b", after, re.I):
-        return "upper"
-    if _LOWER.search(before) or re.match(r"\s?%?\s*(?:\w+\s+)?or (?:more|older|above|greater|higher|over|longer)\b", after, re.I):
-        return "lower"
+    for name, pattern, trailing in (("upper", _UPPER, "less|fewer|younger|below|lower|under"),
+                                    ("lower", _LOWER, "more|older|above|greater|higher|over|longer")):
+        found = pattern.search(before)
+        if found and re.search(r"\b(?:no|not|never|none|without|nor)\b[^.;,]{0,28}$", before[:found.start()], re.I):
+            return "lower" if name == "upper" else "upper"     # "no venue with fewer than 5"
+        if found or re.match(rf"\s?%?\s*(?:\w+\s+)?or (?:{trailing})\b", after, re.I):
+            return name
     return None
 
 
 _NOT_NEGATION = re.compile(r"\bwhether or not\b|\bor not\b|\bnot only\b|\bnot necessarily\b|\bif not\b|\bno\.\s|"
                            r"\bno (?:more|less|fewer|later|earlier|longer|shorter|greater|smaller|higher|lower|larger) than\b|"
                            r"\bwithout replacement\b|\bnot exceed(?:ing)?\b", re.I)
-_NEGATION = re.compile(r"\b(?:no|not|never|none|nothing|neither|nor|without|cannot|(?:do|does|did|is|are|was|were|must|should|can)n['’]t|"
-                       r"exclud\w*|omit\w*|skip\w*|ignor\w*|avoid\w*|disabl\w*|drop(?:s|ped|ping)?|remov\w*|discard\w*|zero)\b", re.I)
+_DENIES = r"no|not|never|none|nothing|neither|nor|without|cannot|(?:do|does|did|is|are|was|were|must|should|can)n['’]t|zero"
+_REMOVES = (r"exclud\w*|omit\w*|skip\w*|ignor\w*|avoid\w*|disabl\w*|drop(?:s|ped|ping)?|remov\w*|discard\w*|except|"
+            r"forbid\w*|prohibit\w*|(?:leav\w*|left|throw\w*|thrown|filter\w*) (?:\w+ )?(?:out|away)|instead of|rather than|free of")
+_DENIAL = re.compile(rf"\b(?:{_DENIES})\b", re.I)
+_NEGATION = re.compile(rf"\b(?:{_DENIES}|{_REMOVES})\b", re.I)
+
+
+def denies(text):
+    """Whether a passage states a logical "no": "no", "not", "never", "without"."""
+    return bool(_DENIAL.search(_NOT_NEGATION.sub(" ", same_length_text(text))))
 
 
 def is_negated(text):
@@ -500,23 +516,125 @@ _OPPOSITES = [tuple(re.compile(side, re.I) for side in pair) for pair in (
     (r"\bone[- ]?(?:sided|tailed)\b", r"\btwo[- ]?(?:sided|tailed)\b"),
     (r"\bwith replacement\b", r"\bwithout replacement\b"),
     (r"\bmaximi[sz]\w*", r"\bminimi[sz]\w*"),
-    (r"\b(?:increas|grow)\w*", r"\b(?:decreas|decay|shrink)\w*"),
-    (r"\bconstant (?:step|learning|rate|schedule)", r"\b(?:decay|decreas|anneal|shrink)\w*"),
-    (r"\bascending\b", r"\bdescending\b"), (r"\bpaired\b", r"\bunpaired\b"),
-    (r"\bsupervised\b", r"\bunsupervised\b"), (r"\bweighted\b", r"\bunweighted\b"),
-    (r"\bsynchronous\w*", r"\basynchronous\w*"), (r"\bbalanced\b", r"\b(?:un|im)balanced\b"),
-    (r"\b(?:frozen|freez\w*)\b", r"\bfine[- ]?tun\w*"), (r"\bnormali[sz]ed\b", r"\bunnormali[sz]ed\b"),
+    (r"\b(?:increas\w*|ascend\w*|(?:shortest|smallest|lowest) (?:to|first))\b",
+     r"(?<!weight )\b(?:decreas\w*|descend\w*|decay\w*|(?:longest|largest|highest) (?:to|first))\b"),
+    (r"\bconstant (?:step|learning|rate|schedule)", r"(?<!weight )\b(?:decay|decreas|anneal|shrink)\w*"),
+    (r"\b(?:frozen|freez\w*)\b", r"\bfine[- ]?tun\w*"),
     (r"\bbefore\b", r"\bafter\b"), (r"\b(?:first|earliest)\b", r"\b(?:last|latest|final)\b"),
-    (r"\b(?:largest|highest|longest|greatest)\b", r"\b(?:smallest|lowest|shortest|least)\b"))]
+    (r"(?<!at )\b(?:largest|highest|longest|greatest|most)\b", r"(?<!at )\b(?:smallest|lowest|shortest|fewest|least)\b"),
+    (r"\b(?:largest|highest|maximum|worst|peak)\b", r"\b(?:average|mean|typical)\b"),
+    (r"\b(?:mean|average)\b", r"\bmedian\b"),
+    (r"\b(?:keep\w*|kept|retain\w*|includ\w*|count(?:s|ed)? (?:as|toward))\b", rf"\b(?:{_REMOVES})\b"),
+    (r"\b(?:at random|randomly|shuffl\w*|random (?:split|order|subset))\b",
+     r"\b(?:by time|by date|time[- ]order\w*|in time order|ordered in time|chronolog\w*|temporal\w*|in order)\b"),
+    (r"\bvalidation\b", r"\btest\b"), (r"\btraining (?:sets?|data|split|portion)\b", r"\btest (?:sets?|data|split|portion)\b"),
+    (r"\blocal\b", r"\bglobal\b"), (r"\bonline\b", r"\boffline\b"), (r"\bupper\b", r"\blower\b"),
+    (r"\bencoder\b", r"\bdecoder\b"), (r"\blinear\w*", r"\b(?:non-?linear|quadratic|logarithmic|cubic)\w*"),
+    (r"\buniform\w*", r"\b(?:proportional|weighted by|importance)\b"),
+    (r"\blonger than\b", r"\bshorter than\b"), (r"\bolder than\b", r"\byounger than\b"),
+    (r"\b(?:more|greater|larger|higher) than\b", r"\b(?:fewer|less|smaller|lower) than\b"))]
+_FLIPPED = re.compile(r"\b(?:not|never|no|without|n['’]t|cannot|neither|nor)\s+(?:\w+\s+){0,2}$", re.I)
+_PREFIXES = ("un", "non", "non-", "in", "im", "ir", "dis", "a", "anti", "anti-", "de")
 
 
-def opposite_wording(required, written):
-    """A pair of opposite terms used where only one of them was required."""
-    for left, right in _OPPOSITES:
-        for wanted, other in ((left, right), (right, left)):
-            if wanted.search(required) and not other.search(required) and other.search(written) and not wanted.search(written):
-                return wanted.search(required).group(0), other.search(written).group(0)
+def _sides(text, pair):
+    """Which side of a pair a passage takes, reading "do not discard" as keeping."""
+    found = [None, None]
+    for side, pattern in enumerate(pair):
+        for match in pattern.finditer(text):
+            flipped = bool(_FLIPPED.search(text[max(0, match.start() - 32):match.start()]))
+            found[side ^ flipped] = found[side ^ flipped] or match.group(0)
+    return found
+
+
+def opposite_wording(required, written, nearby=""):
+    """A pair of opposite terms used where only one of them was required.
+
+    ``nearby`` is the passage around ``written``; the required side appearing
+    anywhere in it means the draft states both, which is not a reversal.
+    """
+    required, written, nearby = (
+        _NOT_NEGATION.sub(lambda m: m.group(0) if "replacement" in m.group(0) else " ", same_length_text(text))
+        for text in (required, written, nearby or written))
+    for pair in _OPPOSITES:
+        wanted, used = _sides(required, pair), _sides(written, pair)
+        for side in (0, 1):
+            if wanted[side] and not wanted[1 - side] and used[1 - side] and not _sides(nearby, pair)[side]:
+                return wanted[side], used[1 - side]
+    needed = {word for word in re.findall(r"[a-z]{5,}", required.lower())}
+    present = set(re.findall(r"[a-z][a-z-]{4,}", nearby.lower()))
+    for word in sorted(needed - present):                      # paired / unpaired
+        for prefix in _PREFIXES:
+            if prefix + word in present:
+                return word, prefix + word
+    for word in sorted(present - needed):
+        for prefix in _PREFIXES:
+            if prefix + word in needed and prefix + word not in present and len(word) >= 5:
+                return prefix + word, word
+    return _changed_modifier(required, written)
+
+
+_FRESH, _SAME = r"new|fresh|different|separate|independent", r"same|shared|single|common|identical|fixed"
+
+
+def _changed_modifier(required, written):
+    """"A new graph each time" against "the same graph", judged on a shared noun."""
+    def read(text):
+        found = {}
+        for side, words in ((0, _FRESH), (1, _SAME)):
+            for match in re.finditer(rf"\b({words})((?:\s+[a-z]+){{1,3}})", text, re.I):
+                for noun in match.group(2).split():
+                    if term(noun) not in EVERYDAY and noun.lower() not in _STOP:
+                        found.setdefault(term(noun), [None, None])[side] = match.group(1)
+        return found
+    wanted, used = read(required), read(written)
+    for noun in wanted.keys() & used.keys():
+        for side in (0, 1):
+            if wanted[noun][side] and not wanted[noun][1 - side] and used[noun][1 - side] and not used[noun][side]:
+                return f"{wanted[noun][side]} {noun}", f"{used[noun][1 - side]} {noun}"
     return None
+
+
+_ORDERED = [re.compile(pattern, re.I) for pattern in (
+    r"\bratio of (?P<a>(?:[\w-]+ ){1,4}?)to (?P<b>(?:[\w-]+ ?){1,4})", r"(?P<a>(?:[\w-]+ ){1,4})divided by (?P<b>(?:[\w-]+ ?){1,4})",
+    r"(?P<a>(?:[\w-]+ ){1,4})minus (?P<b>(?:[\w-]+ ?){1,4})", r"(?P<a>(?:[\w-]+ ){1,3})/ (?P<b>(?:[\w-]+ ?){1,3})",
+    r"\bfrom (?P<a>(?:[\w-]+ ){1,4}?)to (?P<b>(?:[\w-]+ ?){1,4})")]
+
+
+def swapped_order(required, written):
+    """"Ratio of A to B" in one text and "ratio of B to A" in the other."""
+    def read(text):
+        return [tuple({term(word) for word in match.group(side).split() if word.lower() not in _STOP} for side in "ab")
+                for pattern in _ORDERED for match in pattern.finditer(same_length_text(text))]
+    for a, b in read(required):
+        for c, d in read(written):
+            if a & d and b & c and not a & c:      # Shared nouns ("cases") may sit on both sides.
+                return True
+    return False
+
+
+_LIMITING = re.compile(r"\b(?:only|solely|exclusively)\b", re.I)
+
+
+def drops_only(required, written):
+    """A restriction ("training set only") that the other passage no longer states."""
+    return bool(_LIMITING.search(required)) and not re.search(
+        r"\b(?:only|solely|exclusively|just|alone|never|not|no|except|untouched)\b", written, re.I)
+
+
+_UNIVERSAL = re.compile(r"\b(?:all|every|each|everyone|whether or not|regardless|any)\b", re.I)
+
+
+def adds_only(required, written):
+    """A new restriction where the source includes every case."""
+    return bool(_UNIVERSAL.search(required)) and not _LIMITING.search(required) and bool(
+        _LIMITING.search(written)) and not _UNIVERSAL.search(written)
+
+
+def clauses(text):
+    """Split a compound requirement into the separate things it asks for."""
+    parts = re.split(r"\s*;\s*|,?\s+(?:and|but|then)\s+(?=[a-z]+\s)", text)
+    return [part for part in parts if part.strip()]
 
 
 def rounds_to(draft, source):
@@ -546,12 +664,22 @@ def _binds(token):
 
 
 def bindings(tokens, index):
-    """Names that a number is attached to, such as {"beta1"} or {"batch size"}.
+    """Names that a number is attached to, such as {"beta1"} or {"batch siz"}.
 
-    Only explicit local attachment counts: "beta1 = 0.9", "batch size of 256",
-    "90 epochs". A shared sentence alone never binds a value to a parameter.
+    Only local attachment counts: "beta1 = 0.9", "batch size of 256", "0.04 (beta)",
+    "90 epochs". A shared sentence alone never binds a value to a parameter. A
+    leading "#" marks a counted noun, as in "#epoch".
     """
-    names, connected = set(), False
+    return attachments(tokens, index)[0]
+
+
+def attachments(tokens, index):
+    """(all names, explicit names) attached to a number.
+
+    "Simulate 180 days" puts a verb beside a number; "limit = 180" names it. Only
+    explicit names can show that two passages disagree about one setting.
+    """
+    names, explicit, connected = set(), set(), False
     cursor, skipped = index - 1, 0
     while cursor >= 0 and skipped < 7:
         token = tokens[cursor]
@@ -568,16 +696,21 @@ def bindings(tokens, index):
     if cursor >= 0 and _binds(tokens[cursor]) and not (tokens[cursor].kind == "word" and len(tokens[cursor].norm) == 1 and not connected):
         nearest = tokens[cursor]
         if nearest.kind == "symbol":
-            names.add(nearest.norm)
+            name = nearest.norm
         else:
-            head = term(nearest.norm)
+            name = term(nearest.norm)
             previous = tokens[cursor - 1] if cursor else None
             if previous is not None and previous.kind == "word" and previous.norm not in _STOP and previous.norm not in _CONNECTORS and len(previous.norm) > 1:
-                names.add(term(previous.norm) + " " + head)
-            elif connected or len(nearest.norm) == 1:
-                names.add(head)
-            else:
-                names.add(head)
+                name = term(previous.norm) + " " + name
+        names.add(name)
+        if connected or nearest.kind == "symbol" or name in _PARAMETER_PHRASES:
+            explicit.add(name)
+    # "with probability 0.04 (beta)"
+    if index + 3 < len(tokens) + 1 and [token.norm for token in tokens[index + 1:index + 2]] == ["("]:
+        inner = tokens[index + 2:index + 4]
+        if len(inner) == 2 and inner[0].kind == "symbol" and inner[1].norm == ")":
+            names.add(inner[0].norm)
+            explicit.add(inner[0].norm)
     # "90 epochs", "10, 20 and 30 documents", "12 attention heads". Cross a comma
     # only to reach another number: "lr=0.1, momentum=0.9" is two settings.
     cursor = index + 1
@@ -603,7 +736,7 @@ def bindings(tokens, index):
         if following is not None and following.kind == "word" and following.norm not in _STOP and len(following.norm) > 1:
             names.add("#" + term(first.norm) + " " + term(following.norm))
             names.add("#" + term(following.norm))
-    return names
+    return names, explicit
 
 
 # Left-bound phrases and counted nouns specific enough that two different values
@@ -688,12 +821,32 @@ def acronyms(text):
     for match in re.finditer(r"\(([A-Z][A-Za-z]{1,7}?)s?\)", clean):
         letters = match.group(1).lower()
         words = re.findall(r"[A-Za-z]+", clean[max(0, match.start() - 160):match.start()])
-        for size in range(len(letters), len(letters) + 3):
+        for size in range(len(letters), len(letters) + 4):
             chosen = words[-size:]
-            initials = [word[0].lower() for word in chosen if word.lower() not in _STOP or len(chosen) == len(letters)]
-            if len(chosen) == size and "".join(initials) == letters:
+            if len(chosen) != size or chosen[0][0].lower() != letters[0]:
+                continue
+            position = 0
+            for word in chosen:
+                if position < len(letters) and word[0].lower() == letters[position]:
+                    position += 1
+                elif word.lower() not in _STOP:
+                    position = -1
+                    break
+            if position == len(letters):
                 found.setdefault(letters, " ".join(chosen).lower())
                 break
+    return found
+
+
+def proper_names(tokens, *, familiar=frozenset()):
+    """Tokens no paraphrase replaces: BM25, GPT-4, COMET, ManualsMT."""
+    found = {}
+    for token in tokens:
+        if token.kind == "name":
+            found.setdefault(token.norm, token.text)
+        elif token.kind == "word" and len(token.text) >= 3 and token.text not in familiar and (
+                token.text.isupper() or re.search(r"[a-z][A-Z]", token.text)):
+            found.setdefault(token.norm, token.text)
     return found
 
 

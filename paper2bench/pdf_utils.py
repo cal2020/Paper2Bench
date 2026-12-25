@@ -213,7 +213,7 @@ def _parse_in_worker(data: bytes, limits: PDFLimits) -> dict:
         detail = result.get("error", "parser_failure") if isinstance(result, dict) else "parser_failure"
         if detail in {"ModuleNotFoundError", "ImportError"}:
             raise PDFExtractionError(f"The PDF parser could not be loaded ({detail}). Install PyMuPDF for this "
-                                     "Python, outside the user site directory: pip install pymupdf")
+                                     "Python, without --user: pip install pymupdf")
         raise PDFExtractionError("PDF parser rejected the input: " + str(detail)[:80])
     if set(result) != {"text", "pages"} or not isinstance(result["text"], str) or type(result["pages"]) is not int:
         raise PDFExtractionError("PDF parser returned an invalid result schema")

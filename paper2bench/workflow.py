@@ -101,7 +101,7 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
 
 def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation_profile, image,
              _run_id, parent_run, seed, executor_config):
-    from .executors import DockerExecutor, ExecutionRequest
+    from .executors import DockerExecutor, ExecutionRequest, ExecutionUnavailable
 
     if evaluation_profile in {"reproduction/v1", "transfer/v1"}:
         if seed is not None:
@@ -243,6 +243,9 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     started = time.monotonic()
     try:
         outcome = executor.execute(request)
+        if (outcome.evidence.get("cleanup_confirmed") is not True and _records_jobs_first(spec)
+                and not _recorded_jobs(journal, run_id, attempt)):
+            raise ExecutionUnavailable("The worker did not answer before it started a job; nothing ran, so the run can be resumed")
     except BaseException as error:
         if _records_jobs_first(spec) and not _recorded_jobs(journal, run_id, attempt):
             _close_unstarted(journal, run_id, attempt, {"reason": "backend_failed_before_job", "error_type": type(error).__name__})
@@ -283,7 +286,9 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     state = "succeeded" if successful else "failed"
     if outcome.status in {"cancelled", "blocked"}:
         state = outcome.status
-    report["execution"] = "pass" if successful else "fail"
+    # Without an exit code the submission never ran: that is a fault of the worker, not a result.
+    never_ran = outcome.status == "execution_error" and outcome.exit_code is None
+    report["execution"] = "pass" if successful else "inconclusive" if never_ran else "fail"
     if successful and curator:
         try:
             prediction_path = safe_file(workspace, manifest["predictions"])

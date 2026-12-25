@@ -279,6 +279,10 @@ class SSHExecutor:
         response = frame["result"]
         if response.get("container_name") != container_name or type(response.get("cleanup_confirmed")) is not bool:
             raise RemoteProtocolError("Worker reconciliation identity or status is invalid")
+        with self._lock:
+            # A running call still needs the name to check its own final result.
+            if response["cleanup_confirmed"] and not self._running and self._active == container_name:
+                self._active = None
         return dict(response, backend="ssh", worker_host=self.host, worker_user=self.user,
                     worker_port=self.port, remote_request_id=frame["request_id"])
 

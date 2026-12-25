@@ -5,8 +5,10 @@ The worker is a local subprocess; no SSH client, server or Docker engine is used
 import json
 import sys
 
-from paper2bench.executors import ExecutionRequest, SSHExecutor
-from test_advanced_executor import FAKE_WORKER, ssh_config
+import pytest
+
+from paper2bench.executors import ExecutionPolicyError, ExecutionRequest, SSHExecutor
+from test_advanced_executor import FAKE_WORKER, LocalTransport, ssh_config
 
 
 def workspace(tmp_path):
@@ -41,3 +43,25 @@ def test_worker_output_above_the_limit_is_still_refused(tmp_path):
     executor.count = 65536 + 16384 + 1
     result = executor.execute(ExecutionRequest("unused", workspace(tmp_path), output_limit_bytes=65536))
     assert result.status == "execution_error" and not result.stdout
+
+
+def test_executor_can_be_used_again_once_its_lost_job_is_reconciled(tmp_path):
+    journal = {"broken": True}
+
+    def record(event, payload):
+        if event == "job_created" and journal["broken"]:
+            raise OSError("fixture journal is full")
+    executor = LocalTransport(**ssh_config(tmp_path), lifecycle_callback=record)
+    request = ExecutionRequest("unused", workspace(tmp_path))
+    lost = executor.execute(request)
+    name = lost.evidence["container_name"]
+    assert lost.status == "execution_error" and name
+    journal["broken"] = False
+    with pytest.raises(ExecutionPolicyError, match="unreconciled"):
+        executor.execute(request)
+    # Another job's cleanup says nothing about this one.
+    executor.reconcile("p2b-" + "0" * 32, terminate=True)
+    with pytest.raises(ExecutionPolicyError, match="unreconciled"):
+        executor.execute(request)
+    assert executor.reconcile(name, terminate=True)["cleanup_confirmed"]
+    assert executor.execute(request).status == "succeeded"

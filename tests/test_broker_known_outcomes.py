@@ -106,6 +106,18 @@ def test_reply_that_was_received_but_is_not_usable_is_a_known_outcome(tmp_path, 
     assert answers(workspace)[0]["error_code"] == "broker_output_token_limit"
 
 
+def test_a_stopped_target_server_leaves_nothing_to_reconcile(tmp_path):
+    workspace = tmp_path / "workspace"
+    batch(workspace)
+    with subject_server() as (url, _):
+        pass  # The server is stopped again, so nothing listens at its address.
+    with active(tmp_path, config(url)):
+        report = broker(tmp_path).process(workspace)
+        [answer] = answers(workspace)
+    assert (answer["status"], answer["error_code"]) == ("blocked", "unavailable_model")
+    assert report["unknown_outcomes"] == 0 and list((tmp_path / "private").rglob("*.json"))[0].name == "broker.json"
+
+
 def test_reply_with_half_of_a_character_pair_does_not_end_the_broker(tmp_path):
     workspace = tmp_path / "workspace"
     batch(workspace)

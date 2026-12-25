@@ -282,7 +282,7 @@ class ModelBroker:
                                 timeout_seconds=remaining)
             except Exception as error:
                 code = getattr(error, "code", "target_call_error")
-                if self._reserved_calls(context) == reserved_before:
+                if getattr(error, "not_sent", False) or self._reserved_calls(context) == reserved_before:
                     # chat() reserves budget before it sends anything, so this
                     # request was refused here and no model has seen it.
                     path.unlink()

@@ -364,7 +364,8 @@ def test_an_executor_that_may_not_record_its_jobs_is_never_assumed_idle(tmp_path
         workflow.reconcile(run["id"], runs_dir=runs, executor=Backend())
 
 
-def test_reconcile_in_the_moment_before_a_controller_takes_its_lock_starts_no_job(tmp_path, monkeypatch):
+@pytest.mark.parametrize("resumed_elsewhere", [False, True])
+def test_reconcile_in_the_moment_before_a_controller_takes_its_lock_starts_no_job(tmp_path, monkeypatch, resumed_elsewhere):
     from test_scientific_recovery import LosesOneSeed
     from test_workflow_adversarial import make_bundle
     worker, runs, begin = LosesOneSeed(None), tmp_path / "runs", RunJournal.begin_attempt
@@ -372,6 +373,8 @@ def test_reconcile_in_the_moment_before_a_controller_takes_its_lock_starts_no_jo
     def begin_and_reconcile(self, run_id):
         attempt = begin(self, run_id)
         assert workflow.reconcile(run_id, runs_dir=runs, executor=worker)["state"] == "blocked"
+        if resumed_elsewhere:
+            begin(self, run_id)
         return attempt
 
     monkeypatch.setattr(RunJournal, "begin_attempt", begin_and_reconcile)

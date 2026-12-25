@@ -193,7 +193,7 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     workspace = attempt_dir / "workspace"
     try:
         controller.enter_context(_controller_lock(run_dir))
-        if journal.get(run_id)["attempts"][-1]["state"] != "submission_intent":
+        if next(a["state"] for a in journal.get(run_id)["attempts"] if a["id"] == attempt) != "submission_intent":
             raise JournalError("This attempt was closed before it started; resume the run to try again")
         workspace.mkdir(parents=True, mode=0o700)
         for name in manifest["files"]:

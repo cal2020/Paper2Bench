@@ -223,3 +223,69 @@ def test_braces_in_the_paper_text_are_printed_as_they_are():
 def test_a_config_without_a_question_is_refused_in_plain_words(config):
     with pytest.raises(ValueError, match="research_question"):
         render_instruction(config)
+
+
+# -- dataset checks ----------------------------------------------------------------------
+
+class Missing(Exception):
+    """Stands in for the Hub client's not-found error."""
+
+
+@pytest.fixture
+def hub(monkeypatch):
+    """A scripted Hugging Face Hub: repository names that exist, and the names looked up."""
+    import sys
+    import types
+    known, asked = set(), []
+
+    class HfApi:
+        def dataset_info(self, name):
+            asked.append(name)
+            if name not in known:
+                raise Missing(name)
+
+    package, utils = types.ModuleType("huggingface_hub"), types.ModuleType("huggingface_hub.utils")
+    package.HfApi, package.utils, utils.RepositoryNotFoundError = HfApi, utils, Missing
+    monkeypatch.setitem(sys.modules, "huggingface_hub", package)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.utils", utils)
+    return types.SimpleNamespace(known=known, asked=asked)
+
+
+def checked(entry):
+    text = yaml.safe_dump({"research_question": QUESTION, "datasets": [entry]}, allow_unicode=True)
+    return instruction_generator._validate_hf_loaders(text)
+
+
+@pytest.mark.parametrize("loader", [None, 5, ["load_dataset('made/up')"]])
+def test_a_hub_dataset_without_loader_text_does_not_end_the_run(hub, loader):
+    entry = yaml.safe_load(checked({"name": "QM9", "source": "huggingface", "loader": loader}))["datasets"][0]
+    assert entry["name"] == "QM9"
+
+
+@pytest.mark.parametrize("function", ["resolve_unknown_datasets", "find_external_dataset_links"])
+def test_a_dataset_name_yaml_read_as_a_number_does_not_end_the_run(hub, monkeypatch, function):
+    monkeypatch.setattr(instruction_generator, "chat", lambda **k: ChatResponse("{}"))
+    text = "datasets:\n  - name: 2048\n    source: unknown\n    description: [a, b]\n  - name: QM9\n    source: Unknown\n"
+    assert yaml.safe_load(getattr(instruction_generator, function)(text))["datasets"][0]["name"] == 2048
+
+
+def test_the_saved_config_keeps_its_own_script(hub):
+    entry = {"name": "中文数据", "source": "local", "description": "Schrödinger operators"}
+    assert "中文数据" in checked(entry) and "Schrödinger" in checked(entry)
+
+
+def test_an_unreadable_reply_is_kept_under_a_local_only_profile():
+    from paper2bench.runtime_config import runtime_scope
+    profile = {"models": {"local": {"provider": "ollama", "model": "test", "hosting": "local_server", "locality_assurance": "operator_trusted"}},
+               "roles": {"author": "local"}, "policy": {"data_egress": "local_only"}}
+    with runtime_scope(profile):
+        assert instruction_generator._validate_hf_loaders("models: [gpt-4o\n") == "models: [gpt-4o\n"
+
+
+def test_the_module_can_be_run_as_a_script(tmp_path):
+    """Its helpers must all exist before the command line starts."""
+    import ast
+    from pathlib import Path
+    tree = ast.parse(Path(instruction_generator.__file__).read_text(encoding="utf-8"))
+    guard = next(n for n, node in enumerate(tree.body) if isinstance(node, ast.If) and "__main__" in ast.dump(node.test))
+    assert not [node.name for node in tree.body[guard:] if isinstance(node, ast.FunctionDef)]

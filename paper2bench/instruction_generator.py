@@ -338,6 +338,21 @@ def _keep_given_values(yaml_text: str, given: dict) -> str:
 # HF loader validation
 # ---------------------------------------------------------------------------
 
+def _offline_resource_validation(yaml_text):
+    from .runtime_config import get_context
+    context = get_context()
+    if context and context.config.policy.get("data_egress") == "local_only":
+        try:
+            config = yaml.safe_load(yaml_text)
+        except yaml.YAMLError:
+            return yaml_text  # Kept for editing by hand, as without this policy.
+        if not isinstance(config, dict):
+            raise ValueError("Task configuration must be a mapping")
+        config["resource_validation"] = {"status": "not_run", "reason": "local_only"}
+        return yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
+    return None
+
+
 def _validate_hf_loaders(yaml_text: str) -> str:
     """Demote any dataset claiming a HuggingFace source whose ID does not
     resolve on the Hub to ``source: unknown`` (and strip its loader).
@@ -373,7 +388,7 @@ def _validate_hf_loaders(yaml_text: str) -> str:
                 continue
             if item.get("source") != "huggingface":
                 continue
-            loader = item.get("loader", "")
+            loader = str(item.get("loader") or "")
             m = re.search(r'load_dataset\(\s*["\']([^"\']+)["\']', loader)
             ds_id = m.group(1) if m else None
             if not ds_id:
@@ -389,7 +404,7 @@ def _validate_hf_loaders(yaml_text: str) -> str:
                 # Network errors etc. -- don't mutate the config on failure.
                 print(f"[validate] skipped HF check for '{ds_id}': {e}")
 
-    return _yaml.safe_dump(config, sort_keys=False)
+    return _yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
 
 
 # ---------------------------------------------------------------------------
@@ -466,10 +481,10 @@ def resolve_unknown_datasets(yaml_text: str, model: str = "gpt-4o", api_key: Opt
         for item in items:
             if not isinstance(item, dict):
                 continue
-            if (item.get("source") or "").lower() != "unknown":
+            if _text(item.get("source")).lower() != "unknown":
                 continue
-            name = (item.get("name") or "").strip()
-            desc = (item.get("description") or "").strip()
+            name = _text(item.get("name"))
+            desc = _text(item.get("description"))
             if not name or _is_paper_internal_data(name, desc):
                 continue
             unknowns.append(item)
@@ -479,8 +494,8 @@ def resolve_unknown_datasets(yaml_text: str, model: str = "gpt-4o", api_key: Opt
 
     user_msg = "Resolve these dataset names to HuggingFace Hub IDs:\n\n"
     for it in unknowns:
-        name = it["name"]
-        desc = (it.get("description") or "")[:200]
+        name = _text(it["name"])
+        desc = _text(it.get("description"))[:200]
         user_msg += f"- {name}: {desc}\n"
 
     try:
@@ -507,7 +522,7 @@ def resolve_unknown_datasets(yaml_text: str, model: str = "gpt-4o", api_key: Opt
     api = HfApi()
     changed = False
     for it in unknowns:
-        name = it["name"]
+        name = _text(it["name"])
         suggested = suggestions.get(name)
         if not suggested or not isinstance(suggested, str):
             continue
@@ -529,7 +544,7 @@ def resolve_unknown_datasets(yaml_text: str, model: str = "gpt-4o", api_key: Opt
 
     if not changed:
         return yaml_text
-    return _yaml.safe_dump(config, sort_keys=False)
+    return _yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
 
 
 # ---------------------------------------------------------------------------
@@ -599,10 +614,10 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
         for item in items:
             if not isinstance(item, dict):
                 continue
-            if (item.get("source") or "").lower() != "unknown":
+            if _text(item.get("source")).lower() != "unknown":
                 continue
-            name = (item.get("name") or "").strip()
-            desc = (item.get("description") or "").strip()
+            name = _text(item.get("name"))
+            desc = _text(item.get("description"))
             if not name or _is_paper_internal_data(name, desc):
                 continue
             unknowns.append(item)
@@ -612,8 +627,8 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
 
     user_msg = "Find an authoritative URL for each of these datasets:\n\n"
     for it in unknowns:
-        desc = (it.get("description") or "")[:200]
-        user_msg += f"- {it['name']}: {desc}\n"
+        desc = _text(it.get("description"))[:200]
+        user_msg += f"- {_text(it['name'])}: {desc}\n"
 
     try:
         response = chat(
@@ -638,7 +653,7 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
 
     changed = False
     for it in unknowns:
-        name = it["name"]
+        name = _text(it["name"])
         sug = suggestions.get(name) or {}
         if not isinstance(sug, dict):
             continue
@@ -668,7 +683,7 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
 
     if not changed:
         return yaml_text
-    return _yaml.safe_dump(config, sort_keys=False)
+    return _yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
 
 
 # ---------------------------------------------------------------------------
@@ -911,15 +926,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-def _offline_resource_validation(yaml_text):
-    from .runtime_config import get_context
-    context = get_context()
-    if context and context.config.policy.get("data_egress") == "local_only":
-        config = yaml.safe_load(yaml_text)
-        if not isinstance(config, dict):
-            raise ValueError("Task configuration must be a mapping")
-        config["resource_validation"] = {"status": "not_run", "reason": "local_only"}
-        return yaml.safe_dump(config, sort_keys=False)
-    return None

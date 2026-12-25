@@ -1,5 +1,7 @@
 # Paper2Bench
 
+Convert academic papers into benchmark tasks for evaluating AI coding agents.
+
 This checkout contains the **0.4.0a2 implementation** extending upstream
 Paper2Bench: bounded local/hosted text runtimes, citation-grounded source evidence,
 durable generation checkpoints, isolated Docker/SSH workers with explicit NVIDIA
@@ -46,8 +48,6 @@ The [integrated release checks](docs/integration-verification.json) record the
 fresh local framework/runtime and desktop/mobile verification separately from
 the historical receipts displayed in the demo.
 
-Convert academic papers into benchmark tasks for evaluating AI coding agents.
-
 Paper2Bench offers two complementary workflows:
 
 1. **Core pipeline** — a reproducible task per paper: extract what the paper used (models, datasets, budget), hand it to an agent, and score the agent's conclusion against the paper's.
@@ -90,6 +90,9 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
 .venv/bin/python -m paper2bench doctor
 ```
+
+The other commands on this page start with `paper2bench`. Run `source .venv/bin/activate` first, so that
+your shell finds it.
 
 Read an existing local journal over MCP (official Python SDK 2.3.x, extra `.[mcp]`). This does not download a paper, call a model, or create a journal:
 
@@ -230,6 +233,7 @@ The two workflows are independent — you can use either on its own.
 | `verify` | Run an agent with `instruction_gt` and check F1 ≥ 80 |
 | `run` | Core pipeline end-to-end |
 | `check-draft` | Check a draft against its paper without calling a model |
+| `runs` | List your runs, with what needs attention and the next command |
 | `build-task` | Freeze a scored task from one reviewed file, without scoring code |
 | `specextract` | Extract 7-component paper specification |
 | `generate` | Generate benchmark variant instances from a paper spec |
@@ -346,8 +350,9 @@ paper2bench run --pdf paper.pdf --task-id my_task --output-dir ./output/ \
 
 Open `tasks/my_task/grounding/review.html` in a browser. It shows each problem next to the line of
 the draft and the paper's own words, and works offline. `report.md` lists the same problems as text.
-Both show the paper's results, so keep them away from the tested agent. The draft as first written is kept in `grounding/original/`. A task with errors left is
-marked `blocked`, any other `needs_review`. Nothing is marked ready automatically.
+Both show the paper's results, so keep them away from the tested agent. The draft as first written is
+kept in `grounding/original/`. A task with errors left is marked `blocked`, any other `needs_review`.
+Nothing is marked ready automatically.
 
 After editing a draft by hand, check it again:
 
@@ -355,8 +360,8 @@ After editing a draft by hand, check it again:
 paper2bench check-draft --task ./output/tasks/my_task --html check.html -o check.json
 ```
 
-How far to trust it? The best estimate comes from five papers by an author who had not seen the checker,
-with 70 planted mistakes and 15 correct plans:
+How far to trust it? The best estimate comes from five papers written without access to the checker, with
+70 planted mistakes and 15 correct plans:
 
 - It flagged 38 of the 70 mistakes: 20 of 26 wrong numbers, names and references, leaked results and
   missing steps, but only 18 of 44 changes of wording, such as a reversed condition or another method.
@@ -368,8 +373,8 @@ papers may raise one. A **warning** means that this kind of finding has been wro
 up too rarely, to block: compare the draft with the paper and decide. The report says how often each kind was right, and
 `check-draft` exits 1 while any is left. No finding does not mean that the draft is right.
 
-On 20 earlier papers it flagged 191 of 253 mistakes. That looked better because those papers came from the
-checker's own author. All these papers are synthetic, and drafts from a real model have not been measured
+On 20 earlier papers it flagged 191 of 253 mistakes. That looked better because those papers were
+written together with the checker. All these papers are synthetic, and drafts from a real model have not been measured
 yet; `scripts/measure_model_drafts.py` is there to do that.
 [How this was measured](examples/draft-checker/README.md).
 

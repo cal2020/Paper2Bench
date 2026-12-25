@@ -2,8 +2,8 @@
 
 Twenty-nine short papers written for this repository, each with a list of its requirements, two or
 more correct experiment plans, and mistakes to plant in them. Everything here is synthetic. The first
-24 papers come from the same automated author as the checker. A different author wrote the last five
-without seeing the checker. The results say nothing about a real model or about published papers.
+24 papers were written together with the checker. The last five were written separately, without access
+to it. The results say nothing about a real model or about published papers.
 
 ```bash
 python scripts/measure_draft_checker.py examples/draft-checker/development --verbose
@@ -11,7 +11,7 @@ python scripts/measure_draft_checker.py examples/draft-checker/development --ver
 
 ## How far to trust the checker
 
-**The best estimate is round 6**: the five papers by the other author, scored once.
+**The best estimate is round 6**: the five papers written without access to the checker, scored once.
 
 | Round 6 | Raised an error | Only a warning | Nothing |
 |---|---|---|---|
@@ -21,7 +21,7 @@ python scripts/measure_draft_checker.py examples/draft-checker/development --ver
 
 It flagged 38 of the 70 mistakes. The correct plans drew 9 false errors and 80 false warnings.
 
-**The earlier rounds looked better because their papers came from the checker's own author.** In rounds 1
+**The earlier rounds looked better because their papers were written together with the checker.** In rounds 1
 to 5 it flagged 191 of 253 mistakes. Those papers and plans use words that the checker was written for.
 Do not use them to judge how it does on a new paper.
 
@@ -98,7 +98,7 @@ In every round the checker was committed first and the papers were scored once. 
 | 3 | `86cb68a` | 51 | 42 | 3 | 6 | 5 on 8 |
 | 4 | `e0ab1b5` | 52 | 35 | 7 | 10 | 9 on 8 |
 | 5 | `74aebad` | 52 | 32 | 4 | 16 | 9 on 8 |
-| 6, by the other author | `d219bb4` | 70 | 15 | 23 | 32 | 9 on 15 |
+| 6, written without access to the checker | `d219bb4` | 70 | 15 | 23 | 32 | 9 on 15 |
 
 Round 6 used the rule for what blocks, the rounds before it did not. On the papers of round 6, the version
 without the rule (`a1fa9ad`) flags the same 38 mistakes, 34 of them as errors, and wrongly blocks 10 of the

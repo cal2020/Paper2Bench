@@ -164,13 +164,13 @@ exits 0 only for a clean report, so a draft with warnings exits 1. Pass
 use a corrected list.
 
 Limits: the audit reads words and numbers, not meaning. The best estimate is round 6, five
-synthetic papers by an author who had not seen the checker: it flagged 20 of 26 factual
-mistakes and 18 of 44 changes of wording, and wrongly blocked 5 of 15 correct plans. The
-reading faults behind those blocks are fixed, but the present version has not been tried on
-new papers. Earlier rounds looked better (191 of 253 flagged) because their papers came from
-the checker's own author ([measurements](examples/draft-checker/README.md)). It cannot report a requirement that
-extraction missed, although it lists passages with settings that no requirement cites. A
-clean report is not a scientific review.
+synthetic papers written without access to the checker: it flagged 20 of 26 factual mistakes
+and 18 of 44 changes of wording, and wrongly blocked 5 of 15 correct plans. The reading
+faults behind those blocks are fixed, but the present version has not been tried on new
+papers. Earlier rounds looked better (191 of 253 flagged) because their papers were written
+together with the checker ([measurements](examples/draft-checker/README.md)). It cannot
+report a requirement that extraction missed, although it lists passages with settings that no
+requirement cites. A clean report is not a scientific review.
 
 Downloads use bounded public-only HTTP(S), validate redirects and DNS answers,
 connect to the validated address with TLS hostname verification, and ignore
@@ -375,7 +375,9 @@ used, but no automatic generation-stage orchestration. Model journals default to
 
 For computational runs, `resume` returns a completed report or retries a known
 failed execution within remaining limits. Scientific parents recover their fixed
-child schedule, preserving completed observations. `reproduce` creates a linked
+child schedule, preserving completed observations. A seed whose worker was lost
+before its job started is run then; a seed that had a job is never run again.
+`reproduce` creates a linked
 fresh run using pinned identities; the command name alone establishes no
 scientific conclusion. Cancellation requests are distinct from confirmed
 termination. Reconciliation inspects only recorded exact jobs; `--terminate`

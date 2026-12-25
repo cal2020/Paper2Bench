@@ -581,7 +581,7 @@ def evaluate_conclusion(agent_conclusion: str, ground_truth: str, *,
         f1 = (200 * precision_hits * recall_hits / (precision_hits * len(gt_claims) + recall_hits * len(agent_claims))
               if precision_hits and recall_hits else 0.0)
         return {
-            "eval_mode": "claim_f1", "evaluation_protocol": "conclusion_claim_f1/v2",
+            "eval_mode": "claim_f1", "evaluation_protocol": "conclusion_claim_f1/v3",
             "evaluation_status": "completed", "evaluation_scope": "conclusion_similarity_only",
             "precision": round(precision, 1), "recall": round(recall, 1), "f1": round(f1, 1),
             "gt_claims_count": len(gt_claims), "agent_claims_count": len(agent_claims),

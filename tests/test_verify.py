@@ -287,7 +287,7 @@ def test_precision_and_recall_use_correct_denominators_and_keep_numbers(monkeypa
     assert report["recall"] == 100.0
     assert report["f1"] == 50.0
     assert seen == ["candidate value 23.1 mm", "reference value 23.1 mm"]
-    assert report["evaluation_protocol"] == "conclusion_claim_f1/v2"
+    assert report["evaluation_protocol"] == "conclusion_claim_f1/v3"
 
 
 def test_empty_claim_set_is_ungradable(monkeypatch):

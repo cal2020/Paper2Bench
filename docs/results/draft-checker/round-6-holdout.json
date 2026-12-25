@@ -2,7 +2,7 @@
   "round": 6,
   "checker_commit": "d219bb4",
   "author": "independent",
-  "note": "First and only run of this version on these papers. A different author wrote them without seeing the checker. The version before (a1fa9ad) flagged the same 38 mistakes, 34 of them as errors, and wrongly blocked 10 of 15 correct plans. The five papers then moved to the development set.",
+  "note": "First and only run of this version on these papers. They were written separately, without access to the checker. The version before (a1fa9ad) flagged the same 38 mistakes, 34 of them as errors, and wrongly blocked 10 of 15 correct plans. The five papers then moved to the development set.",
   "schema_version": 1,
   "protocol": "draft-grounding/v1",
   "corpus": "blind",

@@ -233,6 +233,14 @@ def test_a_configuration_that_does_not_load_is_refused(config):
         build_review(*arguments)
 
 
+@pytest.mark.parametrize("line", ["released: 2024-05-01", "1: a number as a name", "ratio: .nan"])
+def test_a_configuration_the_check_cannot_compare_is_refused_with_a_reason(task, line):
+    with (task / "task_config.yaml").open("a", encoding="utf-8") as stream:
+        stream.write(line + "\n")
+    with pytest.raises(ReviewError, match="such as a date. Put it in quotes"):
+        review_task(task)
+
+
 @pytest.mark.parametrize("leaf", ["[x, x, x, x, x, x, x, x, x]", '"' + "x" * 100_000 + '"'])
 def test_a_configuration_that_expands_without_end_is_refused_at_once(leaf):
     config = f"a0: &a0 {leaf}\n" + "".join(f"a{n}: &a{n} [{', '.join([f'*a{n - 1}'] * 9)}]\n" for n in range(1, 12))
@@ -246,7 +254,7 @@ def test_a_configuration_that_expands_without_end_is_refused_at_once(leaf):
     ("plan", "line 2", None, ("plan", 2)), ("plan", "line 2", 1, ("plan", 1)), ("plan", "line 3", None, ("plan", None)), ("plan", "line 0", 0, ("plan", None)),
     ("plan", "REQ-1", None, ("plan", None)), ("plan", "", True, ("plan", None)), ("instruction", "line 1", None, ("instruction", 1)),
     ("instruction", "baselines[0]", None, ("instruction", None)), ("config", None, None, ("config", None)),
-    ("requirements", "line 1", 1, ("plan", None)), (None, "line 1", 1, ("plan", None)), (["plan"], "line 1", 1, ("plan", None))])
+    ("requirements", "line 1", 1, ("requirements", None)), (None, "line 1", 1, ("plan", None)), (["plan"], "line 1", 1, ("plan", None))])
 def test_locations_without_a_line_of_the_draft(artifact, location, line, expected):
     document = build_review(*with_findings(finding(artifact=artifact, location=location, line=line)))
     assert [(item["artifact"], item["line"]) for item in document["findings"]] == [expected]
@@ -383,6 +391,17 @@ def test_hostile_text_stays_data(template):
     assert HOSTILE.replace("\x00", "") in document["paper"]["pages"][0]["text"].replace("\n", "") and document["draft"]["plan"][2]["text"] in HOSTILE
 
 
+def test_the_packaged_page_holds_the_agreed_document():
+    if not (page_module.TEMPLATES / "review.html").exists():
+        pytest.skip("this copy of the package has no review page template")
+    instruction = (SAVED / "task/instruction.txt").read_text(encoding="utf-8")
+    plan = review_page.split_plan(instruction, (SAVED / "task/instruction_gt.txt").read_text(encoding="utf-8"))
+    page = review_html(load("task/grounding/evidence_index.json"), load("task/grounding/requirements.json")["requirements"],
+                       (SAVED / "task/task_config.yaml").read_text(encoding="utf-8"), plan, instruction, load("task/grounding/report.json"),
+                       history=load("task/grounding/repairs.json")["rounds"])
+    assert in_page(page) == load("findings.json")
+
+
 def test_a_page_title_can_be_chosen_and_is_text(template):
     page = review_html(*given(), title="Round <b>2</b>\n of review")
     assert "<title>Round &lt;b&gt;2&lt;/b&gt; of review</title>" in page
@@ -405,7 +424,7 @@ def test_a_long_paper_with_300_findings_is_quick_and_small(template):
     elapsed = time.monotonic() - started
     document = in_page(page)
     assert len(document["paper"]["pages"]) == 60 and len(document["findings"]) >= 300 and all(item["line"] for item in document["findings"] if item["code"] == "unsupported_value")
-    assert elapsed < 10 and len(page.encode("utf-8")) < 1_500_000       # Well under a second on an idle computer.
+    assert elapsed < 10 and len(page.encode("utf-8")) < 600_000        # It takes about 0.05 seconds; the room is for a busy computer.
 
 
 # -- a task folder ---------------------------------------------------------------------------------------

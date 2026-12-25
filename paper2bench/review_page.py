@@ -118,6 +118,9 @@ class _Config:
         if not isinstance(self.data, dict):
             raise ReviewError("The configuration must be a mapping of fields")
         _refuse_expansion(self.data)
+        self.sha256 = _sha256(self.data)
+        if self.sha256 is None:
+            raise ReviewError("The configuration holds a value the check cannot compare, such as a date. Put it in quotes")
         self._nodes, self._starts, words, length = {}, [], [], 0
         for line in text.splitlines():
             self._starts.append(length)
@@ -196,7 +199,7 @@ def _refuse_other_texts(report, index, requirements, checked, config, texts):
     # so its own hash counts as well as the hash of the list as it is read today.
     pairs = [("paper", report.get("index_sha256"), {index["index_sha256"]}), ("paper", report.get("source_sha256"), {index["source"]["sha256"]}),
              ("requirements", report.get("requirements_sha256"), {_sha256(checked), _sha256(requirements)}),
-             ("configuration", recorded.get("config"), {_sha256(config)}),
+             ("configuration", recorded.get("config"), {config.sha256}),
              *((name, recorded.get(name), {sha256(texts[name].encode("utf-8"))}) for name in ("plan", "instruction"))]
     if any(not isinstance(value, str) for _, value, _ in pairs):
         raise ReviewError("The report does not say which draft it checked. Check the draft again")
@@ -251,7 +254,7 @@ def build_review(index, requirements, config_text, plan, instruction, report, *,
     except GroundingError as error:
         raise ReviewError(str(error)) from error
     config = _Config(config_text)
-    _refuse_other_texts(report, index, requirements, checked, config.data, texts)
+    _refuse_other_texts(report, index, requirements, checked, config, texts)
     paper, labels = _Paper(index), requirement_labels(checked)
     draft = {name: [{"n": number, "text": line} for number, line in enumerate(text.splitlines(), 1)] for name, text in texts.items()}
 
@@ -266,8 +269,8 @@ def build_review(index, requirements, config_text, plan, instruction, report, *,
             line = item["line"] if type(item.get("line")) is int else int(numbered[1]) if numbered else (
                 config.line(location, text) if artifact == "config" else None)
             line = line if line is not None and 1 <= line <= len(draft[artifact]) else None
-        else:                   # Such as a remark on the requirements themselves.
-            artifact = "plan"
+        else:                   # Such as "requirements", for a remark on that list. It has no line in the draft.
+            artifact = _text(artifact) if isinstance(artifact, str) and artifact else "plan"
         return {"artifact": artifact, "line": line, "location": location}
 
     def where(places):

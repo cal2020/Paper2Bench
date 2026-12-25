@@ -104,7 +104,7 @@
 .check-measured td { width: 82px; font: 400 27px/1.2 var(--display); font-variant-numeric: tabular-nums; }
 .check-measured strong { font-weight: 600; }
 .check-measured .check-blocked { margin-top: 30px; }
-.check-measured .check-blocked td { width: 123px; }
+.check-measured .check-blocked td { width: 123px; white-space: nowrap; }
 .check-measured p.check-note { margin: 0; font-size: 14px; line-height: 1.65; color: var(--muted); }
 #draft-check .text-link { font-size: inherit; }
 #draft-check .code-block { margin: 0 0 24px; font-size: 13px; word-break: normal; overflow-wrap: anywhere; }

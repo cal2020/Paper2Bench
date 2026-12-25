@@ -56,11 +56,14 @@ def _refuse_text_numbers(value):
 
 def _trivial_items(rule, good):
     """Values an answer could repeat everywhere without looking at the question."""
+    if len(good) == 1:
+        good = []  # A single right value is the answer itself; repeating it does not ignore the question.
     if rule["type"] == "text":
         common = Counter(good).most_common(1)
         choices = rule.get("choices", [item for item, _ in common] or [""])
         return {"first choice": choices[0], "last choice": choices[-1], "most common right value": common[0][0] if common else choices[0]}
-    low, high = rule.get("min", min([0, *good])), rule.get("max", max([1, *good]))
+    low = rule.get("min", min([0, rule.get("max", 0), *good]))
+    high = rule.get("max", max([1, low, *good]))
     try:
         average = sum(good) / len(good) if good else 0
     except OverflowError:

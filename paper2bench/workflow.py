@@ -71,6 +71,21 @@ def _controller_active(run_dir):
         os.close(descriptor)
 
 
+def _records_jobs_first(spec):
+    """Docker and SSH workers create a job only after its name is in the journal.
+
+    Without a recorded name such an attempt started nothing. Any other executor may
+    have started a job that it did not report.
+    """
+    return (spec.get("executor_config") or {}).get("backend") in {"docker", "ssh"}
+
+
+def _close_unstarted(journal, run_id, attempt_id, details):
+    with suppress(JournalError):  # The attempt may not have reached its reservation.
+        journal.settle(run_id, attempt_id + ":execution", {"wall_seconds": 0, "cpu_seconds": 0})
+    return journal.finish(run_id, attempt_id, "blocked", details)
+
+
 def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
             evaluation_profile="execution/v1", image=None, _run_id=None, parent_run=None,
             seed=None, executor_config=None):
@@ -229,6 +244,9 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     try:
         outcome = executor.execute(request)
     except BaseException as error:
+        if _records_jobs_first(spec) and not _recorded_jobs(journal, run_id, attempt):
+            _close_unstarted(journal, run_id, attempt, {"reason": "backend_failed_before_job", "error_type": type(error).__name__})
+            raise
         # A crash or ambiguous dispatch never automatically releases its reservation.
         journal.finish(run_id, attempt, "reconciling", {"reason": type(error).__name__})
         raise
@@ -381,6 +399,13 @@ def reproduce(run_id, *, runs_dir="./runs", executor=None):
                    seed=spec.get("seed"), executor_config=spec.get("executor_config"))
 
 
+def _recorded_jobs(journal, run_id, attempt_id):
+    names = {e["payload"].get("container_name") for e in journal.events(run_id)
+             if e["kind"] in {"job_intent", "job_created"} and e["payload"].get("attempt_id") == attempt_id}
+    names.discard(None)
+    return names
+
+
 def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     """Inspect only controller-recorded job names; explicit termination is opt-in."""
     from .executors import DockerExecutor
@@ -403,9 +428,16 @@ def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     if run["spec"].get("kind") != "execution" or not run["attempts"]:
         raise JournalError("This run has no reconcilable Docker execution")
     attempt = run["attempts"][-1]
-    names = {e["payload"].get("container_name") for e in journal.events(run_id)
-             if e["kind"] in {"job_intent", "job_created"} and e["payload"].get("attempt_id") == attempt["id"]}
-    names.discard(None)
+    # Look for a live controller first: one that is gone cannot record a job afterwards.
+    unstarted = (_records_jobs_first(run["spec"]) and attempt["state"] in {"submission_intent", "running"}
+                 and not _controller_active(journal.root / run_id))
+    names = _recorded_jobs(journal, run_id, attempt["id"])
+    if not names and unstarted:
+        if terminate:
+            journal.request_cancel(run_id)
+        state = _close_unstarted(journal, run_id, attempt["id"], {"reason": "interrupted_before_job"})
+        return {"run_id": run_id, "termination_confirmed": True, "controller_active": False, "backend_jobs": [],
+                "state": state, "budget": journal.get(run_id)["budget"]}
     if not names:
         raise JournalError("No recorded backend job identity; automatic reconciliation is unsafe")
     if terminate:

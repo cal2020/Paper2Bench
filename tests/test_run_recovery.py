@@ -11,7 +11,7 @@ import pytest
 from paper2bench import journal as journal_module
 from paper2bench import workflow
 from paper2bench.bundles import atomic_json, digest
-from paper2bench.executors import ExecutionResult
+from paper2bench.executors import DockerExecutor, ExecutionResult, ExecutionUnavailable
 from paper2bench.journal import JournalError, RunJournal
 from paper2bench.runtime_config import runtime_scope
 
@@ -300,3 +300,65 @@ def test_a_mistyped_run_id_is_an_error_and_not_an_empty_answer(tmp_path, read_on
     if not read_only:
         with pytest.raises(JournalError, match="Unknown run ID"):
             journal.event("a" * 32, "note", {})
+
+
+class DockerDouble(DockerExecutor):
+    """The Docker executor class without a daemon: the job is synthetic and always succeeds."""
+    failure = None
+
+    def preflight(self, **options):
+        return {"image_id": "sha256:" + "a" * 64}
+
+    def execute(self, request):
+        if self.failure:
+            raise self.failure
+        self._notify("job_intent", {"container_name": NAME})
+        return ExecutionResult("succeeded", 0, "", "", 0.01, evidence={"cleanup_confirmed": True})
+
+
+@pytest.mark.parametrize("moment", ["staging", "dispatch"])
+@pytest.mark.parametrize("terminate, state", [(False, "blocked"), (True, "cancelled")])
+def test_a_controller_killed_before_its_job_was_recorded_can_be_settled(tmp_path, task, moment, terminate, state):
+    """Docker and SSH workers record a job before they create it, so without a record nothing was started."""
+    runs = tmp_path / "runs"
+    code = ("import os, sys\n"
+            "sys.path[:0] = sys.argv[1:3]\n"
+            "import test_run_recovery as t\n"
+            "from paper2bench import executors\n"
+            "def die(*args, **options): os.kill(os.getpid(), 9)\n"
+            "if sys.argv[5] == 'staging': executors.ExecutionRequest = die\n"
+            "else: t.DockerDouble.execute = die\n"
+            "t.workflow.execute(sys.argv[3], executor=t.DockerDouble(), runs_dir=sys.argv[4])\n")
+    here = Path(__file__).resolve()
+    killed = subprocess.run([sys.executable, "-c", code, str(here.parents[1]), str(here.parent), str(task), str(runs), moment])
+    run = only_run(runs)
+    assert killed.returncode == -9 and run["state"] == "running" and bool(run["budget"]["reserved"]) is (moment == "dispatch")
+    settled = workflow.reconcile(run["id"], runs_dir=runs, executor=Backend(), terminate=terminate)
+    assert settled["state"] == state and settled["termination_confirmed"] is True
+    assert settled["backend_jobs"] == [] and settled["budget"]["reserved"] == {}
+    if not terminate:
+        assert workflow.resume(run["id"], executor=DockerDouble(), runs_dir=runs)["pass"] is True
+
+
+def test_a_backend_that_fails_before_recording_a_job_does_not_block_the_run(tmp_path, task):
+    runs, stopped = tmp_path / "runs", DockerDouble()
+    stopped.failure = ExecutionUnavailable("A reachable Linux Docker engine is required")
+    with pytest.raises(ExecutionUnavailable):
+        workflow.execute(task, executor=stopped, runs_dir=runs)
+    run = only_run(runs)
+    assert run["state"] == "blocked" and run["budget"]["reserved"] == {}
+    assert workflow.resume(run["id"], executor=DockerDouble(), runs_dir=runs)["pass"] is True
+
+
+def test_an_executor_that_may_not_record_its_jobs_is_never_assumed_idle(tmp_path, task):
+    class Unknown(Worker):
+        def execute(self, request):
+            raise ConnectionError("The answer was lost")
+
+    runs = tmp_path / "runs"
+    with pytest.raises(ConnectionError):
+        workflow.execute(task, executor=Unknown(), runs_dir=runs)
+    run = only_run(runs)
+    assert run["state"] == "reconciling" and run["budget"]["reserved"]
+    with pytest.raises(JournalError, match="unsafe"):
+        workflow.reconcile(run["id"], runs_dir=runs, executor=Backend())

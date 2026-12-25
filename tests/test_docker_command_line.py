@@ -143,3 +143,22 @@ def test_refused_create_is_a_known_outcome(client, tmp_path, monkeypatch):
     result = executor.execute(ExecutionRequest("pass", workspace(tmp_path)))
     assert result.status == "execution_error" and result.evidence["cleanup_confirmed"], result.to_dict()
     assert "unsupported fixture command" in result.stderr
+
+
+LONG_NAMES = ["r" * 180 + ".json", "ölçüm-" * 24 + ".json", "/".join(["d" * 90] * 3) + "/metrics.json"]
+
+
+@pytest.mark.parametrize("name", LONG_NAMES, ids=["long", "long-non-ascii", "deep"])
+def test_files_with_long_names_reach_the_job_and_come_back(client, tmp_path, name):
+    """One path part may be up to 255 bytes on Linux, and task files up to 240 characters."""
+    folder = workspace(tmp_path)
+    (folder / name).parent.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text("input")
+    code = ("import pathlib\npath = pathlib.Path(" + repr(name) + ")\n"
+            "assert path.read_text() == 'input'\n"
+            "path.write_text('output')\npath.with_name('n' * 150 + '.txt').write_text('new')")
+    result = DockerExecutor(binary=str(client)).execute(ExecutionRequest(code, folder))
+    assert result.status == "succeeded", result.to_dict()
+    assert (folder / name).read_text() == "output"
+    assert (folder / name).with_name("n" * 150 + ".txt").read_text() == "new"
+    assert result.artifacts[name]["bytes"] == 6

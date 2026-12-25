@@ -208,7 +208,9 @@ def _snapshot(workspace: Path, request: ExecutionRequest) -> bytes:
     workspace.mkdir(parents=True, exist_ok=True)
     stream = io.BytesIO()
     total, count = 0, 0
-    with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+    # USTAR cannot store a path part above 100 bytes; GNU headers can, within the
+    # 2048 bytes per file that the archive limits allow for.
+    with tarfile.open(fileobj=stream, mode="w", format=tarfile.GNU_FORMAT) as archive:
         for path in sorted(workspace.rglob("*")):
             name = _safe_name(path.relative_to(workspace).as_posix())
             info = path.lstat()
@@ -310,7 +312,7 @@ def _export_script(request):
 import os, sys, stat, tarfile
 root = "/workspace"
 count = total = 0
-with tarfile.open(fileobj=sys.stdout.buffer, mode="w|", format=tarfile.USTAR_FORMAT) as archive:
+with tarfile.open(fileobj=sys.stdout.buffer, mode="w|", format=tarfile.GNU_FORMAT) as archive:
     for current, dirs, files in os.walk(root, followlinks=False):
         for name in sorted(dirs + files):
             path = os.path.join(current, name)

@@ -21,10 +21,10 @@ import yaml
 
 from .bundles import canonical_json, public_config
 from .evidence import EvidenceError, sha256, validate_index
-from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, denies, forbidden,
+from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, converted, denies, forbidden,
                            drops_only, exchanged, expand_acronyms, function_calls, functions, intervals, is_negated, is_parameter, lex,
                            limit_of, locator_labels, locators, metric_names, opposite_wording, proper_names, rival_unit,
-                           rounds_to, same_length_text, same_value, swapped_order, swapped_values, term, unit_label, unit_of, universal)
+                           rounds_to, same_filter, same_length_text, same_value, swapped_order, swapped_values, term, unit_label, unit_of, universal)
 
 GROUNDING_PROTOCOL = "draft-grounding/v1"
 MAX_DRAFT_CHARS = 256 * 1024
@@ -206,6 +206,11 @@ class SourceView:
             if token.percent:
                 candidates.update(self.by_value.get(value / 100, ()))
         return [self.occurrences[i] for i in sorted(candidates) if same_value(token, self.occurrences[i].token)]
+
+    def restated(self, token, unit):
+        """Source numbers that give the same quantity in another unit."""
+        found = {i for other, value in converted(token, unit).items() for i in self.by_value.get(value, ()) if self.occurrences[i].unit == other}
+        return [self.occurrences[i] for i in sorted(found)]
 
     def counts_once(self, name):
         """A counted noun the whole paper gives exactly one value, like "500 trees"."""
@@ -512,6 +517,8 @@ def _states(wanted, line, required=()):
         if token.kind != "number":
             continue
         agrees = same_value(token, wanted.token) and (token.negative or not wanted.token.negative)
+        if not agrees and wanted.unit and converted(token, unit_of(line.tokens, position)).get(wanted.unit) == wanted.token.readings[0]:
+            return "attached"               # "an hour" for a required 60 minutes.
         names, explicit = line.attached(position)
         if agrees and wanted.names & names:
             return "attached"
@@ -539,6 +546,12 @@ def _series(numbers, line):
             if len(set(run)) == length and any(given[at:at + length] == run for at in range(len(given) - length + 1)):
                 return {i for i, value in enumerate(wanted) if start <= i < start + length or value == length}
     return set()
+
+
+def _clause_with(text, wanted):
+    """The clause of a line that holds one number, so a neighbour's verb is not read into it."""
+    parts = re.split(r"[;,.]\s+|\s+and\s+(?=[a-z]+\s)", text)
+    return next((part for part in parts if _present(wanted, lex(part).tokens)), text)
 
 
 def _switched_off(names, line):
@@ -689,6 +702,10 @@ class _Audit:
                 continue
             matches = view.matching(token)
             unit = unit_of(line.tokens, position)
+            restated = [entry for entry in view.restated(token, unit) if names & entry.names or line.context & entry.terms]
+            if restated:
+                self.note(line, token.text, "same_quantity", view.cite_occurrence(restated[0]))
+                continue
             if unit and matches:
                 units = {entry.unit for entry in matches if entry.unit}
                 if units and unit not in units and all(entry.unit for entry in matches if names & entry.names or line.context & entry.terms):
@@ -721,7 +738,8 @@ class _Audit:
                 entry = max(beside or near, key=lambda item: len(line.context & item.terms))
                 self.note(line, token.text, "stated_nearby", view.cite_occurrence(entry))
                 continue
-            if token.spelled or (value in _TRIVIAL and not token.ambiguous) or (line.code and matches):
+            # "Three conditions" is often just prose; "thirty-seven days" is a setting.
+            if token.spelled and value <= 20 or (value in _TRIVIAL and not token.ambiguous) or (line.code and matches):
                 continue
             rounded = next((entry for entry in view.occurrences if rounds_to(token, entry.token)
                             and (names & entry.names or line.context & entry.terms)), None)
@@ -992,11 +1010,13 @@ class _Audit:
             if used and argument not in used and not any(name in entry.functions and not function_calls(entry.text) for entry in passage):
                 line = next(entry for entry in passage if any(function == name for function, _ in function_calls(texts[id(entry)])))
                 found.append(("error", f"The paper applies {name} to {argument}; the draft applies it to {', '.join(sorted(used))}.", line))
+        restated = any(same_filter(item["text"], _clause_with(texts[id(entry)], wanted.token)) for wanted in anchors.numbers
+                       for entry in passage if _present(wanted.token, entry.tokens))
         for wanted in anchors.numbers:
             same = [(entry, token) for entry in passage for token in entry.tokens if token.kind == "number" and same_value(token, wanted.token)]
             limits = {limit_of(texts[id(entry)], token): entry for entry, token in reversed(same)}
             opposite_limit = "upper" if wanted.limit == "lower" else "lower"
-            if wanted.limit and opposite_limit in limits and wanted.limit not in limits:
+            if wanted.limit and opposite_limit in limits and wanted.limit not in limits and not restated:
                 found.append(("error", f"The paper makes {wanted.text} {'a maximum' if wanted.limit == 'upper' else 'a minimum'}; "
                               "the draft reverses it.", limits[opposite_limit]))
             endpoint = any(-wanted.token.readings[0] in pair for pair in anchors.intervals)     # "[-1, 1]" is matched whole.
@@ -1008,7 +1028,7 @@ class _Audit:
             if not (entry is closest or {word for word in entry.terms & anchors.words if word not in EVERYDAY}):
                 continue
             opposite = opposite_wording(item["text"], texts[id(entry)], written)
-            if opposite:
+            if opposite and not restated:
                 found.append(("error", f"The paper says \"{opposite[0]}\"; the draft says \"{opposite[1]}\".", entry))
                 break
         traded = swapped_values(item["text"], written)
@@ -1022,7 +1042,7 @@ class _Audit:
             found += self.exchanged_word(item, anchors, passage, texts)
         if adds_only(item["text"], texts[id(closest)]):
             found.append(("error", "The paper covers every case here; the draft limits it with \"only\".", closest))
-        if drops_only(item["text"], written):
+        if drops_only(item["text"], written) and not restated:
             widened = universal(texts[id(closest)]) and not universal(item["text"])
             found.append(("error" if widened else "warning", "The paper limits this with \"only\"; the draft does not.", closest))
         lost = None if found else self.lost_clause(item, anchors, passage)

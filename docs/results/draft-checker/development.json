@@ -6,18 +6,18 @@
   "papers": 24,
   "faithful_drafts": {
     "drafts": 50,
-    "errors": 10,
-    "warnings": 41,
-    "statements_supported": 770,
+    "errors": 5,
+    "warnings": 40,
+    "statements_supported": 775,
     "critical_requirements": 530,
-    "critical_requirements_reflected": 500
+    "critical_requirements_reflected": 504
   },
   "planted_mistakes": {
     "planted": 304,
-    "detected": 264,
+    "detected": 268,
     "outcomes": {
-      "error": 263,
-      "missed": 24,
+      "error": 267,
+      "missed": 20,
       "warning": 17
     },
     "by_type": {
@@ -51,7 +51,7 @@
       },
       "reversed_meaning": {
         "planted": 89,
-        "detected": 76
+        "detected": 80
       },
       "fabricated_name": {
         "planted": 10,
@@ -147,14 +147,12 @@
     {
       "case": "dawn-chorus",
       "draft": "faithful-field-notes",
-      "errors": 2,
+      "errors": 0,
       "warnings": 3,
       "statements_supported": 15,
       "critical_requirements": 11,
-      "critical_requirements_reflected": 9,
+      "critical_requirements_reflected": 10,
       "alarms": [
-        "error reversed_meaning line 4: The paper makes 0.7 a minimum; the draft reverses it. REQ-7: The network labels every 3-second clip and only labels with a confidence of at least 0.7 are kept",
-        "error reversed_meaning line 4: The paper says \"kept\"; the draft says \"thrown away\". REQ-7: The network labels every 3-second clip and only labels with a confidence of at least 0.7 are kept",
         "warning value_out_of_context line 2: 500 appears in the paper, but not about this.",
         "warning value_out_of_context line 4: 0.7 appears in the paper, but not about this.",
         "warning incomplete_requirement line 9: The draft only partly reflects REQ-10: Compare recorder and observer richness with a paired t-test across plots Check the wording against the quote."
@@ -217,14 +215,13 @@
     {
       "case": "evening-light",
       "draft": "faithful-plain-words",
-      "errors": 2,
+      "errors": 1,
       "warnings": 4,
       "statements_supported": 11,
       "critical_requirements": 12,
-      "critical_requirements_reflected": 8,
+      "critical_requirements_reflected": 9,
       "alarms": [
         "error reversed_meaning line 6: The paper rules this out; the draft does not. REQ-8: Score polysomnography in 30-second epochs by a technician who does not know the condition",
-        "error incomplete_requirement line 6: The draft only partly reflects REQ-10: Take saliva samples for melatonin every 30 minutes until bedtime It is missing 30.",
         "warning incomplete_requirement line 2: The draft only partly reflects REQ-2: Exclude shift workers and people who crossed a time zone in the past month Check the wording against the quote.",
         "warning incomplete_requirement line 2: The draft only partly reflects REQ-3: Participants keep a fixed bedtime for one week before the first night and drink no caffeine after noon Check the wording against the quote.",
         "warning reversed_meaning line 9: Nothing nearby reflects \"Analyze log-transformed latency with a linear mixed model with condition\". REQ-11: Analyze log-transformed latency with a linear mixed model with condition and night order as fixed effects and participant as a random effect",
@@ -248,7 +245,7 @@
       "draft": "faithful-short",
       "errors": 2,
       "warnings": 1,
-      "statements_supported": 21,
+      "statements_supported": 22,
       "critical_requirements": 13,
       "critical_requirements_reflected": 11,
       "alarms": [
@@ -419,7 +416,7 @@
       "draft": "faithful",
       "errors": 0,
       "warnings": 0,
-      "statements_supported": 17,
+      "statements_supported": 19,
       "critical_requirements": 13,
       "critical_requirements_reflected": 13,
       "alarms": []
@@ -427,21 +424,18 @@
     {
       "case": "printed-fatigue",
       "draft": "faithful-workshop",
-      "errors": 3,
-      "warnings": 6,
-      "statements_supported": 15,
+      "errors": 1,
+      "warnings": 5,
+      "statements_supported": 17,
       "critical_requirements": 13,
-      "critical_requirements_reflected": 8,
+      "critical_requirements_reflected": 10,
       "alarms": [
-        "error unsupported_value line 6: The paper never states 1,000,000. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement line 4: The draft only partly reflects REQ-4: Heat annealed specimens to 90 °C for 60 minutes and cool them inside the closed oven It is missing 60.",
         "error omitted_requirement REQ-6: The draft does not reflect REQ-6: Reject specimens that warped by more than 0.5 mm",
         "warning value_out_of_context line 6: 5 appears in the paper, but not about this.",
         "warning reversed_meaning line 2: Nothing nearby reflects \"Print half of the specimens flat\". REQ-2: Print half of the specimens flat and half upright",
         "warning incomplete_requirement line 2: The draft only partly reflects REQ-2: Print half of the specimens flat and half upright Check the wording against the quote.",
         "warning incomplete_requirement line 4: The draft only partly reflects REQ-5: Control specimens are not heated Check the wording against the quote.",
-        "warning reversed_meaning line 9: The paper rules this out; the draft does not. REQ-13: Treat specimens that survive one million cycles as censored, not as failures",
-        "warning incomplete_requirement line 9: The draft only partly reflects REQ-13: Treat specimens that survive one million cycles as censored, not as failures Check the wording against the quote."
+        "warning reversed_meaning line 9: The paper rules this out; the draft does not. REQ-13: Treat specimens that survive one million cycles as censored, not as failures"
       ]
     },
     {
@@ -819,8 +813,8 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error unsupported_value: The paper never states 1. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects REQ-2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests It is missing 10."
+        "error unsupported_value: The paper never states 1 million. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects REQ-2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests It is missing 10 million."
       ]
     },
     {
@@ -1539,8 +1533,10 @@
       "type": "reversed_meaning",
       "recorded": false,
       "expected": "error",
-      "outcome": "missed",
-      "findings": []
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The draft gives 8 and 300 the wrong way round. REQ-5: The dim condition uses 8 lux and the bright condition 300 lux, measured at the eye"
+      ]
     },
     {
       "case": "evening-light",
@@ -1742,8 +1738,10 @@
       "type": "reversed_meaning",
       "recorded": false,
       "expected": "error",
-      "outcome": "missed",
-      "findings": []
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"Reduce\"; the draft says \"Increase\". REQ-10: Reduce the learning rate by a factor of 10 after epochs 40 and 60"
+      ]
     },
     {
       "case": "field-edges",
@@ -2860,8 +2858,10 @@
       "type": "reversed_meaning",
       "recorded": false,
       "expected": "error",
-      "outcome": "missed",
-      "findings": []
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"Reject\"; the draft says \"Keep\". REQ-6: Reject specimens that warped by more than 0.5 mm"
+      ]
     },
     {
       "case": "printed-fatigue",
@@ -2901,8 +2901,10 @@
       "type": "reversed_meaning",
       "recorded": false,
       "expected": "error",
-      "outcome": "missed",
-      "findings": []
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"lower\"; the draft says \"higher\". REQ-10: Repeat tests in which the surface temperature rises by more than 5 °C at a lower frequency"
+      ]
     },
     {
       "case": "printed-fatigue",

@@ -16,8 +16,8 @@ import pytest
 from paper2bench.evidence import index_text
 from paper2bench.grounding import GroundingError, SourceView, audit_draft, report_markdown
 from paper2bench.instruction_generator import render_instruction
-from paper2bench.source_facts import (acronyms, attachments, cuts_number, denies, exchanged, forbidden, is_negated, lex, limit_of,
-                                      locators, opposite_wording, stem, swapped_order, swapped_values, term, unit_of)
+from paper2bench.source_facts import (acronyms, attachments, converted, cuts_number, denies, exchanged, forbidden, is_negated, lex, limit_of,
+                                      locators, opposite_wording, same_filter, stem, swapped_order, swapped_values, term, unit_of)
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPER = """--- Page 1 ---
@@ -202,7 +202,9 @@ def test_stale_edited_or_foreign_evidence_is_refused(index):
 @pytest.mark.parametrize(("text", "expected"), [
     ("lr = 1e-4", ["0.0001"]), ("1 × 10⁻⁴", ["0.0001"]), ("30,000 rounds", ["30000"]), ("30 000 rounds", ["30000"]),
     ("thirty-five days", ["35"]), ("two hundred trees", ["200"]), ("GPT-4 and CIFAR-10", []), ("1. First step", []),
-    ("version 1.2.3", []), ("28k samples", ["28000"]), ("see [−1, 1]", ["1", "1"]), ("x_1 = 7", ["7"]), ("β 1 = 0.9", ["0.9"])])
+    ("version 1.2.3", []), ("28k samples", ["28000"]), ("see [−1, 1]", ["1", "1"]), ("x_1 = 7", ["7"]), ("β 1 = 0.9", ["0.9"]),
+    ("one million cycles", ["1000000"]), ("2 thousand steps", ["2000"]), ("two hundred thousand rows", ["200000"]), ("256x256 px", ["256", "256"]),
+    ("3x104", ["30000"]), ("every half hour", ["0.5"]), ("half an hour", ["0.5"]), ("an hour", ["1"]), ("a second person", [])])
 def test_numbers_are_read_as_a_person_would(text, expected):
     assert [token.readings[0] for token in lex(text).tokens if token.kind == "number"] == [Decimal(value) for value in expected]
 
@@ -253,6 +255,27 @@ def test_faithful_rewording_is_not_an_opposite(required, written):
     assert opposite_wording(required, written) is None
 
 
+def test_the_same_quantity_in_another_unit_is_supported(index):
+    line = "- Heat the sample for 45 min at 350 K."
+    for written in ("0.75 h", "2,700 s", "45 minutes"):
+        assert not errors(audit(index, plan=PLAN.replace(line, f"- Heat the sample for {written} at 350 K."))), written
+    for written in ("45 h", "0.45 h", "1.5 h"):
+        assert errors(audit(index, plan=PLAN.replace(line, f"- Heat the sample for {written} at 350 K."))), written
+    assert converted(lex("3 months").tokens[0], "month") == {}  # No fixed length, so never converted.
+
+
+def test_large_spelled_numbers_are_checked_like_digits(index):
+    found = errors(audit(index, plan=PLAN + "- Wait thirty-seven days, then stop after two million rounds.\n- Use three folders.\n"))
+    assert [item["message"].split(".")[0] for item in found] == ["The paper never states thirty-seven", "The paper never states two million"]
+
+
+def test_the_rest_of_a_stated_share_is_supported():
+    paper = index_text("Methods\nThe battery has a round-trip efficiency of 88%.")
+    config = {"task_id": "t", "research_question": "q"}
+    assert not errors(audit_draft(paper, [], config=config, plan="- The battery loses 12% per cycle (efficiency 88%).\n"))
+    assert errors(audit_draft(paper, [], config=config, plan="- The battery loses 12% per cycle.\n"))
+
+
 def test_denials_without_a_no():
     for text in ("Leave points below the median alone", "A raw comparison is off the table", "Comparing users is ruled out"):
         assert is_negated(text) and denies(text), text
@@ -270,6 +293,27 @@ def test_values_and_names_that_trade_places():
     cue = "The Swahili word is the cue and the English word is typed"
     assert swapped_values(cue, "Present the English word as the cue; participants type the Swahili word.") == ("Swahili", "English")
     assert swapped_values(cue, "Present the Swahili word as the cue; participants type the English word.") is None
+
+
+def test_plans_that_name_a_value_before_a_colon():
+    lamps = "The dim condition uses 8 lux and the bright condition 300 lux"
+    assert swapped_values(lamps, "- Dim condition: 300 lux. Bright condition: 8 lux.") == ("8", "300")
+    assert swapped_values(lamps, "- Dim condition: 8 lux. Bright condition: 300 lux.") is None
+
+
+def test_a_filter_turned_around_twice_is_the_same_filter():
+    rule = "Only labels with a confidence of at least 0.7 are kept"
+    assert same_filter(rule, "names with a confidence under 0.7 are thrown away")
+    for written in ("names with a confidence over 0.7 are thrown away", "names with a confidence under 0.7 are kept", "keep names with at least 0.7"):
+        assert not same_filter(rule, written), written
+    paper = index_text("Methods\nWe keep a label only if its confidence is at least 0.7.")
+    item = {"id": "r", "kind": "method", "text": "Keep a label only if its confidence is at least 0.7", "status": "stated", "critical": True, "reason": "",
+            "evidence": [{"span_id": paper["spans"][0]["id"], "quote": "We keep a label only if its confidence is at least 0.7."}]}
+
+    def check(plan):
+        return audit_draft(paper, [item], config={"task_id": "t", "research_question": "q"}, plan=plan)
+    assert not errors(check("- Discard every label with a confidence below 0.7.\n"))
+    assert errors(check("- Discard every label with a confidence above 0.7.\n")) and errors(check("- Keep a label only if its confidence is below 0.7.\n"))
 
 
 def test_an_exchanged_word_needs_the_rest_of_the_phrase():

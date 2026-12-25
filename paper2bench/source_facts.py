@@ -50,7 +50,7 @@ _NUMBER_WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5
                  "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
                  "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
                  "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
-                 "hundred": 100, "thousand": 1000}
+                 "hundred": 100, "thousand": 1000, "million": 10 ** 6, "billion": 10 ** 9}
 _MULTIPLIERS = {"k": 3, "thousand": 3, "million": 6, "billion": 9, "bn": 9}
 _STOP = frozenset("""a an the of in on at to for from by with without within into onto over under and or nor but if
 then than that this these those it its is are was were be been being as such so we our us you your they their he she
@@ -171,7 +171,7 @@ def lex(text):
     """Tokenize without changing offsets."""
     if not isinstance(text, str):
         raise TypeError("Text is required")
-    clean = same_length_text(text)
+    clean = re.sub(r"(?<=[0-9])[xX](?=[0-9])", "×", same_length_text(text))     # "256x256" holds two numbers.
     enumerators = {match.end() - 1 for match in _ENUMERATOR.finditer(clean)}
     tokens = []
 
@@ -235,6 +235,7 @@ def lex(text):
                 power = 6 if suffix == "M" else 9
             if following and not suffix:
                 power = _MULTIPLIERS[following.group(1).lower()]
+                end = position = end + following.end()              # "2 million" is one number, not two.
             values = [literal]
             if power:
                 values = [_decimal(groups["body"], exponent + power), literal]
@@ -254,7 +255,7 @@ def lex(text):
             _word(tokens, text, start, end)
         elif kind == "punct":
             tokens.append(Token("punct", start, end, text[start:end], norm=clean[start:end]))
-    return Reading(text, _join_subscripts(_join_number_words(_join_square_root(tokens)), clean))
+    return Reading(text, _join_subscripts(_read_spans(_join_number_words(_join_square_root(tokens), text), text), clean))
 
 
 def _word(tokens, text, start, end):
@@ -286,7 +287,7 @@ def _join_square_root(tokens):
     return joined
 
 
-def _join_number_words(tokens):
+def _join_number_words(tokens, text):
     """Read "thirty-five" as 35 and "two hundred" as 200."""
     result = []
     for token in tokens:
@@ -297,17 +298,40 @@ def _join_number_words(tokens):
             left, right = int(anchor.readings[0]), int(token.readings[0])
             if 20 <= left <= 90 and left % 10 == 0 and 1 <= right <= 9:
                 value = left + right
-            elif right in {100, 1000} and 1 <= left <= 99:
+            elif right in {100, 1000, 10 ** 6, 10 ** 9} and 1 <= left <= 999 and left != 100 or left == 100 and right >= 1000:
                 value = left * right
             else:
                 result.append(token)
                 continue
             del result[-2 if hyphen else -1:]
-            result.append(Token("number", anchor.start, token.end, "", norm=str(value), spelled=True,
+            result.append(Token("number", anchor.start, token.end, text[anchor.start:token.end], norm=str(value), spelled=True,
                                 readings=(Decimal(value).normalize() + 0,)))
         else:
             result.append(token)
     return result
+
+
+def _read_spans(tokens, text):
+    """Read "an hour" as 1 hour and "half an hour" or "every half hour" as 0.5 hours."""
+    result, index = [], 0
+    while index < len(tokens):
+        token = tokens[index]
+        after = tokens[index + 1:index + 3]
+        half = token.kind == "word" and token.norm == "half"
+        link = after[:1] and (after[0].norm in {"a", "an"} or after[0].norm == "-")
+        noun = after[1] if half and link and len(after) > 1 else after[0] if after else None
+        if noun is not None and noun.kind == "word" and noun.norm in _SPANS and (half or token.kind == "word" and token.norm in {"a", "an"}):
+            last = after[0] if half and link else token
+            result.append(Token("number", token.start, last.end, text[token.start:last.end], norm="0.5" if half else "1", spelled=True,
+                                readings=(Decimal("0.5" if half else "1"),)))
+            index += 2 if half and link else 1
+        else:
+            result.append(token)
+            index += 1
+    return result
+
+
+_SPANS = {"minute", "hour", "day", "week"}
 
 
 def _join_subscripts(tokens, clean):
@@ -490,6 +514,26 @@ _DIMENSIONS = [frozenset(names.split()) for names in (
     "hz khz mhz ghz", "pa kpa mpa gpa", "kelvin celsius", "gram kg mg", "kw mw gw", "kwh mwh gwh", "molar millimolar micromolar nanomolar picomolar")]
 
 
+# Exact ratios only: a month has no fixed length, and a "kB" may be 1,000 or 1,024 bytes.
+_EXACT = {unit: (family, Decimal(size)) for family, sizes in {
+    "time": {"ns": 1, "us": 10 ** 3, "ms": 10 ** 6, "second": 10 ** 9, "minute": 60 * 10 ** 9, "hour": 3600 * 10 ** 9,
+             "day": 86400 * 10 ** 9, "week": 604800 * 10 ** 9},
+    "length": {"nm": 1, "um": 10 ** 3, "mm": 10 ** 6, "cm": 10 ** 7, "km": 10 ** 12},
+    "mass": {"mg": 1, "gram": 10 ** 3, "kg": 10 ** 6}, "frequency": {"hz": 1, "khz": 10 ** 3, "mhz": 10 ** 6, "ghz": 10 ** 9},
+    "pressure": {"pa": 1, "kpa": 10 ** 3, "mpa": 10 ** 6, "gpa": 10 ** 9}, "power": {"kw": 1, "mw": 10 ** 3, "gw": 10 ** 6},
+    "energy": {"kwh": 1, "mwh": 10 ** 3, "gwh": 10 ** 6},
+    "amount": {"picomolar": 1, "nanomolar": 10 ** 3, "micromolar": 10 ** 6, "millimolar": 10 ** 9, "molar": 10 ** 12}}.items()
+    for unit, size in sizes.items()}
+
+
+def converted(token, unit):
+    """The same quantity in every other exact unit: 60 minutes is 1 hour."""
+    family, size = _EXACT.get(unit, (None, None))
+    if family is None or token.ambiguous:
+        return {}
+    return {other: (token.readings[0] * size / scale).normalize() + 0 for other, (kind, scale) in _EXACT.items() if kind == family and other != unit}
+
+
 def unit_label(unit):
     """A unit as people write it: "MW", not the lookup key "mw"."""
     return _WRITTEN.get(unit, unit)
@@ -560,7 +604,7 @@ _NOT_NEGATION = re.compile(r"\bwhether or not\b|\bor not\b|\bnot only\b|\bnot ne
                            r"\bno (?:more|less|fewer|later|earlier|longer|shorter|greater|smaller|higher|lower|larger) than\b|"
                            r"\bwithout replacement\b|\bnot exceed(?:ing)?\b", re.I)
 _DENIES = r"no|not|never|none|nothing|neither|nor|without|cannot|(?:do|does|did|is|are|was|were|must|should|can)n['’]t|zero"
-_REMOVES = (r"exclud\w*|omit\w*|skip\w*|ignor\w*|avoid\w*|disabl\w*|drop(?:s|ped|ping)?|remov\w*|discard\w*|except|"
+_REMOVES = (r"exclud\w*|reject\w*|omit\w*|skip\w*|ignor\w*|avoid\w*|disabl\w*|drop(?:s|ped|ping)?|remov\w*|discard\w*|except|"
             r"forbid\w*|prohibit\w*|(?:leav\w*|left|throw\w*|thrown|filter\w*) (?:\w+ )?(?:out|away)|instead of|rather than|free of")
 _LEFT_ALONE = re.compile(r"\b(?:leav(?:e|es|ing)|left)\s+((?:[^\s.;]+\s+){1,8}?)(?:alone|untouched|unchanged|intact|as (?:is|it is|they are))\b", re.I)
 _RULED_OUT = re.compile(r"\b(?:off the table|ruled out|rul(?:e|es|ing) out|out of the question|off[- ]limits)\b", re.I)
@@ -602,8 +646,9 @@ _OPPOSITES = [tuple(re.compile(side, re.I) for side in pair) for pair in (
     (r"\bone[- ]?(?:sided|tailed)\b", r"\btwo[- ]?(?:sided|tailed)\b"),
     (r"\bwith replacement\b", r"\bwithout replacement\b"),
     (r"\bmaximi[sz]\w*", r"\bminimi[sz]\w*"),
-    (r"\b(?:increas\w*|ascend\w*|(?:shortest|smallest|lowest) (?:to|first))\b",
-     r"(?<!weight )\b(?:decreas\w*|descend\w*|decay\w*|(?:longest|largest|highest) (?:to|first))\b"),
+    (r"\b(?:increas\w*|rais(?:e|es|ed|ing)|ascend\w*|(?:shortest|smallest|lowest) (?:to|first))\b",
+     r"(?<!weight )\b(?:decreas\w*|reduc(?:e|es|ed|ing)|descend\w*|decay\w*|(?:longest|largest|highest) (?:to|first))\b"),
+    (r"\bhigher\b(?! than)", r"\blower\b(?! than)"), (r"\blarger\b(?! than)", r"\bsmaller\b(?! than)"),
     (r"\bconstant (?:step|learning|rate|schedule)", r"(?<!weight )\b(?:decay|decreas|anneal|shrink)\w*"),
     (r"\b(?:frozen|freez\w*)\b", r"\bfine[- ]?tun\w*"),
     (r"\b(?:first|earliest)\b", r"\b(?:last|latest|final)\b"),
@@ -629,6 +674,7 @@ _OPPOSITES = [tuple(re.compile(side, re.I) for side in pair) for pair in (
     (r"\b(?:enabl\w*|(?:switch|turn|keep|leav)\w* (?:\w+ ){0,4}on)\b(?=\s*(?:[.,;:)]|$|during\b|in\b|for\b|while\b))",
      r"\b(?:disabl\w*|(?:switch|turn)\w* (?:\w+ ){0,4}off)\b"),
     (r"\b(?:(?:more|greater|larger|higher) than|exceeds?|above)\b", r"\b(?:(?:fewer|less|smaller|lower) than|below)\b"))]
+_KEPT = next(pair for pair in _OPPOSITES if pair[0].search("keep") and pair[1].search("exclude"))
 _FLIPPED = re.compile(r"\b(?:not|never|no|without|n['’]t|cannot|neither|nor)\s+(?:\w+\s+){0,2}$", re.I)
 _PREFIXES = ("un", "non", "non-", "in", "im", "ir", "dis", "a", "anti", "anti-", "de")
 
@@ -641,6 +687,24 @@ def _sides(text, pair):
             flipped = bool(_FLIPPED.search(text[max(0, match.start() - 32):match.start()]))
             found[side ^ flipped] = found[side ^ flipped] or match.group(0)
     return found
+
+
+def same_filter(required, written):
+    """"At least 0.7 is kept" and "under 0.7 is thrown away" are one rule.
+
+    True when both the limit on a shared number and what happens to the matching
+    cases are turned around, so the two reversals cancel.
+    """
+    wanted, used = _sides(_said_plainly(required), _KEPT), _sides(_said_plainly(written), _KEPT)
+    turned = any(wanted[side] and not wanted[1 - side] and used[1 - side] and not used[side] for side in (0, 1))
+    if not turned:
+        return False
+    limits = {}
+    for text, side in ((required, 0), (written, 1)):
+        for token in lex(text).tokens:
+            if token.kind == "number" and limit_of(text, token):
+                limits.setdefault(token.readings[0], {}).setdefault(side, limit_of(text, token))
+    return any(len(found) == 2 and found[0] != found[1] for found in limits.values())
 
 
 def opposite_wording(required, written, nearby=""):
@@ -743,7 +807,7 @@ def _companions(text):
 
     def marker(at):
         token = tokens[at]
-        opens = at == 0 or tokens[at - 1].kind == "punct" and tokens[at - 1].norm in {".", ":", "?", "!"}
+        opens = at == 0 or tokens[at - 1].kind == "punct" and tokens[at - 1].norm in {".", ":", "?", "!", "-", "*", "•"}
         return token.kind == "number" or token.kind == "name" or (
             token.kind == "word" and token.text[:1].isupper() and len(token.text) > 2 and not opens and token.norm not in _STOP)
 
@@ -755,7 +819,9 @@ def _companions(text):
             i = at + step
             while 0 <= i < len(tokens) and i not in places:
                 token = tokens[i]
-                if token.kind == "punct" and token.norm in {",", ";", ".", ":", "(", ")"} or token.norm in {"and", "but", "while", "whereas"}:
+                named = step < 0 and token.norm == ":"          # "Dim condition: 8 lux" names its value.
+                if token.kind == "punct" and token.norm in {",", ";", ".", ":", "(", ")"} and not named or token.norm in {
+                        "and", "but", "while", "whereas"}:
                     break
                 if token.kind in {"word", "symbol"} and term(token.norm) not in _STOP:
                     words.add(term(token.norm))

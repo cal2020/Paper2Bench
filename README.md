@@ -347,14 +347,19 @@ After editing a draft by hand, check it again:
 paper2bench check-draft --task ./output/tasks/my_task --markdown check.md -o check.json
 ```
 
-On four papers written after the checker was frozen, it flagged 42 of 51 planted mistakes and raised
-5 false errors on 8 faithful plans. Those papers are synthetic, and drafts from a real model have not
-been measured yet; `scripts/measure_model_drafts.py` is there to do that.
+How far to trust it, measured on 12 papers it had never seen, with 155 planted mistakes:
+
+- It flagged 54 of 55 wrong numbers, names and references, leaked results and missing steps.
+- It flagged only 55 of 100 mistakes made by changing words, such as a reversed condition or another
+  method. A clean report does not mean that the wording is right.
+- It raised 1 false error on 12 plainly worded plans and 22 on 12 loosely worded ones.
+
+Those papers are synthetic, and drafts from a real model have not been measured yet;
+`scripts/measure_model_drafts.py` is there to do that.
 [How this was measured](examples/draft-checker/README.md).
 
-It can miss a changed meaning that leaves the paper's words and numbers in place, and it cannot
-notice a requirement that the model never listed. A value you worked out yourself is flagged until
-you mark it, for example `[assumed: 30 min is 0.5 h]`.
+The checker also cannot notice a requirement that the model never listed. A value you worked out
+yourself is flagged until you mark it, for example `7,680 samples [assumed: 30 batches of 256]`.
 
 ### Scoring a new paper without writing code
 

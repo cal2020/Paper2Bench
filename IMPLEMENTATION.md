@@ -138,7 +138,8 @@ generation is unchanged.
 
 The audit compares values, units, names, model and dataset identifiers, table and
 figure references, limits, negations, metrics and critical requirements with the
-source, and checks that no result reaches text the candidate can read. An edit is
+source, and checks that no result reaches text the candidate can read. The same
+quantity in another exact unit (45 minutes, 0.75 h) counts as stated. An edit is
 kept only if errors strictly decrease and no new one appears. It cannot change the
 research question, constraints or other protected fields. Text in a paper can
 influence what a model extracts, but it cannot change what the audit does with a
@@ -155,11 +156,12 @@ budget is refused before the first call.
 exits 0 only for a clean report. Pass `--requirements` to `run` or `check-draft` to
 use a corrected list.
 
-Limits: the audit reads words and numbers, not meaning, so an altered step that keeps
-the paper's vocabulary can pass. It cannot report a requirement that extraction
-missed, although it lists passages with settings that no requirement cites. Its
-[measured error rates](examples/draft-checker/README.md) come from synthetic papers
-by the same author. A clean report is not a scientific review.
+Limits: the audit reads words and numbers, not meaning. On unseen synthetic papers it
+flagged 54 of 55 factual mistakes and only 55 of 100 mistakes of wording, and most of
+its false errors fell on loosely worded plans
+([measurements](examples/draft-checker/README.md)). It cannot report a requirement that
+extraction missed, although it lists passages with settings that no requirement cites. A
+clean report is not a scientific review.
 
 Downloads use bounded public-only HTTP(S), validate redirects and DNS answers,
 connect to the validated address with TLS hostname verification, and ignore
@@ -416,9 +418,9 @@ P2B_DOCKER_TESTS=1 .venv/bin/python -m pytest -q
 ```
 
 Grounded drafting, declared scoring and `build-task` were added on 24 December 2026 and
-tested in a restricted Linux workspace on Python 3.13: **988 passed, 12 skipped, 2 failed**.
+tested in a restricted Linux workspace on Python 3.13: **1,023 passed, 12 skipped, 2 failed**.
 Both failures were missing packages there (`huggingface_hub`, and this package itself not
-being installed for the MCP subprocess test), and both occurred before the change. The 316
+being installed for the MCP subprocess test), and both occurred before the change. The 351
 tests that cover this change also passed on Python 3.11 and 3.12. Not exercised: a real
 model, real PDF text extraction (`pymupdf` was unavailable, so tests supply the text),
 Docker execution and Python 3.10. `scripts/measure_model_drafts.py` measures drafts from a

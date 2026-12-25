@@ -2,11 +2,13 @@
 
 No test here calls a model, Docker or a network service: each paid step is replaced by a recorder.
 """
+import contextlib
 import json
 import os
 import re
 import shlex
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
@@ -425,7 +427,35 @@ def test_a_run_is_looked_up_without_changing_the_folder(place, run):
     (place / "bad").mkdir()
     (place / "bad/runs.sqlite3").write_text("not a database " * 100)
     code, _, err = run("status", "--run", run_id, "--runs-dir", "bad")
-    assert code == 2 and "bad/runs.sqlite3 cannot be used as a run journal" in err
+    assert code == 2 and "bad/runs.sqlite3 cannot be used as a run journal: file is not a database" in err
+
+
+@pytest.mark.parametrize("command", ["status", "cancel"])
+def test_looking_a_run_up_writes_nothing(place, run, command):
+    run_id = RunJournal("runs").create({"kind": "execution"})
+    code, _, err = run(command, "--run", run_id, "--runs-dir", "rnus")
+    assert code == 2 and "rnus holds no recorded runs" in err and not (place / "rnus").exists()
+    # A database of another program at that name must stay as it is, not become a journal.
+    (place / "other").mkdir()
+    with contextlib.closing(sqlite3.connect(place / "other/runs.sqlite3")) as other:
+        other.execute("CREATE TABLE notes (text)")
+        other.commit()
+    before = (place / "other/runs.sqlite3").read_bytes()
+    code, _, err = run(command, "--run", run_id, "--runs-dir", "other")
+    assert code == 2 and "cannot be used as a run journal" in err
+    assert (place / "other/runs.sqlite3").read_bytes() == before and [item.name for item in (place / "other").iterdir()] == ["runs.sqlite3"]
+
+
+def test_status_opens_the_journal_for_reading_only(place, run, monkeypatch):
+    run_id = RunJournal("runs").create({"kind": "execution"})
+    monkeypatch.setattr(RunJournal, "_transaction", lambda self: pytest.fail("status changes the journal"))
+    assert json.loads(run("status", "--run", run_id)[1])["id"] == run_id
+
+
+def test_cancel_still_records_the_request(place, run):
+    run_id = RunJournal("runs").create({"kind": "execution"})
+    code, out, _ = run("cancel", "--run", run_id)
+    assert code == 0 and json.loads(out)["state"] == RunJournal("runs").get(run_id)["state"] == "cancelled"
 
 
 @pytest.mark.parametrize("spec, state, action", [

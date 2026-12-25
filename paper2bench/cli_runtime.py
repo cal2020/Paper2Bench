@@ -5,7 +5,6 @@ import argparse
 import json
 import os
 import re
-import sqlite3
 import sys
 from contextlib import contextmanager, nullcontext, redirect_stdout
 from pathlib import Path
@@ -212,16 +211,16 @@ def progress_on_stderr():
 
 
 def _journal(args):
-    """Open a journal that exists. Opening one at a mistyped path would create it."""
+    """Open the journal that holds this run, for reading only. Opening one at a mistyped path would create it."""
     path = Path(args.runs_dir) / "runs.sqlite3"
     if not path.is_file():
         raise ValueError(f"--runs-dir {args.runs_dir} holds no recorded runs; give the folder that the run was started with")
+    journal = RunJournal(args.runs_dir, read_only=True)
     try:
-        journal = RunJournal(args.runs_dir)
         journal.get(args.run)
-    except sqlite3.DatabaseError as error:
-        raise ValueError(f"{path} cannot be used as a run journal: {error}") from error
     except JournalError as error:
+        if str(error) != "Unknown run ID":
+            raise ValueError(f"{path} cannot be used as a run journal: {error.__cause__ or error}") from error
         raise ValueError(f"--run {args.run} is not in {args.runs_dir}; check the ID and --runs-dir") from error
     return journal
 
@@ -298,7 +297,8 @@ def status(args):
 
 
 def cancel(args):
-    state = _journal(args).request_cancel(args.run)
+    _journal(args)
+    state = RunJournal(args.runs_dir).request_cancel(args.run)
     _print({"run_id": args.run, "state": state,
             "note": "Active controller confirms termination; a stopped controller requires reconciliation"})
 

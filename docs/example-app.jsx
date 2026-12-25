@@ -34,10 +34,10 @@ function ExampleHeader({ paper }) {
         </div>
         <div className="example-rq-card reveal" data-delay="1">
           <span className="label accent">Research question</span>
-          <p>"{paper.rq}"</p>
+          <p>“{paper.rq}”</p>
         </div>
       </div>
-      <p className="scope-note draft-banner"><strong>Illustrative paper draft.</strong> This upstream-derived content has not been validated as a reproduction of the published paper. Model names, loaders, assumptions and reference plans require source and curator review.</p>
+      <p className="scope-note draft-banner"><strong>Illustrative paper draft.</strong> It comes from the original project and has not been validated as a reproduction of the published paper. A person still has to check its model names, data loaders, assumptions and reference plan against the paper.</p>
     </header>
   );
 }
@@ -70,7 +70,7 @@ function ExampleApp({ paper }) {
 
         <section className="section container" id="diff">
           <div className="section-head reveal">
-            <span className="label accent">§ The agent brief vs the evaluator's key</span>
+            <span className="label accent">The agent brief and the reference plan</span>
             <span className="rule" />
             <span className="label">{paper.title} · illustrative draft</span>
           </div>
@@ -78,7 +78,7 @@ function ExampleApp({ paper }) {
             What the <span className="italic-accent">agent</span> sees vs what the <span className="italic-accent">evaluator</span> sees.
           </h2>
           <p className="section-lede reveal" data-delay="1">
-            <code>instruction_gt.txt</code> = <code>instruction.txt</code> with a generated reference plan appended for review. The candidate does not receive the evaluator addition; <code>paper2bench verify</code> scores conclusion similarity. That score does not establish execution or method fidelity.
+            <code>instruction_gt.txt</code> is <code>instruction.txt</code> with a generated reference plan added for review. The agent never gets the added part. <code>paper2bench verify</code> scores how similar the conclusions are. That score does not show that an experiment ran or followed the paper’s method.
           </p>
           <div className="reveal" data-delay="2">
             <window.FullDiff paper={paper} />

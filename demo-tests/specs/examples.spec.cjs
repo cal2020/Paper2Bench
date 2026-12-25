@@ -181,7 +181,7 @@ test('stacked stages show every stage in full and work with a keyboard', async (
     await expect(parts.nth(1).getByText(rq.node.replace(/^RQ\d+: /, ''), { exact: true })).toBeVisible();
     for (const leaf of rq.children) await expect(parts.nth(1).getByText(leaf.task, { exact: true })).toBeVisible();
   }
-  await expect(parts.nth(2)).toContainText('conclusion scoring does not validate the scientific method');
+  await expect(parts.nth(2)).toContainText('A good score for a conclusion does not show that the method was right.');
   const stages = page.getByRole('group', { name: 'Go to a stage' });
   const last = stages.getByRole('button', { name: '03 Render the briefs' });
   await stages.getByRole('button', { name: '01 Drop the paper' }).focus();

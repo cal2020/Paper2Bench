@@ -292,12 +292,19 @@ function PaperCopy({ text, label }) {
     const source = event.currentTarget.parentElement.querySelector('code');
     let next = 'copied';
     try { await navigator.clipboard.writeText(text); }
-    catch { next = 'selected'; if (source) window.getSelection().selectAllChildren(source); }
+    catch {
+      next = 'selected';
+      if (source) window.getSelection().selectAllChildren(source);
+      try { if (document.execCommand('copy')) next = 'copied'; } catch {}
+    }
     setState(next);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setState(''), 2500);
   };
-  return <button type="button" className={'copy-btn' + (state === 'copied' ? ' copied' : '')} onClick={copy} aria-label={state ? undefined : 'Copy ' + label}>{state === 'copied' ? '✓ copied' : state === 'selected' ? 'selected, now copy it' : 'copy'}</button>;
+  return <React.Fragment>
+    <button type="button" className={'copy-btn' + (state === 'copied' ? ' copied' : '')} onClick={copy} aria-label={state ? undefined : 'Copy ' + label}>{state === 'copied' ? '✓ copied' : state === 'selected' ? 'selected, now copy it' : 'copy'}</button>
+    <span className="paper-copy-said" aria-live="polite">{state === 'copied' ? 'Copied to the clipboard.' : state === 'selected' ? 'Your browser could not copy this. The text is selected.' : ''}</span>
+  </React.Fragment>;
 }
 
 function PaperCommand({ text, label }) {

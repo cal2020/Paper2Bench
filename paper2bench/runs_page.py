@@ -99,10 +99,10 @@ def _rows(db, table, columns):
 
 
 def _object(raw):
-    """A stored JSON object with its key-like fields redacted. Anything else counts as empty."""
+    """A stored JSON object. Anything else counts as empty."""
     try:
         value = json.loads(raw) if raw else None
-        return redact(value) if isinstance(value, dict) else {}
+        return value if isinstance(value, dict) else {}
     except (TypeError, ValueError, RecursionError):
         return {}
 
@@ -165,10 +165,12 @@ _SECRETS = re.compile(
     r"-----BEGIN[^-]*PRIVATE KEY-----.*"
     r"|(?<![A-Za-z0-9])(?:sk-(?!learn\b)[\w-]{4,}|[spr]k_(?:live|test)_\w{4,}|gh[oprsu]_[A-Za-z0-9]{10,}|github_pat_\w{10,}|glpat-[\w-]{10,}"
     r"|(?:hf|gsk|npm|r8)_[A-Za-z0-9]{20,}|(?:xai|nvapi|pypi|tvly)-[\w-]{16,}|xox[a-z]-[\w-]{8,}|A[KS]IA[0-9A-Z]{12,}|AIza[\w-]{20,}"
-    r"|ya29\.[\w.-]{10,}|eyJ[\w-]{8,}\.[\w-]{4,}(?:\.[\w-]*)?)"
+    r"|ya29\.[\w.-]{10,}|eyJ[\w-]{4,}\.[\w-]{4,}(?:\.[\w-]*)?)"
     r"|(?i:\bbearer\s+[\w.~+/=-]{6,})|(?<=://)[^\s/@]+(?=@)", re.S)
-_ASSIGNED = re.compile(r"(?i)([\w-]*(?:(?:api|access|private)[_-]?key|secret|token(?!s)|passw|passphrase|credential|authorization|cookie)[\w-]*"
+_ASSIGNED = re.compile(r"(?i)((?:(?:api|access|private)[_-]?key|secret|token(?!s)|passw|passphrase|credential|authorization|cookie)[\w-]*"
                        r"[\"']?\s*[=:]\s*[\"']?)(?:(?:bearer|basic)\s+)?[^\s\"',;&]+")
+# IDs and digests are most of what a record holds, and match no pattern above.
+_PLAIN_ID = re.compile(r"(?:sha256:|p2b-)?[0-9a-f]{8,64}(?::execution)?")
 # Control characters, and marks that reorder or hide text in a terminal or on a page.
 _UNSEEN = re.compile("[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+")
 
@@ -187,6 +189,8 @@ def _tail(path):
 @lru_cache(maxsize=20000)
 def _text(value):
     """One line of text without control characters, secrets, home folders or long paths."""
+    if _PLAIN_ID.fullmatch(value):
+        return value
     if len(value) > 4000:
         return OMITTED
     text = " ".join(_UNSEEN.sub(" ", value.encode("utf-8", "replace").decode("utf-8")).split())
@@ -197,16 +201,17 @@ def _text(value):
     return " ".join(_tail(word) if len(re.findall(r"[\\/]+", word)) > 1 else word for word in text.split(" "))
 
 
-def _path(value):
-    return _text(value) if isinstance(value, str) and value else None
-
-
-def _label(value):
+def _label(value, spaces=False):
     """A name, a code or an ID. A sentence may be output of a submission or of a model, so it is left out."""
     if not isinstance(value, str):
         return None
     text = _text(value)
-    return text if len(text) <= 120 and " " not in text else OMITTED
+    return text if len(text) <= 120 and (spaces or " " not in text) else OMITTED
+
+
+def _path(value):
+    """The last two parts of a path. Only a folder or file may have spaces in its name."""
+    return _label(value, spaces=bool(re.search(r"[\\/]", value))) if isinstance(value, str) and value else None
 
 
 def _whole(value):
@@ -215,20 +220,24 @@ def _whole(value):
     return str(number) if isinstance(number, int) and abs(number) >= 2 ** 53 else number
 
 
+@lru_cache(maxsize=4000)
+def _field(key):
+    """The name of a field to show, whether it holds something private, and whether it holds output."""
+    word = re.sub(r"[^a-z0-9]+", "_", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", key).lower())
+    return _label(key), bool(_KEY_WORDS.search(word)), bool(_OUTPUT_WORDS.search(word))
+
+
 def _detail(payload):
+    """The plain values of an event. ``redact`` knows a few exact key names; the rest is caught here."""
     shown = {}
-    for key, value in payload.items():
-        if isinstance(value, (dict, list)):
-            continue
-        word = re.sub(r"[^a-z0-9]+", "_", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", key).lower())
+    for key, value in redact({key: value for key, value in payload.items() if not isinstance(value, (dict, list))}).items():
+        name, private, output = _field(key)
         if value is None or isinstance(value, bool):
-            shown[_label(key)] = value
-        elif _KEY_WORDS.search(word):
-            shown[_label(key)] = HIDDEN
+            shown[name] = value
         elif isinstance(value, str):
-            shown[_label(key)] = OMITTED if _OUTPUT_WORDS.search(word) else _label(value)
+            shown[name] = HIDDEN if private else OMITTED if output else _label(value)
         else:
-            shown[_label(key)] = _whole(value)
+            shown[name] = HIDDEN if private else _whole(value)
     return shown
 
 
@@ -452,7 +461,7 @@ def _facts(run, runs):
              ("Time limit (seconds)", _whole(_inside(spec, "limits", "timeout_seconds"))), ("Worker", _label(_inside(spec, "executor_config", "backend"))),
              ("Paper", _path(_inside(spec, "generation", "pdf"))), ("Paper type", _label(_inside(spec, "generation", "paper_type"))),
              ("Model", _label(_inside(spec, "generation", "runtime", "models", author, "model") or _inside(spec, "generation", "model"))),
-             ("Runtime profile", _path(spec.get("profile"))),
+             ("Runtime profile", _label(spec.get("profile"))),
              ("Transfer verdict", _label(report.get("transfer_verdict")) if spec.get("evaluation_profile") == "transfer/v1" else None),
              ("Events shown", f"the last {MAX_EVENTS} of {len(run['events'])}" if len(run["events"]) > MAX_EVENTS else None)]
     return [{"label": label, "value": value} for label, value in found if value is not None]
@@ -460,11 +469,11 @@ def _facts(run, runs):
 
 def _budget_label(name):
     """``authoring.requests`` is the limit of one pool: Authoring: model requests."""
-    pool, _, dimension = name.rpartition(".")
+    pool, _, dimension = _label(name).rpartition(".")
     label = LABELS.get(dimension, dimension.replace("_", " ").capitalize())
     if pool:
         label = f"{pool.replace('_', ' ').capitalize()}: {label if label[1:2].isupper() else label[:1].lower() + label[1:]}"
-    return _text(label)
+    return label
 
 
 def _evaluation(run):

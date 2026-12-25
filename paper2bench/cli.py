@@ -593,6 +593,25 @@ def _executor(args):
     return build_executor(image=getattr(args, "execution_image", None))
 
 
+# The order in which the top-level help shows the commands. One that is missing here is listed under "Other".
+_GROUPS = (
+    ("Start here", ("doctor", "run", "check-draft", "build-task")),
+    ("Make one task step by step", ("download", "parse", "classify", "extract", "render", "plan", "verify")),
+    ("Make a family of new problems from a paper", ("specextract", "generate")),
+    ("Find evidence in a paper", ("index", "select-context", "evidence-extract")),
+    ("Package, check and run a finished task", ("validate", "export", "execute", "validate-protocol", "calibrate")),
+    ("Follow a recorded run", ("status", "resume", "reproduce", "cancel", "reconcile")),
+)
+_EPILOG = """\
+New here? Check the setup, then draft a task from a paper:
+  paper2bench doctor
+  paper2bench run --pdf paper.pdf --task-id my_task --research-question "Does X improve Y?"
+
+'paper2bench COMMAND --help' shows the options of one command.
+Exit codes: 0 success, 1 the check found problems, 2 wrong use or bad input.
+Set PAPER2BENCH_TRACEBACK=1 to see the full Python traceback of an error."""
+
+
 class _Parser(argparse.ArgumentParser):
     """Report a wrong option in one line and point to the help, instead of printing all of it."""
 
@@ -605,6 +624,18 @@ class _Parser(argparse.ArgumentParser):
             message = f"there is no command '{unknown[1]}'" + (f"; did you mean '{close[0]}'?" if close else "")
         message = _one_line(message)
         self.exit(2, f"{self.prog}: {message}{'' if message.endswith('?') else '.'} See '{self.prog} --help'.\n")
+
+    def format_help(self):
+        if self.commands is None:
+            return super().format_help()
+        purpose = {action.dest: action.help for action in self.commands._choices_actions}
+        listed = {name for _, names in _GROUPS for name in names}
+        groups = [*_GROUPS, ("Other", [name for name in purpose if name not in listed])]
+        lines = ["usage: paper2bench COMMAND [options]", "       paper2bench --version", "", self.description]
+        for title, names in groups:
+            if names:
+                lines += ["", f"{title}:"] + [f"  {name:<18} {purpose[name]}" for name in names]
+        return "\n".join([*lines, "", _EPILOG]) + "\n"
 
 
 def _one_line(text):
@@ -684,10 +715,12 @@ def _left_behind(args, started):
 
 
 def build_parser():
+    from . import __version__
     parser = _Parser(
         prog="paper2bench",
         description="Paper2Bench turns a research paper into a scored benchmark task.",
     )
+    parser.add_argument("--version", action="version", version=f"paper2bench {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True, metavar="COMMAND", prog="paper2bench")
     parser.commands = subparsers
 
@@ -825,6 +858,8 @@ def build_parser():
     rp.set_defaults(func=cmd_run)
 
     register(subparsers)
+    for action in subparsers._choices_actions:
+        subparsers.choices[action.dest].description = action.help
     return parser
 
 

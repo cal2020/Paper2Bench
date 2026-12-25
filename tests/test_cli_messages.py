@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from paper2bench import api, cli  # api first: it binds the steps that the tests replace.
+from paper2bench import __version__, api, cli  # api first: it binds the steps that the tests replace.
 from paper2bench.bundles import atomic_json
 from paper2bench.evidence import index_text
 from paper2bench.journal import RunJournal
@@ -82,11 +82,69 @@ def paid(monkeypatch):
     return calls
 
 
+# -- commands shown in the documents -------------------------------------------------------
+
+def documents():
+    found = [ROOT / "README.md", ROOT / "IMPLEMENTATION.md", *(ROOT / "docs").glob("*.md"), *(ROOT / "examples").rglob("*.md")]
+    return sorted(path for path in found if path.is_file())
+
+
+def shown_commands(text):
+    """Every complete paper2bench command in the fenced blocks of a Markdown file, as an argument list."""
+    for block in re.findall(r"^```[^\n]*\n(.*?)^```", text, re.M | re.S):
+        for line in block.replace("\\\n", " ").splitlines():
+            for part in line.split(" && "):
+                match = re.match(r"\s*(?:\w+=\S+\s+)*(?:paper2bench|\S*python3? -m paper2bench)\s+(.*)", part)
+                if match:
+                    yield shlex.split(match[1], comments=True)
+
+
+def test_every_documented_command_is_accepted():
+    parser, seen = cli.build_parser(), 0
+    for path in documents():
+        for arguments in shown_commands(path.read_text(encoding="utf-8")):
+            try:
+                parser.parse_args(arguments)
+            except SystemExit:
+                pytest.fail(f"{path.relative_to(ROOT)} shows a command that is not accepted: paper2bench {shlex.join(arguments)}")
+            seen += 1
+    assert seen >= 35  # Guards the reader above: it must keep finding the commands.
+
+
+def test_commands_named_in_prose_exist():
+    commands = cli.build_parser().commands.choices
+    for path in documents():
+        for name, rest in re.findall(r"`paper2bench ([a-z][a-z-]*)([^`]*)`", path.read_text(encoding="utf-8")):
+            assert name in commands, f"{path.relative_to(ROOT)} names an unknown command: {name}"
+            known = {option for action in commands[name]._actions for option in action.option_strings}
+            assert set(re.findall(r"(?<!\S)--[a-z-]+", rest)) <= known, f"{path.relative_to(ROOT)}: paper2bench {name}{rest}"
+
+
+# -- help and version ------------------------------------------------------------------------
+
+def test_help_groups_every_command_once(run):
+    code, out, _ = run("--help")
+    assert code == 0 and out.index("Start here:") < out.index("  doctor") < out.index("Follow a recorded run:")
+    for name in cli.build_parser().commands.choices:
+        assert len(re.findall(rf"(?m)^  {name} +\S", out)) == 1, name
+    assert "Other:" not in out  # A new command belongs in a group.
+
+
+def test_a_command_without_a_group_is_still_listed(monkeypatch, run):
+    monkeypatch.setattr(cli, "_GROUPS", cli._GROUPS[:-1])
+    assert re.search(r"(?m)^Other:\n(?:  .*\n)*  status ", run("--help")[1])
+
+
+def test_version_and_module_entry_point():
+    shown = subprocess.run([sys.executable, "-m", "paper2bench", "--version"], cwd=ROOT, capture_output=True, text=True)
+    assert (shown.returncode, shown.stdout) == (0, f"paper2bench {__version__}\n")
+
+
 def test_a_mistyped_command_suggests_the_right_one(run):
     code, out, err = run("statsu")
     assert code == 2 and not out and "did you mean 'status'?" in err and err.count("\n") == 1
     code, out, err = run()
-    assert code == 2 and not out and "doctor" in err
+    assert code == 2 and not out and "Start here:" in err
 
 
 # -- ordinary mistakes -------------------------------------------------------------------------

@@ -221,3 +221,51 @@ def test_the_configured_total_of_attempts_limits_a_run(tmp_path, task):
         first = workflow.execute(task, executor=Worker("failed"), runs_dir=tmp_path / "runs")
         with pytest.raises(JournalError, match="attempt budget exhausted"):
             workflow.resume(first["run_id"], executor=Worker(), runs_dir=tmp_path / "runs")
+
+
+def interrupted_before_first_attempt(monkeypatch, start, only=lambda run: True):
+    """Stop the controller after a run is recorded and before its first attempt."""
+    begin = RunJournal.begin_attempt
+
+    def interrupt(self, run_id):
+        if only(self.get(run_id)):
+            raise KeyboardInterrupt
+        return begin(self, run_id)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(RunJournal, "begin_attempt", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            start()
+
+
+def test_a_run_that_never_started_can_be_resumed_once(tmp_path, task, monkeypatch):
+    runs = tmp_path / "runs"
+    interrupted_before_first_attempt(monkeypatch, lambda: workflow.execute(task, executor=Worker(), runs_dir=runs))
+    run = only_run(runs)
+    assert run["state"] == "pending" and run["attempts"] == []
+    worker = Worker()
+    assert workflow.resume(run["id"], executor=worker, runs_dir=runs)["pass"] is True
+    assert workflow.resume(run["id"], executor=worker, runs_dir=runs)["pass"] is True
+    assert worker.calls == 1
+
+
+def test_a_cancelled_run_is_not_resumed_and_the_message_says_why(tmp_path, task, monkeypatch):
+    runs = tmp_path / "runs"
+    interrupted_before_first_attempt(monkeypatch, lambda: workflow.execute(task, executor=Worker(), runs_dir=runs))
+    run_id = only_run(runs)["id"]
+    assert RunJournal(runs).request_cancel(run_id) == "cancelled"
+    with pytest.raises(JournalError, match="was cancelled"):
+        workflow.resume(run_id, executor=Worker(), runs_dir=runs)
+
+
+def test_inspecting_a_scientific_run_skips_a_seed_that_never_started(tmp_path, monkeypatch):
+    from test_scientific_runs import Worker as SeedWorker, make_task
+    from paper2bench.scientific_runs import execute_scientific
+    runs = tmp_path / "runs"
+    submission, curator = make_task(tmp_path)
+    interrupted_before_first_attempt(
+        monkeypatch, lambda: execute_scientific(submission, evaluation_bundle=curator, executor=SeedWorker(), runs_dir=runs),
+        only=lambda run: run["spec"]["kind"] == "execution")
+    parent = next(row["id"] for row in RunJournal(runs, read_only=True).summaries() if row["kind"] == "scientific")
+    result = workflow.reconcile(parent, runs_dir=runs, executor=Backend())
+    assert result["children"] == [] and result["state"] == "reconciling"

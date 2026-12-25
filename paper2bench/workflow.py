@@ -350,7 +350,9 @@ def resume(run_id, *, runs_dir="./runs", executor=None):
             return report
         # Compatibility with alpha records created before committed report copies.
         return read_json(journal.root / run_id / "evaluation_report.json")
-    if run["state"] not in {"failed", "blocked"}:
+    if run["state"] == "cancelled":
+        raise JournalError("Run was cancelled and cannot be resumed; use reproduce to start a new linked run")
+    if run["state"] not in {"pending", "failed", "blocked"}:  # Nothing was started for a pending run.
         raise JournalError("Run cannot be resumed until execution/termination is reconciled")
     return execute(spec["task"], evaluation_bundle=spec["evaluation_bundle"], runs_dir=runs_dir,
                    executor=executor, evaluation_profile=spec["evaluation_profile"], image=spec["image"], _run_id=run_id,
@@ -388,6 +390,10 @@ def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
             journal.request_cancel(run_id)
         children = []
         for child in journal.children(run_id):
+            if not child["attempts"]:  # Recorded but never started: there is no job to look for.
+                if terminate:
+                    journal.request_cancel(child["id"])
+                continue
             if child["spec"].get("kind") == "execution" and child["state"] in {"pending", "running", "reconciling", "cancellation_requested"}:
                 children.append(reconcile(child["id"], runs_dir=runs_dir, terminate=terminate, executor=executor))
         return {"run_id": run_id, "kind": "scientific", "children": children,

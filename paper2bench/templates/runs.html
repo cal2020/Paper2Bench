@@ -223,7 +223,7 @@ const SIGNALS = {
   "stopped": ["Stopped by you", "calm", "stop", "stopped by you"], "could-not-start": ["Could not start", "bad", "bar", "could not start"], "blocked": ["Blocked", "bad", "bar", "blocked"],
 };
 const STATES = { failed: "failed", reconciling: "outcome-unknown", cancelled: "stopped", pending: "working", submission_intent: "working", running: "working", cancellation_requested: "working" };
-const NOT_STARTED = new Set(["preparation_failed", "scientific_preparation_failed", "budget_exhausted"]);
+const NOT_STARTED = new Set(["preparation_failed", "scientific_preparation_failed", "budget_exhausted", "backend_failed_before_job", "interrupted_before_job", "no_job_started"]);
 const lastOf = (items) => items[items.length - 1];
 /* Finishing and passing differ: only an evaluation that says so in as many words is a pass. */
 function keyOf(run) {
@@ -250,7 +250,9 @@ const EVENTS = { created: "Run created", submission_intent: "Attempt started", b
   job_cleanup: "Worker cleaned up", succeeded: "Finished", failed: "Failed", blocked: "Blocked", cancelled: "Stopped", reconciling: "Outcome unknown", cancellation_requested: "You asked to stop it",
   orphan_termination_confirmed: "Worker confirmed stopped", scientific_protocol_locked: "Protocol locked", scientific_seed_intent: "Seed handed out", scientific_child_call_error: "A seed run reported an error",
   model_usage_unknown: "Model usage not reported", model_usage_overage_unknown: "Model used more than was set aside", orchestration_recovery: "Protocol run recovered", authoring_recovery: "Authoring recovered" };
-const REASONS = { preparation_failed: "It could not be prepared.", budget_exhausted: "The budget was used up.", scientific_preparation_failed: "The protocol run could not be prepared.", scientific_orchestration_interrupted: "It was interrupted.",
+const REASONS = { preparation_failed: "It could not be prepared.", budget_exhausted: "The budget was used up.", backend_failed_before_job: "The worker failed before it started a job.",
+  interrupted_before_job: "It was interrupted before it started a job.", no_job_started: "No job was started on the worker.", controller_error: "An error in Paper2Bench stopped it after the code had run.",
+  child_resource_usage_requires_reconciliation: "It is not known how much time a child run used.", scientific_preparation_failed: "The protocol run could not be prepared.", scientific_orchestration_interrupted: "It was interrupted.",
   child_outcome_requires_reconciliation: "A child run has an unknown outcome.", aggregate_resource_budget_exhausted: "Its time was used up before every seed had run.",
   scientific_measurements_violate_protocol: "A measured value breaks an assumption of the protocol.", child_preflight_failed_before_submission: "The worker was not ready.", cancelled: "You stopped it.", authoring_checkpoint_recovered: "It was recovered from its checkpoints." };
 const VERDICTS = { pass: "Yes", fail: "No", not_run: "Not checked", inconclusive: "Could not be decided", not_assessed: "Not assessed" };

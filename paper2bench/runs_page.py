@@ -245,6 +245,16 @@ def _detail(payload):
 # What happened, and what to do next -------------------------------------------------------------
 
 RETRY, CHECK, STOP, FRESH = ("Try again", "resume"), ("Check the worker", "reconcile"), ("Stop it", "cancel"), ("Start a new run", "reproduce")
+START = ("Start it", "resume")
+# Why an execution ended before any job existed. Each of these can be tried again.
+_NEVER_RAN = {"preparation_failed": "The run could not be prepared, so nothing was executed.",
+              "backend_failed_before_job": "The worker failed before it started a job, so nothing was executed.",
+              "interrupted_before_job": "The run was interrupted before it started a job, so nothing was executed.",
+              "no_job_started": "No job was started on the worker, so nothing was executed."}
+# The short words of the page for each state, so that a run reads the same in a terminal. Finishing is not passing.
+_WORDS = {"failed": "failed", "reconciling": "outcome unknown", "cancelled": "stopped by you", "submission_intent": "working", "running": "working",
+          "pending": "not started yet", "cancellation_requested": "stopping"}
+_NOT_STARTED = {*_NEVER_RAN, "scientific_preparation_failed", "budget_exhausted"}
 # Errors after which the saved steps of an authoring run accept a resume: the step ended with a known outcome.
 _KNOWN_END = {"ValueError", "BundleError", "ContractError", "EvidenceError", "GroundingError", "ModelBrokerError", "NetworkFetchError",
               "PDFExtractionError", "JSONDecodeError", "UnicodeDecodeError"}
@@ -265,6 +275,12 @@ def _has_job(run):
     """Whether the last attempt recorded a job on the worker. Without one, reconcile refuses."""
     last = run["attempts"][-1]["id"] if run["attempts"] else None
     return any(event["kind"] in {"job_intent", "job_created"} and event["payload"].get("attempt_id") == last for event in run["events"])
+
+
+def _can_check(run):
+    """Whether reconcile accepts the last attempt: it recorded a job, or it was cut off before a worker that names every job first."""
+    return _has_job(run) or (bool(run["attempts"]) and run["attempts"][-1]["state"] in {"submission_intent", "running"}
+                             and _inside(run["spec"], "executor_config", "backend") in {"docker", "ssh"})
 
 
 def _silence(run, now):
@@ -296,16 +312,17 @@ def _advise_execution(run, parent, quiet):
             return "The code ran, but its output could not be scored. Check the predictions file that it writes, then start a new run.", []
         return None, []
     if state in {"failed", "blocked"}:
-        what = ("The run failed." if state == "failed" else "The run could not be prepared, so nothing was executed." if reason == "preparation_failed"
+        what = ("The code ran, but an error in Paper2Bench stopped the run before its result was recorded." if reason == "controller_error"
+                else "The run failed." if state == "failed" else _NEVER_RAN[reason] if reason in _NEVER_RAN
                 else "The run used up its budget, so nothing more was executed." if reason == "budget_exhausted" else "The run was blocked before it finished.")
-        look = " Open its report for the output." if state == "failed" else ""
+        look = " Open its report for the output." if state == "failed" and reason != "controller_error" else ""
         if seed_of_protocol:
             return f"{what} A protocol run never repeats a seed.{look or ' Correct the cause, then start a new protocol run.'}", parent_only
         if reason == "budget_exhausted":
             return f"{what} Start a new run.", [FRESH]
         if not _attempts_left(run) or _spent(run):
             return f"{what}{look} It has no {'attempts' if not _attempts_left(run) else 'time'} left, so start a new run.", [FRESH]
-        return what + look, [RETRY]
+        return what + (look or (" Check that the worker is available, then try again." if reason == "backend_failed_before_job" else " Try again.")), [RETRY]
     again = parent_only if seed_of_protocol else [FRESH]
     if state == "reconciling":
         if _has_job(run):
@@ -317,12 +334,16 @@ def _advise_execution(run, parent, quiet):
     if state == "pending":
         if seed_of_protocol:
             return "This seed was recorded but never started. Try its protocol run again.", [("Try its protocol run again", "resume")]
-        return "The run was recorded but never started, and nothing will start it now. Stop it, then start a new run.", [STOP, FRESH]
+        return "The run was recorded but never started, and nothing will start it by itself. Start it, or stop it.", [START, STOP]
+    what = _stopping(quiet) if state == "cancellation_requested" else f"Nothing was recorded for {_hours(quiet)}, so the program that ran it has probably ended."
+    if _has_job(run):
+        return f"{what} Check the worker.", [CHECK]
+    if _can_check(run):
+        after = "." if state == "cancellation_requested" else ", then open its protocol run." if seed_of_protocol else ", then it can be tried again."
+        return f"{what} It recorded no job. Check the worker to close it{after}", [CHECK]
     if state == "cancellation_requested":
-        what = _stopping(quiet)
-        return (f"{what} Check the worker.", [CHECK]) if _has_job(run) else (f"{what} No job was recorded on the worker, so nothing is left to stop.", [])
-    what = f"Nothing was recorded for {_hours(quiet)}, so the program that ran it has probably ended."
-    return (f"{what} Check the worker.", [CHECK]) if _has_job(run) else (f"{what} {'Open its protocol run' if seed_of_protocol else 'Start a new run'}.", again)
+        return f"{what} No job was recorded on the worker, so nothing is left to stop.", []
+    return f"{what} {'Open its protocol run' if seed_of_protocol else 'Start a new run'}.", again
 
 
 def _advise_scientific(run, quiet):
@@ -333,12 +354,16 @@ def _advise_scientific(run, quiet):
         return None, []
     if state in ACTIVE and quiet is None:
         return None, [STOP] if state != "cancellation_requested" else []
-    unknown = any(_is_open(child) for child in seeds)
+    unknown = [child for child in seeds if _is_open(child)]
+    checkable = all(_can_check(child) for child in unknown)
     lost = any(child["reserved"] for child in seeds if not _is_open(child) and child["state"] != "pending")
-    copied = len(seeds) < len(run["children"])      # A new run made from this one: resume then refuses the original.
     if state == "cancellation_requested":
         what = _stopping(quiet)
-        return (f"{what} Check the worker.", [CHECK]) if unknown else (f"{what} No seed is running, so nothing is left to stop.", [])
+        if not unknown:
+            return f"{what} No seed is running, so nothing is left to stop.", []
+        if not checkable:
+            return f"{what} A seed has an unknown outcome and recorded no job, so there is nothing to check on the worker.", []
+        return f"{what} Check the worker.", [CHECK]
     if state == "pending":
         return "The protocol run was recorded but never started, and nothing will start it now. Stop it, then run paper2bench execute again.", [STOP]
     what = {"scientific_preparation_failed": "The protocol run could not be prepared, so nothing was executed.",
@@ -351,7 +376,12 @@ def _advise_scientific(run, quiet):
     if reason == "scientific_preparation_failed":
         return f"{what} Check the task and its evaluation file, then run paper2bench execute again.", []
     if unknown:
-        return f"{what + ' ' if state in ACTIVE else ''}A child run has an unknown outcome. Check the worker, then start a new run.", [CHECK, FRESH]
+        before = what + " " if state in ACTIVE else ""
+        if not checkable:
+            return f"{before}A child run has an unknown outcome and recorded no job, so there is nothing to check on the worker. Start a new run.", [FRESH]
+        if not any(_has_job(child) for child in unknown):
+            return f"{before}A child run was cut off before it started a job. Check the worker to close it, then this run can be tried again.", [CHECK]
+        return f"{before}A child run has an unknown outcome. Check the worker, then start a new run.", [CHECK, FRESH]
     if lost:
         return "A child run ended without a record of the time it used, so this protocol run cannot continue. Start a new run.", [FRESH]
     if reason == "aggregate_resource_budget_exhausted":
@@ -359,8 +389,6 @@ def _advise_scientific(run, quiet):
     if reason == "scientific_measurements_violate_protocol":
         return f"{what} Review the protocol, then run paper2bench execute with the corrected one.", []
     what = what or ("The protocol run failed." if state == "failed" else "The protocol run stopped before it finished.")
-    if copied:
-        return f"{what} It cannot continue, because a new run was already made from it. Start a new run.", [FRESH]
     check = " Check that the worker is available, then try again." if reason == "child_preflight_failed_before_submission" else " Try again to run the seeds that are left."
     return what + check, [RETRY]
 
@@ -427,12 +455,12 @@ def _advise(run, runs, now, software):
     sentence, actions = (_advise_authoring(run, quiet, software) if kind == "authoring" else _advise_scientific(run, quiet) if kind == "scientific"
                          else _advise_execution(run, parent, quiet))
     selection = run["spec"].get("executor_config")
-    if isinstance(selection, dict) and selection.get("backend") == "injected" and sentence and {RETRY, CHECK, FRESH} & set(actions):
+    if isinstance(selection, dict) and selection.get("backend") == "injected" and sentence and {RETRY, START, CHECK, FRESH} & set(actions):
         # The command line cannot rebuild a worker that a program supplied, and refuses.
         return f"{sentence} Do that in the Python program that started it, because it supplied its own worker.", [], parent
-    if kind != "authoring" and {RETRY, FRESH} & set(actions) and _scorer_changed(run["spec"]):
-        return (f"{sentence} The scorer has changed since this run, so use paper2bench execute to run it again.",
-                [action for action in actions if action not in (RETRY, FRESH)], parent)
+    if kind != "authoring" and {RETRY, START, FRESH} & set(actions) and _scorer_changed(run["spec"]):
+        return (f"{sentence.removesuffix(' Try again.')} The scorer has changed since this run, so use paper2bench execute to run it again.",
+                [action for action in actions if action not in (RETRY, START, FRESH)], parent)
     return sentence, actions, parent
 
 
@@ -611,6 +639,15 @@ def _age(seconds):
     return f"{seconds // (365 * 86400):.0f}y"
 
 
+def _word(run):
+    """What the page calls the state of a run."""
+    if run["state"] == "succeeded":
+        return "not scored" if not run["evaluation"] else "passed" if run["evaluation"]["pass"] else "did not pass"
+    if run["state"] == "blocked":
+        return "could not start" if not run["attempts"] or run["attempts"][-1]["reason"] in _NOT_STARTED else "blocked"
+    return _WORDS.get(run["state"], run["state"])
+
+
 def _what(run):
     """A short name for one run and, apart from it, what tells it from its neighbours."""
     facts = {fact["label"]: str(fact["value"]) for fact in run["facts"]}
@@ -629,15 +666,15 @@ def _table(document, *, shown, width, colour):
              f"{'needs' if totals['attention'] == 1 else 'need'} attention"]
     if not runs:
         return lines
-    states = min(22, max(5, *(len(run["state"]) for run in runs[:shown])))
+    states = min(22, max(5, *(len(_word(run)) for run in runs[:shown])))
     room = width - 32 - 2 - 4 - 2 - states - 2
     lines += ["", f"{'RUN ID':32}   AGE  {'STATE':{states}}  WHAT"]
-    paint = {"failed": 31, "blocked": 31, "reconciling": 33, "succeeded": 32, "cancelled": 2}
+    paint = {"failed": 31, "blocked": 31, "could not start": 31, "outcome unknown": 33, "did not pass": 33, "passed": 32, "not scored": 2, "stopped by you": 2}
     for run in runs[:shown]:
         name, more = _what(run)
-        state = _fit(run["state"], states)
+        state = _fit(_word(run), states)
         if colour:
-            state = f"\x1b[{paint.get(run['state'], 36)}m{state}\x1b[0m"
+            state = f"\x1b[{paint.get(_word(run), 36)}m{state}\x1b[0m"
         lines.append(f"{_fit(run['id'], 32)}  {_age(now - run['created']):>4}  {state}  {_fit(name, max(3, room - _width(more))).rstrip()}{more}")
     if len(runs) > shown:
         lines.append(f"The newest {shown} of {len(runs)}. Use --limit {min(len(runs), shown * 5)} to see more.")
@@ -647,7 +684,7 @@ def _table(document, *, shown, width, colour):
     for run in waiting[:min(shown, 10)]:
         # The first command only shows the run. The next one, if there is one, gets it moving.
         following = run["commands"][min(1, len(run["commands"]) - 1)]
-        lines += ["", f"{run['id']}  {run['state']}", *textwrap.wrap(run["attention"], width, initial_indent="  ", subsequent_indent="  "),
+        lines += ["", f"{run['id']}  {_word(run)}", *textwrap.wrap(run["attention"], width, initial_indent="  ", subsequent_indent="  "),
                   f"  {following['label']}:", f"  {following['command']}"]
     left = len(waiting) - min(shown, 10)
     if left > 0:
@@ -686,7 +723,7 @@ def runs_command(args) -> int:
         document = build_runs(Path(args.runs_dir).expanduser() / "runs.sqlite3", generated_at=now, name=name)
         states = document["totals"]["by_state"]
         if args.state:
-            document["runs"] = [run for run in document["runs"] if run["state"] == args.state]
+            document["runs"] = [run for run in document["runs"] if args.state.lower() in {run["state"], _word(run)}]     # Either name.
         if args.json or args.html:
             # Totals keep describing the whole record, so a reader can see that runs were left out.
             document["runs"] = document["runs"][:args.limit]

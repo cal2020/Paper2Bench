@@ -972,7 +972,7 @@
    "updated": 1798176176.2249858,
    "parent": null,
    "children": [],
-   "attention": "The run could not be prepared, so nothing was executed.",
+   "attention": "The run could not be prepared, so nothing was executed. Try again.",
    "commands": [
     {
      "label": "Show this run",

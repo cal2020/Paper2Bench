@@ -364,7 +364,7 @@ bdi { unicode-bidi: isolate; }
     const message = String(item.message || ''), subject = String(item.subject || '');
     let match = message.match(/^The paper gives (.{1,80}?) for this setting, not (.{1,40}?)\.(?:\s|$)/);
     if (match) return { draft: [match[2]], paper: match[1].split(', ') };
-    match = message.match(/The paper says ["“](.{1,80}?)["”]; the draft says ["“](.{1,80}?)["”]/);
+    match = message.match(/The paper says ["“](.{1,80}?)["”](?: here)?; the draft says ["“](.{1,80}?)["”]/);
     if (match) return { draft: [match[2]], paper: [match[1]] };
     match = message.match(/^(\S{1,40}) appears in the paper, but not about this/);
     if (match) return { draft: [match[1]], paper: [match[1]] };
@@ -568,10 +568,10 @@ bdi { unicode-bidi: isolate; }
     for (const size of [chars.length, 240, 200]) {
       const words = chars.slice(0, size).join('').trim(), at = message.lastIndexOf(words);
       if (words.length < 12 || at < 0) continue;
-      const start = message.slice(0, at).trim(), rest = message.slice(at + words.length).trim(), tag = `${item.requirement}:`;
+      const start = message.slice(0, at).trim(), tail = message.slice(at + words.length), rest = tail.replace(/^[\s.…]+/, '').trim(), tag = `${item.requirement}:`;
       const alone = start.endsWith(tag) && /[.!?]["”']?\s*$/.test(start.slice(0, -tag.length));     // The tag only introduces the requirement.
       const long = `${alone ? start.slice(0, -tag.length).trim() : start.replace(/[:,]$/, '.')} ${rest}`.trim();
-      const whole = `${start} ${words}${/^[.,;:]/.test(rest) || /[.!?]$/.test(words) ? '' : '.'} ${rest}`.trim();
+      const whole = (/^[.,;:…]/.test(tail) ? `${start} ${words}${tail}` : `${start} ${words}${/[.!?]$/.test(words) ? '' : '.'} ${rest}`).trim();
       return { long: long || message, short: alone ? long : whole, whole };
     }
     return { long: message, short: message, whole: message };

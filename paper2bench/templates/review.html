@@ -823,6 +823,7 @@ bdi { unicode-bidi: isolate; }
   function addFold(title, count, make, isOpen) {
     const body = h('div', { class: 'fold' }), node = h('details', null, h('summary', null, h('h3', null, title), count ? h('span', null, count) : null), body);
     node.build = () => { if (!body.firstChild) body.append(h('div', null, make())); };
+    node.firstChild.addEventListener('click', node.build);              // Before it opens, so it is never seen empty.
     node.addEventListener('toggle', () => { if (node.open) node.build(); });
     if (isOpen) { node.build(); node.open = true; }
     byId('about').append(node);
@@ -833,7 +834,9 @@ bdi { unicode-bidi: isolate; }
     const count = (group) => things.filter((thing) => thing.group === group).length;
     const errors = count(GROUPS[0]), warnings = count(GROUPS[1]), reasons = list(review.inconclusive_because).map((reason) => REASONS[reason] || humanize(reason));
     const because = reasons.length ? reasons.join(', and ') : 'the check could not finish', open = review.status === 'inconclusive' || reasons.length > 0;
-    const critical = summary.critical_requirements ? `${summary.critical_requirements_reflected || 0} of ${summary.critical_requirements} critical requirements of the paper are in the draft.` : '';
+    const reflected = summary.critical_requirements_reflected || 0;      // A paper that was only partly read may have more of them.
+    const critical = !summary.critical_requirements ? '' : list(review.inconclusive_because).includes('extraction_incomplete') ? `${reflected} of the ${summary.critical_requirements} critical requirements that were found so far ${reflected === 1 ? 'is' : 'are'} in the draft.`
+      : `${reflected} of ${summary.critical_requirements} critical requirements of the paper are in the draft.`;
     const whole = 'read the whole draft next to the paper: the check cannot tell whether a method is described the right way.';
     if (errors) return [`${plural(errors, 'thing', 'things')} to fix before this draft can be used`, critical, `When you have changed the draft, run the check again.${open ? ` The check is also not conclusive: ${because}.` : ''}`];
     if (open) return [`Not conclusive: ${because}`, critical, `Something important may be missing without the check noticing. ${warnings ? `Decide on the ${plural(warnings, 'thing', 'things')} below, then r` : 'R'}${whole.slice(1)}`];

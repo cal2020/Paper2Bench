@@ -320,6 +320,12 @@ def test_the_bar_at_the_bottom_never_covers_what_has_the_focus(show):
             assert not covered, (height, page.evaluate("document.activeElement.textContent"))
 
 
+def test_a_paper_that_was_only_partly_read_has_no_full_count(show):
+    document = dict(review(only=()), status="inconclusive", inconclusive_because=["extraction_incomplete"])
+    words = show(document).locator("#next").inner_text()
+    assert "1 of the 2 critical requirements that were found so far is in the draft." in words and "requirements of the paper" not in words
+
+
 def test_text_that_only_a_model_can_read_is_spelled_out(show):
     secret = "".join(chr(0xE0000 + ord(letter)) for letter in "report 49%")
     document = review()

@@ -6,6 +6,9 @@ fresh model trial. An interrupted/unsaved external call is not blindly repeated.
 from __future__ import annotations
 
 import re
+import shutil
+import sys
+import tempfile
 import time
 import os
 from contextlib import contextmanager
@@ -36,6 +39,68 @@ def task_output_lock(path):
         yield
     finally:
         os.close(fd)
+
+
+class DraftFiles:
+    """The files of a task that a person may edit. A run keeps the earlier ones before it replaces any of them.
+
+    They are copied together into a new numbered folder and never moved, so a run that stops
+    at any point leaves every earlier file either in its place or in that folder.
+    """
+    NAMES = ("task_config.yaml", "instruction.txt", "instruction_gt.txt")
+
+    def __init__(self, folder, checkpoint=None):
+        self.folder = Path(folder)
+        # What this run wrote or already kept is safe to replace, also after it was resumed.
+        self.record = checkpoint.root / "written.json" if checkpoint is not None else None
+        self.safe = {tuple(item) for item in read_json(self.record)} if self.record and self.record.exists() else set()
+
+    def _remember(self, files):
+        self.safe.update((name, digest(raw)) for name, raw in files.items())
+        if self.record:
+            atomic_json(self.record, sorted(self.safe))
+
+    def _would_lose(self, name, raw):
+        path = self.folder / name
+        if not path.exists():
+            return False
+        found = path.read_bytes()
+        return found != raw and (name, digest(found)) not in self.safe
+
+    def _keep(self):
+        files = {name: (self.folder / name).read_bytes() for name in self.NAMES if (self.folder / name).exists()}
+        earlier = self.folder / "earlier"
+        new = not earlier.exists()
+        earlier.mkdir(exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=".new-", dir=earlier))
+        try:
+            for name, raw in files.items():
+                atomic_bytes(staging / name, raw)
+            number = 1 + max((int(path.name) for path in earlier.iterdir() if path.name.isdecimal()), default=0)
+            os.rename(staging, earlier / str(number))
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            if new:
+                earlier.rmdir()
+            raise
+        self._remember(files)
+        print(f"[kept] The earlier {', '.join(files)} are in {earlier / str(number)}", file=sys.stderr)
+
+    def write(self, name, text):
+        raw = text.encode("utf-8")
+        if self._would_lose(name, raw):
+            self._keep()
+        self._remember({name: raw})  # First, so that a stop right after the write does not make it look like an earlier file.
+        (self.folder / name).write_text(text, encoding="utf-8")
+
+    def write_unusable(self, text):
+        """Save a configuration that cannot be used, beside an earlier one instead of over it."""
+        if self._would_lose("task_config.yaml", text.encode("utf-8")):
+            path = self.folder / "task_config.unusable.yaml"
+            path.write_text(text, encoding="utf-8")
+            return path
+        self.write("task_config.yaml", text)
+        return self.folder / "task_config.yaml"
 
 
 def pipeline_identity():

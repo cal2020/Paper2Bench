@@ -373,7 +373,7 @@ class DockerExecutor:
         image = _command([self.binary, "image", "inspect", "--format", "{{.Id}}", self.image], timeout=10)
         identity = image.stdout.decode(errors="replace").strip()
         if image.returncode != 0 or not re.fullmatch(r"sha256:[a-f0-9]{64}", identity):
-            raise ExecutionUnavailable("Configured image is not staged locally; pull it explicitly before execution")
+            raise ExecutionUnavailable(f"The image {self.image} is not on this machine; run: docker pull {self.image}")
         result = {"backend": "docker", "image": self.image, "image_id": identity, "daemon_endpoint": endpoint,
                   "isolation": "single_user_linux_container", "network": "none"}
         if self.gpu_request is not None:

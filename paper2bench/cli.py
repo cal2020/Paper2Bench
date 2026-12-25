@@ -352,8 +352,8 @@ def _run_pipeline_for_rq(
         paper_type=paper_type,
         validate_hf_loaders=not getattr(args, "skip_hf_validation", False),
     )
-    Path(yaml_path).write_text(yaml_content, encoding="utf-8")
-    print(f"Config saved to {yaml_path}")
+    from .generation import DraftFiles
+    draft_files = DraftFiles(tasks_dir)
 
     # Validate YAML
     try:
@@ -361,15 +361,20 @@ def _run_pipeline_for_rq(
         if not isinstance(config, dict):
             raise ValueError("YAML did not parse to a dict")
     except Exception as e:
+        yaml_path = str(draft_files.write_unusable(yaml_content))
+        print(f"Config saved to {yaml_path}")
         print(f"[warn] YAML may need manual editing: {e}")
         print(f"Edit {yaml_path} then run: paper2bench render --config {yaml_path} -o {tasks_dir}/instruction.txt")
         return None
+
+    draft_files.write("task_config.yaml", yaml_content)
+    print(f"Config saved to {yaml_path}")
 
     # Step 4: Render instruction.txt
     print(f"\n{'='*50}\nStep 4: Rendering instruction.txt\n{'='*50}")
     instruction_path = tasks_dir / "instruction.txt"
     instruction = render_instruction(config, template_path=args.template)
-    instruction_path.write_text(instruction, encoding="utf-8")
+    draft_files.write("instruction.txt", instruction)
     print(f"instruction.txt saved to {instruction_path}")
 
     # Step 5: Generate instruction_gt.txt
@@ -383,7 +388,7 @@ def _run_pipeline_for_rq(
     instruction_gt = build_instruction_gt(instruction, supplement)
     gt_path = tasks_dir / "instruction_gt.txt"
     (tasks_dir / "verify_results.json").unlink(missing_ok=True)  # It is about the draft replaced here.
-    gt_path.write_text(instruction_gt, encoding="utf-8")
+    draft_files.write("instruction_gt.txt", instruction_gt)
     print(f"instruction_gt.txt saved to {gt_path}")
 
     from .bundles import write_draft_manifest, digest
@@ -688,7 +693,7 @@ def _explain(error, args):
             "text_limit": "it holds more text than the limit"}.get(rejected[1], f"it is damaged or not a real PDF ({rejected[1]})")
     elif re.match(r"No text (?:could be )?extracted", text):
         text = f"{paper} holds no text; a scanned paper needs text recognition (OCR) first"
-    elif isinstance(error, ExecutionUnavailable):
+    elif isinstance(error, ExecutionUnavailable) and "docker pull" not in text:  # Docker runs; the image is missing.
         text += "; start Docker, then check with: paper2bench doctor --execution"
     elif isinstance(error, ProviderError) and error.code in {"unavailable_model", "authentication"} and not error.not_sent:
         names = [getattr(args, name) for name in ("model", "agent_model", "eval_model") if getattr(args, name, None)]

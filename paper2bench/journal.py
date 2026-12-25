@@ -337,6 +337,10 @@ class RunJournal:
             row = db.execute("SELECT state FROM attempts WHERE id=? AND run_id=?", (attempt_id, run_id)).fetchone()
             if not row or row[0] not in {"submission_intent", "running", "reconciling"}:
                 raise JournalError("Attempt is not awaiting termination reconciliation")
+            # An authoring run keeps a lost attempt as it was when a later attempt succeeds.
+            run = db.execute("SELECT state FROM runs WHERE id=?", (run_id,)).fetchone()
+            if run[0] not in {"running", "reconciling", "cancellation_requested"}:
+                raise JournalError("Run is not awaiting termination reconciliation")
             db.execute("UPDATE attempts SET state='cancelled',updated=?,result=? WHERE id=?",
                        (time.time(), _json(evidence), attempt_id))
             db.execute("UPDATE runs SET state='cancelled',updated=? WHERE id=?", (time.time(), run_id))

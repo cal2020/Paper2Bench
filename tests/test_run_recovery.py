@@ -276,3 +276,15 @@ def test_inspecting_a_scientific_run_skips_a_seed_that_never_started(tmp_path, m
     parent = next(row["id"] for row in RunJournal(runs, read_only=True).summaries() if row["kind"] == "scientific")
     result = workflow.reconcile(parent, runs_dir=runs, executor=Backend())
     assert result["children"] == [] and result["state"] == "reconciling"
+
+
+def test_an_earlier_attempt_cannot_end_a_run_that_succeeded_since(tmp_path):
+    journal = RunJournal(tmp_path)
+    run = journal.create({"kind": "authoring"})
+    lost = journal.begin_attempt(run)
+    journal.finish(run, lost, "reconciling", {})
+    journal.recover_authoring(run)
+    journal.finish(run, journal.begin_attempt(run), "succeeded", {})
+    with pytest.raises(JournalError, match="not awaiting"):
+        journal.confirm_orphan_termination(run, lost, {})
+    assert journal.get(run)["state"] == "succeeded"

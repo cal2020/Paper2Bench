@@ -27,7 +27,7 @@ def test_every_draft_is_scored_against_the_stored_requirements(tmp_path, cases):
     assert script.stages().count("plan") == 2 and script.stages().count("repair") == 1
     # The scripted model writes the same draft both times, so only the repair can differ.
     assert drafts["ordinary"] == drafts["grounded_before_repair"]
-    assert drafts["ordinary"]["errors"] >= 4 and drafts["grounded_after_repair"]["errors"] == 0
+    assert drafts["ordinary"]["errors"] + drafts["ordinary"]["warnings"] >= 4 and drafts["grounded_after_repair"]["errors"] == 0
     assert drafts["ordinary"]["critical_requirements_reflected"] < drafts["ordinary"]["critical_requirements"]
     assert drafts["grounded_after_repair"]["critical_requirements_reflected"] == drafts["ordinary"]["critical_requirements"]
     assert totals["papers_with_every_draft"] == 1 and totals["grounded_after_repair"]["errors"] == 0

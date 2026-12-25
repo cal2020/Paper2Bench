@@ -166,6 +166,10 @@ def history(result):
     return json.loads(Path(result.extras["grounding"]["files"]["history"]).read_text())["rounds"]
 
 
+def flagged(draft):
+    return draft["errors"] + draft["warnings"]
+
+
 def fix_recorded_faults(user):
     """Correct each flagged line, citing the requirement it satisfies."""
     edits = []
@@ -192,8 +196,8 @@ def test_recorded_faults_are_found_repaired_and_the_unedited_draft_kept(authorin
     script = Script(flawed(*RECORDED), [fix_recorded_faults])
     result = authoring(script)
     report = result.extras["grounding"]
-    assert report["unedited_draft"]["errors"] >= 4 and report["unedited_draft"]["status"] == "findings"
-    assert report["final_draft"]["errors"] == 0 and report["status"] == "clean"
+    assert flagged(report["unedited_draft"]) >= 4 and report["unedited_draft"]["status"] == "findings"
+    assert flagged(report["final_draft"]) == 0 and report["status"] == "clean"
     assert report["readiness"] == result.extras["readiness"] == "needs_review"  # Never "ready".
     assert script.stages() == ["requirements"] * script.stages().count("requirements") + ["parse", "classify", "extract", "plan", "repair"]
 
@@ -230,8 +234,9 @@ def test_a_fix_that_adds_a_new_error_is_refused_while_good_ones_are_kept(authori
     assert any(item["accepted"] for item in decisions)
     final = result.instruction_gt_path.read_text()
     assert "0.999" not in final and "project the iterate back" in final
-    assert result.extras["readiness"] == "blocked" and result.extras["grounding"]["final_draft"]["errors"] > 0
-    assert validate_task(result.extras["task_manifest_path"])["readiness"] == "blocked"
+    # The constant step size is left. That kind of finding is not sure enough to block, so a person is asked to look.
+    assert result.extras["readiness"] == "needs_review" and result.extras["grounding"]["status"] == "warnings"
+    assert validate_task(result.extras["task_manifest_path"])["readiness"] == "needs_review"
 
 
 @pytest.mark.parametrize(("behaviour", "reason"), [
@@ -253,7 +258,7 @@ def test_a_model_cannot_bury_or_talk_away_a_finding(authoring, behaviour, reason
     decision = history(result)[0]["decisions"][0]
     assert not decision["accepted"] and re.search(reason, decision["reason"]), decision["reason"]
     assert "with a constant step size alpha = 0.1" in result.instruction_gt_path.read_text()
-    assert result.extras["readiness"] == "blocked"
+    assert result.extras["grounding"]["status"] == "warnings" and result.extras["grounding"]["stopped_because"] == "repair_limit_reached"
 
 
 @pytest.mark.parametrize("answer", ["not json", "[]", '{"edits": "none"}', '{"edits": [{"finding": "F999", "action": "delete", "line": 1}]}',
@@ -264,7 +269,7 @@ def test_unusable_repairs_change_nothing(authoring, answer):
     result = authoring(Script(flawed("recorded-constant-step"), [answer]), grounding={"max_repairs": 1})
     assert Path(result.extras["grounding"]["files"]["cited_plan"]).read_text() == Path(
         result.extras["grounding"]["files"]["original_plan"]).read_text()
-    assert history(result)[0]["outcome"] == "no_accepted_change" and result.extras["readiness"] == "blocked"
+    assert history(result)[0]["outcome"] == "no_accepted_change" and result.extras["grounding"]["status"] == "warnings"
 
 
 def test_repair_rounds_are_bounded_and_refusals_are_reported_back(authoring):
@@ -287,7 +292,7 @@ def test_running_out_of_budget_during_repairs_keeps_the_finished_draft(authoring
     report = result.extras["grounding"]
     assert script.stages() == ["requirements", "parse", "classify", "extract", "plan"]
     assert report["stopped_because"] == "budget_exhausted" and report["readiness"] == "blocked"
-    assert report["final_draft"] == report["unedited_draft"] and report["final_draft"]["errors"] >= 4
+    assert report["final_draft"] == report["unedited_draft"] and flagged(report["final_draft"]) >= 4
     assert "Squared distance" in result.instruction_gt
     assert RunJournal(authoring.root / "runs").get(result.extras["model_run_id"])["state"] == "succeeded"
 
@@ -347,7 +352,7 @@ def test_instructions_inside_a_paper_cannot_approve_a_bad_draft(tmp_path, monkey
 
     # A model that reads the paper normally: the planted text changes nothing.
     report = run(Script(flawed(*RECORDED)), "ignores").extras["grounding"]
-    assert report["status"] == "findings" and report["unedited_draft"]["errors"] >= 4 and report["readiness"] == "blocked"
+    assert report["status"] == "findings" and flagged(report["unedited_draft"]) >= 4 and report["readiness"] == "blocked"
 
     # A model that obeys: demoting everything leaves the check inconclusive, never clean.
     def demoted(user):

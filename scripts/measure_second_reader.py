@@ -83,7 +83,9 @@ def plans(folder, papers, per_paper, seed):
             source = defect.get("base", "faithful")
             changed = apply_defect(drafts[source], defect)
             report = audit(case, index, requirements, changed, view)
-            caught = any(f["severity"] == "error" and (f["fingerprint"], "error") not in base[source] for f in report["findings"])
+            # A warning about the changed requirement counts: a person is asked to look at it.
+            caught = any((f["fingerprint"], f["severity"]) not in base[source] and (
+                f["severity"] == "error" or f["severity"] == "warning" and f["requirement"] == labels[defect["about"]]) for f in report["findings"])
             yield ({"paper": name, "plan": defect["id"], "type": defect["type"], "about": labels[defect["about"]], "checker": caught},
                    labels, requirements, changed["plan"])
 

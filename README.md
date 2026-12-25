@@ -335,7 +335,7 @@ paper2bench run --pdf paper.pdf --task-id my_task --output-dir ./output/ \
    quote in the paper itself and drops a point whose quote is not there.
 2. Once the draft is written, the program compares its numbers, units, names, table references and
    steps with the paper. No model takes part in this check.
-3. Errors go back to the model. A fix is kept only if it removes an error and adds none.
+3. Problems a model can fix go back to it. A fix is kept only if it removes a problem and adds none.
 
 Start with `tasks/my_task/grounding/report.md`, which shows each problem next to the paper's own
 words. The draft as first written is kept in `grounding/original/`. A task with errors left is
@@ -347,12 +347,15 @@ After editing a draft by hand, check it again:
 paper2bench check-draft --task ./output/tasks/my_task --markdown check.md -o check.json
 ```
 
-How far to trust it, measured on 12 papers it had never seen, with 155 planted mistakes:
+How far to trust it, counted on 20 papers it had never seen, with 253 planted mistakes and 40 correct plans:
 
-- It flagged 54 of 55 wrong numbers, names and references, leaked results and missing steps.
-- It flagged only 55 of 100 mistakes made by changing words, such as a reversed condition or another
+- An **error** blocks the task. Only kinds of finding that were right at least nine times out of ten may
+  raise one, such as a number, name or table that is not in the paper. 90 mistakes raised an error, and
+  the correct plans got 2 false ones (9 when the judged papers had no say in which kinds may).
+- A **warning** asks you to look. 101 mistakes only raised a warning, and the correct plans got 90 false
+  ones. The report says how often each kind of warning was right. `check-draft` exits 1 while any is left.
+- 62 mistakes raised nothing. 58 of them were changes of wording, such as a reversed condition or another
   method. A clean report does not mean that the wording is right.
-- It raised 1 false error on 12 plainly worded plans and 22 on 12 loosely worded ones.
 
 Those papers are synthetic, and drafts from a real model have not been measured yet;
 `scripts/measure_model_drafts.py` is there to do that.

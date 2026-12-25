@@ -133,32 +133,37 @@ generation is unchanged.
 | Extract requirements with quotes | author model, quotes located by the controller | `evidence_index.json`, `requirements.json` |
 | Draft the configuration and plan | author model, given the requirements without results | `original/` |
 | Audit the draft | controller only | `original/report.json` |
-| Propose line edits for flagged errors | author model, up to `--max-repairs` rounds | `repairs.json`, including every refusal |
+| Propose line edits for errors and `repairable` warnings | author model, up to `--max-repairs` rounds | `repairs.json`, including every refusal |
 | Accept or refuse each edit, then audit again | controller only | `report.json`, `report.md`, `plan_with_citations.md` |
 
 The audit compares values, units, names, model and dataset identifiers, table and
 figure references, limits, negations, metrics and critical requirements with the
 source, and checks that no result reaches text the candidate can read. The same
 quantity in another exact unit (45 minutes, 0.75 h) counts as stated. An edit is
-kept only if errors strictly decrease and no new one appears. It cannot change the
+kept only if errors and `repairable` warnings together
+decrease and no new one appears. It cannot change the
 research question, constraints or other protected fields. Text in a paper can
 influence what a model extracts, but it cannot change what the audit does with a
 given requirement list.
 
-A report is `clean`, `findings`, or `inconclusive` when extraction was partial or
-found no critical requirement. The task is `blocked` while errors remain and
-`needs_review` otherwise. `stopped_because` says why repairs ended, for example
+A kind of finding raises an error only if it was right at least nine times out of ten on
+unseen papers, and on at least three of them (`TRACK_RECORD` in `paper2bench/grounding.py`).
+Any other kind raises a warning. A report is `findings` (at least one error), `inconclusive`
+(partial extraction or no critical requirement), `warnings` (only warnings) or `clean`
+(neither). The task is `blocked` while errors remain and `needs_review` otherwise.
+`stopped_because` says why repairs ended, for example
 `budget_exhausted`; the finished draft is kept in every case. Extraction needs
 about one model call per 12 KB of paper text. A paper that cannot fit the request
 budget is refused before the first call.
 
 `check-draft` repeats the audit on a task directory without calling a model, and
-exits 0 only for a clean report. Pass `--requirements` to `run` or `check-draft` to
+exits 0 only for a clean report, so a draft with warnings exits 1. Pass
+`--requirements` to `run` or `check-draft` to
 use a corrected list.
 
 Limits: the audit reads words and numbers, not meaning. On unseen synthetic papers it
-flagged 54 of 55 factual mistakes and only 55 of 100 mistakes of wording, and most of
-its false errors fell on loosely worded plans
+missed 4 of 99 factual mistakes and 58 of 154 mistakes of wording. On 40 correct plans it
+raised 2 false errors (9 when the judged papers had no say in what blocks) and 90 false warnings
 ([measurements](examples/draft-checker/README.md)). It cannot report a requirement that
 extraction missed, although it lists passages with settings that no requirement cites. A
 clean report is not a scientific review.

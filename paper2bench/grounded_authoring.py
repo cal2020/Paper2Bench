@@ -1,8 +1,9 @@
 """Check a generated draft against its paper and repair it a bounded number of times.
 
-The model proposes line edits; the controller decides. A fix is kept only when the
-deterministic audit finds strictly fewer errors and no new one, so a model cannot
-argue a finding away or trade one mistake for another. The unedited draft is always
+The model proposes line edits; the controller decides. It is sent every error and every
+warning marked repairable. A fix is kept only when the deterministic audit finds strictly
+fewer of these and no new one, so a model cannot argue a finding away or trade one mistake
+for another. The unedited draft is always
 kept beside the result. Nothing here makes a task ready: a clean draft still needs
 review, and a draft with remaining errors is blocked.
 """
@@ -264,7 +265,8 @@ def apply_edits(draft, edits) -> Draft:
 
 
 def _errors(report):
-    return {finding["fingerprint"]: finding for finding in report["findings"] if finding["severity"] == "error"}
+    """What a repair must lower: every error, and the warnings the author model may fix. Only errors block the draft."""
+    return {finding["fingerprint"]: finding for finding in report["findings"] if finding["severity"] == "error" or finding["repairable"]}
 
 
 def choose_edits(draft, report, groups, audit) -> tuple:
@@ -300,7 +302,9 @@ def choose_edits(draft, report, groups, audit) -> tuple:
                 reason = f"does not produce a valid draft ({type(error).__name__})"
         if reason is None:
             before, after = _errors(current_report), _errors(trial_report)
-            new = [item for key, item in after.items() if key not in before]
+            omitted = {item["requirement"] for item in before.values() if item["code"] == "omitted_requirement"}
+            new = [item for key, item in after.items() if key not in before       # Partly there is no new mistake where nothing was there.
+                   and not (item["code"] == "incomplete_requirement" and item["requirement"] in omitted)]
             if new:
                 reason = f"introduces a new error: {new[0]['message'][:200]}"
             elif len(after) >= len(before):
@@ -330,7 +334,7 @@ def ground_draft(index, extraction, draft, *, research_question, render: Callabl
     current, report, history, refused = draft, original_report, [], []
     stopped = "repair_limit_reached" if options.max_repairs else "repairs_disabled"
     for number in range(options.max_repairs):
-        findings = [item for item in report["findings"] if item["severity"] == "error" and item["repairable"]][:MAX_FINDINGS_PER_ROUND]
+        findings = [item for item in report["findings"] if item["repairable"]][:MAX_FINDINGS_PER_ROUND]
         if not findings:
             stopped = "no_finding_a_repair_can_fix"
             break

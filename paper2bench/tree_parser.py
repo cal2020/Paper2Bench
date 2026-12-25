@@ -295,7 +295,9 @@ If the RQ passes all four criteria, set valid=true and issues=[].
 
 
 _QUESTION_MARK = re.compile("[?\uff1f\u061f]")
-_PREAMBLE = re.compile(r"(?:(?:sure|certainly|of course)\W+)?(?:here\b|(?:the )?(?:rewritten|polished|revised|improved)\b)[^:?]{0,80}:\s*", re.IGNORECASE)
+# "Improved version:" is a model's own words; "Improved sampling: does it ...?" is the subject of the question.
+_PREAMBLE = re.compile(r"(?:(?:sure|certainly|of course)\W+)?(?:here\b[^:?]{0,80}|(?:the )?(?:rewritten|polished|revised|improved)"
+                       r"(?: (?:research )?(?:question|version|wording|rq\s?\d*))?(?: is)?):\s*", re.IGNORECASE)
 
 
 _NOTE = re.compile(r"(?<=[?\uff1f\u061f])[\s\"*]*\(?\s*(?:notes?|changes?|explanation|rationale|i(?: have|'ve)? (?:removed|rewrote|rewritten|changed|"

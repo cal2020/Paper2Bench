@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import signal
 import stat
 import subprocess
@@ -55,7 +56,7 @@ def parser_limits_profile() -> dict:
 
 
 _WORKER = r'''
-import json, math, os, sys
+import json, math, os, re, sys
 sys.dont_write_bytecode = True
 limits = json.loads(sys.argv[1])
 # Reserve stdout for the controller protocol. Both Python prints and native
@@ -93,6 +94,10 @@ try:
         pages, size = [], 0
         for page_number, page in enumerate(document, start=1):
             text = page.get_text()
+            # Some fonts map a letter to half a character, which is not valid text.
+            text = text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+            # A paper may print this very marker. Indent it, so only ours count.
+            text = re.sub(r"(?m)^(?=--- Page [0-9]+ ---[ \t]*\r?$)", " ", text)
             if text.strip():
                 marked = f"--- Page {page_number} ---\n{text}"
                 size += len(marked) + (2 if pages else 0)
@@ -106,6 +111,21 @@ except BaseException as exc:
     print(json.dumps({"error": message}), file=protocol, flush=True)
     sys.exit(2)
 '''
+
+
+def _check_pages_have_text(text: str, pages: int) -> None:
+    """Refuse a scan, and say so when much of a paper cannot be read.
+
+    A scanned paper often has one line of real text, the stamp on its first
+    page. A model given only that line invents the rest of the paper.
+    """
+    readable = len(re.findall(r"(?m)^--- Page [0-9]+ ---$", text))
+    if pages and not text.strip() or pages >= 3 and readable == 1:
+        raise PDFExtractionError(f"{readable} of {pages} pages have text. The PDF looks scanned, and reading "
+                                 "scans (OCR) is not supported")
+    if readable and (pages - readable) * 4 > pages:
+        print(f"[warn] {pages - readable} of {pages} pages have no text and are missing from the paper text",
+              file=sys.stderr)
 
 
 def _terminate_parser_group(process) -> bool:
@@ -191,11 +211,15 @@ def _parse_in_worker(data: bytes, limits: PDFLimits) -> dict:
         raise PDFExtractionError("PDF parser terminated without a valid bounded response") from exc
     if process.returncode != 0 or not isinstance(result, dict) or "error" in result:
         detail = result.get("error", "parser_failure") if isinstance(result, dict) else "parser_failure"
+        if detail in {"ModuleNotFoundError", "ImportError"}:
+            raise PDFExtractionError(f"The PDF parser could not be loaded ({detail}). Install PyMuPDF for this "
+                                     "Python, outside the user site directory: pip install pymupdf")
         raise PDFExtractionError("PDF parser rejected the input: " + str(detail)[:80])
     if set(result) != {"text", "pages"} or not isinstance(result["text"], str) or type(result["pages"]) is not int:
         raise PDFExtractionError("PDF parser returned an invalid result schema")
     if len(result["text"]) > limits.max_text_chars or not 0 <= result["pages"] <= limits.max_pages:
         raise PDFExtractionError("PDF parser returned an out-of-bounds result")
+    _check_pages_have_text(result["text"], result["pages"])
     return result
 
 

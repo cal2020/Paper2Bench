@@ -10,7 +10,7 @@ import threading
 import time
 import queue
 from dataclasses import dataclass
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import quote, urldefrag, urljoin, urlsplit
 
 from .runtime_config import PolicyDenied, get_context
 
@@ -110,6 +110,11 @@ class _PinnedConnection(http.client.HTTPConnection):
     def __init__(self, hostname, port, address, *, tls, timeout):
         super().__init__(hostname, port, timeout=timeout)
         self._approved_address, self._tls = address, tls
+        # http.client drops this object's ``sock`` once a closing response starts.
+        self.live_socket = None
+        if tls:
+            # Otherwise the Host header says "name:443", which signed links reject.
+            self.default_port = 443
 
     def connect(self):
         family, socktype, proto, address = self._approved_address
@@ -120,16 +125,30 @@ class _PinnedConnection(http.client.HTTPConnection):
             sock.connect(address)  # No second hostname resolution.
             if self._tls:
                 sock = ssl.create_default_context().wrap_socket(sock, server_hostname=self.host)
-            self.sock = sock
+            self.sock = self.live_socket = sock
         except BaseException:
             sock.close()
             raise
 
 
+def _redirect_target(current: str, location: str) -> str:
+    try:
+        # A fragment names a place inside the page and is never sent.
+        target = urldefrag(urljoin(current, location)).url
+        scheme = urlsplit(target).scheme
+    except ValueError as exc:
+        raise NetworkFetchError("Malformed redirect target") from exc
+    if urlsplit(current).scheme == "https" and scheme != "https":
+        raise NetworkFetchError("HTTPS redirects cannot downgrade transport")
+    return target
+
+
 def safe_fetch(url: str, *, max_bytes: int = 16 * 1024 * 1024,
                timeout_seconds: float = 30, max_redirects: int = 5,
-               method: str = "GET") -> FetchResult:
+               method: str = "GET", read_body: bool = True) -> FetchResult:
+    """Fetch one public URL. With ``read_body=False`` only its status and headers."""
     require_external_access("public-source fetch")
+    read_body = read_body and method != "HEAD"
     if type(max_bytes) is not int or not 0 <= max_bytes <= 64 * 1024 * 1024:
         raise NetworkFetchError("Fetch byte limit must be between zero and 64 MiB")
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)) or not math.isfinite(timeout_seconds) or not 0 < timeout_seconds <= 120:
@@ -201,12 +220,9 @@ def safe_fetch(url: str, *, max_bytes: int = 16 * 1024 * 1024,
                     target = headers.get("location")
                     if not target or redirect >= max_redirects:
                         raise NetworkFetchError("Invalid redirect or redirect limit exceeded")
-                    target = urljoin(current, target)
-                    if parsed.scheme == "https" and urlsplit(target).scheme != "https":
-                        raise NetworkFetchError("HTTPS redirects cannot downgrade transport")
-                    current = target
+                    current = _redirect_target(current, target)
                     continue
-                if headers.get("content-encoding", "identity").lower() not in {"", "identity"}:
+                if read_body and headers.get("content-encoding", "identity").lower() not in {"", "identity"}:
                     raise NetworkFetchError("Compressed source responses are not accepted")
                 content_length = headers.get("content-length")
                 size = None
@@ -216,22 +232,23 @@ def safe_fetch(url: str, *, max_bytes: int = 16 * 1024 * 1024,
                             or not content_length.isdecimal() or len(content_length) > 20):
                         raise NetworkFetchError("Invalid source Content-Length")
                     size = int(content_length)
-                    if size < 0 or (method != "HEAD" and size > max_bytes):
+                    if size < 0 or (read_body and size > max_bytes):
                         raise NetworkFetchError("Source exceeds its byte limit")
                 content = bytearray()
-                while method != "HEAD":
+                while read_body:
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         raise NetworkFetchError("Public-source fetch exceeded its time limit")
-                    if connection.sock:
-                        connection.sock.settimeout(remaining)
+                    live_socket = getattr(connection, "live_socket", None)
+                    if live_socket is not None and live_socket.fileno() >= 0:
+                        live_socket.settimeout(remaining)
                     chunk = response.read1(min(65536, max_bytes + 1 - len(content)))
                     if not chunk:
                         break
                     content.extend(chunk)
                     if len(content) > max_bytes:
                         raise NetworkFetchError("Source exceeds its byte limit")
-                if (method != "HEAD" and response.status not in {204, 304}
+                if (read_body and response.status not in {204, 304}
                         and size is not None and len(content) != size):
                     raise NetworkFetchError("Source response length does not match its declared length")
                 return FetchResult(current, response.status, headers, bytes(content))
@@ -248,7 +265,13 @@ def safe_fetch(url: str, *, max_bytes: int = 16 * 1024 * 1024,
 
 def url_reachable(url: str, timeout: float = 6) -> bool:
     require_external_access("external URL validation")
+    deadline = time.monotonic() + timeout
     try:
-        return 200 <= safe_fetch(url, method="HEAD", max_bytes=0, timeout_seconds=timeout).status < 300
+        status = safe_fetch(url, method="HEAD", max_bytes=0, timeout_seconds=timeout).status
+        if status in {403, 405, 501}:
+            # Some servers refuse HEAD for a page that they do serve.
+            status = safe_fetch(url, max_bytes=0, read_body=False,
+                                timeout_seconds=max(0.001, deadline - time.monotonic())).status
+        return 200 <= status < 300
     except NetworkFetchError:
         return False

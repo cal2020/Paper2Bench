@@ -405,6 +405,15 @@ def check_draft(args):
     paper = args.pdf or args.index or saved / "evidence_index.json"
     with naming("--pdf" if args.pdf else "--index", paper):
         index = index_pdf(paper) if args.pdf else load_index(paper)
+    manifest = task / "task_manifest.json"
+    if not (args.pdf or args.index) and manifest.exists():
+        # A later draft without --ground replaces the draft but not the evidence of the earlier one.
+        with naming("the draft's", manifest):
+            named = read_json(manifest)
+        named = named.get("source") if isinstance(named, dict) else None
+        named = named.get("paper_sha256") if isinstance(named, dict) else None
+        if named is not None and named != index["source"]["sha256"]:
+            raise ValueError("The saved evidence is from another paper; give --pdf" + ("" if args.requirements else " and --requirements (see evidence-extract)"))
     source = args.requirements or saved / "requirements.json"
     with naming("--requirements", source):
         extraction = reviewed_requirements(source)

@@ -237,6 +237,29 @@ def test_a_field_in_the_wrong_form_names_its_file(place, run):
     assert code == 2 and "--runtime-config runtime.yaml: provider must be openai" in err
 
 
+def test_a_draft_is_not_judged_by_the_evidence_of_another_paper(place, run):
+    index = index_text(PAPER)
+    citation = {"span_id": index["spans"][0]["id"], "quote": "10 epochs"}
+    requirement = {"id": "r1", "kind": "hyperparameter", "text": "Train for 10 epochs", "status": "stated", "critical": True, "reason": "", "evidence": [citation]}
+    (place / "draft/grounding").mkdir(parents=True)
+    for name, text in (("task_config.yaml", "research_question: Q\n"), ("instruction.txt", "Do it.\n"), ("instruction_gt.txt", "Do it.\n\n---\n\nTrain for 10 epochs.\n")):
+        (place / "draft" / name).write_text(text)
+    atomic_json(place / "draft/grounding/evidence_index.json", index)
+    atomic_json(place / "draft/grounding/requirements.json", {"requirements": [requirement], "status": "complete"})
+    atomic_json(place / "index.json", index)
+    base = ["check-draft", "--task", "draft", "-o", "o.json"]
+    # The manifest of an older or a hand-made draft may be missing, or may not name its paper.
+    for manifest in (None, {}, {"source": {}}, {"source": None}, {"source": {"paper_sha256": index["source"]["sha256"]}}):
+        if manifest is not None:
+            atomic_json(place / "draft/task_manifest.json", manifest)
+        assert "evidence is from another paper" not in run(*base)[2] and (place / "o.json").exists()
+        (place / "o.json").unlink()
+    atomic_json(place / "draft/task_manifest.json", {"source": {"paper_sha256": "b" * 64}})
+    code, _, err = run(*base)
+    assert code == 2 and "The saved evidence is from another paper; give --pdf" in err and not (place / "o.json").exists()
+    assert "another paper" not in run(*base, "--index", "index.json")[2]  # Named by the person, so their choice.
+
+
 def test_a_pdf_that_cannot_be_read_says_why(place, run, monkeypatch):
     from paper2bench.pdf_utils import PDFExtractionError
     for reason, said in (("encrypted_pdf", "paper.pdf cannot be read: it needs a password"), ("FileDataError", "paper.pdf cannot be read: it is damaged"),

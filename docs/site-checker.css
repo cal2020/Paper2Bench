@@ -76,7 +76,9 @@
 
 /* ---- The whole paper and the whole draft ---- */
 .check-full { border-top: 1px solid var(--rule); padding: 0 28px; }
-.check-full summary { padding: 15px 0; font-size: 16px; color: var(--accent); cursor: pointer; }
+.check-full summary { padding: 15px 0; font-size: 16px; cursor: pointer; }
+.check-full summary:hover { color: var(--accent); }
+.check-full summary::marker { color: var(--accent); }
 .check-texts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; padding: 6px 0 28px; }
 .check-texts > div { min-width: 0; }
 .check-texts h4 { margin: 0 0 12px; font: 13px/1.5 var(--sans); color: var(--muted); }

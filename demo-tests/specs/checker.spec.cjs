@@ -199,7 +199,7 @@ async function expectMeasured(section, { independent, lead, others }) {
   await expect(note).toContainText('Drafts from a real model have not been measured.');
   if (!others) return;
   await expect(note).toContainText(`the check missed ${others.facts.missed} of ${others.facts.planted} wrong or missing facts and ${others.wording.missed} of ${others.wording.planted} changes of words.`);
-  await expect(note).toContainText(`It wrongly blocked ${others.correct_plans.plain.blocked} of ${others.correct_plans.plain.plans} plainly worded plans and ${others.correct_plans.loose.blocked} of ${others.correct_plans.loose.plans} loosely worded ones.`);
+  await expect(note).toContainText(`In those rounds it wrongly blocked ${others.correct_plans.plain.blocked} of ${others.correct_plans.plain.plans} plainly worded plans and ${others.correct_plans.loose.blocked} of ${others.correct_plans.loose.plans} loosely worded ones.`);
   const share = (part, kind) => part[kind].missed / part[kind].planted;
   const better = ['facts', 'wording'].every(kind => share(others, kind) < share(lead, kind));
   expect((await note.textContent()).includes('looked better')).toBe(independent && better);

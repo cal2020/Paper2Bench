@@ -212,7 +212,7 @@ function CheckerOtherRounds({ others, independent }) {
   return <React.Fragment>
     {independent && better ? `${label[0].toUpperCase() + label.slice(1)} looked better: the check missed ${counts}. ` : `In ${label} the check missed ${counts}. `}
     {independent && `Those papers had the same author as the check${better ? ', so they were too kind' : ''}. `}
-    It wrongly blocked {plain.blocked} of {plain.plans} plainly worded plans and {loose.blocked} of {loose.plans} loosely worded ones.
+    In those rounds it wrongly blocked {plain.blocked} of {plain.plans} plainly worded plans and {loose.blocked} of {loose.plans} loosely worded ones.
   </React.Fragment>;
 }
 

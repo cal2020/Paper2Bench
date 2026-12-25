@@ -41,6 +41,18 @@ def test_the_page_never_replaces_the_draft_it_describes(task, tmp_path, name, ca
     assert stopped.value.code == 2 and (task / name).read_bytes() == before
 
 
+@pytest.mark.parametrize("other", ["-o", "--markdown"])
+def test_the_page_never_replaces_another_output_of_the_same_call(task, tmp_path, other, capsys):
+    (tmp_path / "link").symlink_to(tmp_path)
+    same = tmp_path / "check.out"
+    words = ["-o", str(same)] if other == "-o" else ["-o", str(tmp_path / "check.json"), "--markdown", str(same)]
+    for page in (same, tmp_path / "link" / "check.out"):       # Neither exists yet, so there is no file to compare with.
+        with pytest.raises(SystemExit) as stopped:
+            main(["check-draft", "--task", str(task), "--html", str(page), *words])
+        assert stopped.value.code == 2 and not same.exists()
+        assert f"--html {page} is also the file for {'--output' if other == '-o' else other}; choose another name" in capsys.readouterr().err
+
+
 def test_a_task_that_lists_the_review_page_is_refused(tmp_path):
     source = Path(__file__).parents[1] / "examples/tasks/linear-fit"
     shutil.copytree(source, tmp_path / "fit")

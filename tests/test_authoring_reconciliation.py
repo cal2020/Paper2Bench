@@ -266,9 +266,24 @@ def test_counting_does_not_undo_a_cancel(tmp_path, monkeypatch):
         start(tmp_path, endpoint)
     run_id = only_run(tmp_path)["id"]
     RunJournal(tmp_path / "runs").request_cancel(run_id)
-    assert workflow.reconcile(run_id, runs_dir=tmp_path / "runs", count_as_used=True)["state"] == "cancelled"
+    assert "ends as cancelled" in workflow.reconcile(run_id, runs_dir=tmp_path / "runs")["next"]
+    counted = workflow.reconcile(run_id, runs_dir=tmp_path / "runs", count_as_used=True)
+    assert counted["state"] == "cancelled" and "resume" not in counted["next"]
     with pytest.raises(JournalError, match="[Cc]ancel"):
         workflow.resume(run_id, runs_dir=tmp_path / "runs")
+
+
+def test_a_finished_run_is_left_as_it_is(tmp_path, monkeypatch):
+    """Some servers never say what a request used. Such a run can finish with its requests still open."""
+    use_stages(monkeypatch)
+    monkeypatch.setitem(ANSWER, "usage", {})
+    with model_server(Provider(stage=None)) as (endpoint, _):
+        start(tmp_path, endpoint)
+    run, before = only_run(tmp_path), everything(tmp_path)
+    assert run["state"] == "succeeded" and run["budget"]["reserved"]["authoring.requests"] == 4
+    shown = workflow.reconcile(run["id"], runs_dir=tmp_path / "runs", count_as_used=True)
+    assert len(shown["unknown_requests"]) == 4 and shown["next"] == "This run is succeeded, so nothing waits for a decision."
+    assert everything(tmp_path) == before
 
 
 def test_the_list_of_runs_names_the_way_out(tmp_path, monkeypatch, capsys):

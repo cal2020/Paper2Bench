@@ -468,7 +468,8 @@ def _reconcile_authoring(run_id, runs_dir, count_as_used):
         run, stages = journal.get(run_id), journal.root / "generation"
         checkpoint = (GenerationCheckpoint(stages, run_id, plan, resume=True)
                       if saved and (stages / run_id / "generation.json").is_file() else None)
-        return run, _open_requests(journal, run_id), checkpoint, checkpoint.unknown_stages() if checkpoint else []
+        working = bool(run["attempts"]) and run["attempts"][-1]["state"] in {"submission_intent", "running"}
+        return run, working, _open_requests(journal, run_id), checkpoint, checkpoint.unknown_stages() if checkpoint else []
 
     if count_as_used:
         with ExitStack() as held:
@@ -478,19 +479,20 @@ def _reconcile_authoring(run_id, runs_dir, count_as_used):
                     held.enter_context(task_output_lock(folder))
                 except GenerationCheckpointError as error:
                     raise JournalError("A program is still working on this run or in its task folder; stop it or wait until it has ended") from error
-            run, requests, checkpoint, unknown = look()
-            if requests or unknown:
-                if not saved and run["attempts"][-1]["state"] in {"submission_intent", "running"}:
+            run, working, requests, checkpoint, unknown = look()
+            if (requests or unknown) and run["state"] not in {"succeeded", "cancelled"}:
+                if working and not saved:
                     raise JournalError("It is not known whether the program of this run has ended, so its requests cannot be counted")
                 writer = RunJournal(runs_dir)
                 if unknown:  # First, so that a stop between the two steps can be repeated.
                     checkpoint.repeat_unknown_stages()
                 writer.count_as_used(run_id, {item["request"]: {name: max(value, item["measured"].get(name, 0))
                                                                 for name, value in item["reserved"].items()} for item in requests}, unknown)
-    run, requests, checkpoint, unknown = look()
-    working = bool(run["attempts"]) and run["attempts"][-1]["state"] in {"submission_intent", "running"}
+    run, working, requests, checkpoint, unknown = look()
     active = False if not working else _controller_active(folder, ".generation.lock") if saved else None
-    if not saved:
+    if run["state"] == "cancellation_requested":
+        after = "The run was cancelled, so it then ends as cancelled."
+    elif not saved:
         after = "This run saved no stages, so it cannot be resumed. Start the command again."
     elif pipeline_identity() != plan.get("pipeline_sha256"):
         after = "Paper2Bench has changed since this run, so it cannot be resumed. Start the command again."
@@ -498,6 +500,8 @@ def _reconcile_authoring(run_id, runs_dir, count_as_used):
         after = "'paper2bench resume' then continues with the finished stages."
     if working and active is not False:
         advice = "The program of this run may still be working. Wait until it has ended, or stop it."
+    elif run["state"] in {"succeeded", "cancelled"}:
+        advice = f"This run is {run['state']}, so nothing waits for a decision."
     elif requests:
         advice = ("It is not known what these requests used, and each may have been billed. Check the usage page of your provider. "
                   "--count-as-used counts them as used in full. " + after)

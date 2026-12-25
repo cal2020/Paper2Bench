@@ -213,27 +213,10 @@ class AgentRunResult:
                    for x in self.executions)
 
 
-def run_agent_detailed(
-    instruction_gt_path: str, *, data_dir: Optional[str] = None,
-    data_files: Optional[Sequence[str]] = None, model: str = "gpt-4o",
-    api_key: Optional[str] = None, max_turns: int = MAX_TURNS,
-    executor: Any = None, execution_options: Optional[dict] = None,
-    run_dir: Optional[str] = None, wall_timeout_seconds: float = 3600,
-    model_broker: Any = None,
-) -> AgentRunResult:
-    """Run a bounded agent with controller evidence and isolated code.
-
-    The executor is trusted caller-supplied code. Default execution requires an
-    existing local Docker image and never falls back to host execution.
-    """
-    from .executors import DockerExecutor, ExecutionRequest
+def admit_execution_options(execution_options: Optional[dict]) -> dict:
+    """Check the caller's worker limits against the operator's and fill in defaults."""
     from .execution_policy import admit_limits
-    from .runtime_config import get_context
 
-    if type(max_turns) is not int or not 1 <= max_turns <= 1000:
-        raise ValueError("max_turns must be an integer in [1, 1000]")
-    if isinstance(wall_timeout_seconds, bool) or not 0 < wall_timeout_seconds <= 86400:
-        raise ValueError("wall_timeout_seconds must be in (0, 86400]")
     options = dict(execution_options or {})
     allowed = {"timeout_seconds", "memory_bytes", "cpus", "pids_limit",
                "workspace_bytes", "output_limit_bytes", "max_files"}
@@ -250,6 +233,30 @@ def run_agent_detailed(
     # Caller/candidate options cannot enlarge controller-owned resource ceilings.
     options = admit_limits(options)
     options["max_files"] = max_files
+    return options
+
+
+def run_agent_detailed(
+    instruction_gt_path: str, *, data_dir: Optional[str] = None,
+    data_files: Optional[Sequence[str]] = None, model: str = "gpt-4o",
+    api_key: Optional[str] = None, max_turns: int = MAX_TURNS,
+    executor: Any = None, execution_options: Optional[dict] = None,
+    run_dir: Optional[str] = None, wall_timeout_seconds: float = 3600,
+    model_broker: Any = None,
+) -> AgentRunResult:
+    """Run a bounded agent with controller evidence and isolated code.
+
+    The executor is trusted caller-supplied code. Default execution requires an
+    existing local Docker image and never falls back to host execution.
+    """
+    from .executors import DockerExecutor, ExecutionRequest
+    from .runtime_config import get_context
+
+    if type(max_turns) is not int or not 1 <= max_turns <= 1000:
+        raise ValueError("max_turns must be an integer in [1, 1000]")
+    if isinstance(wall_timeout_seconds, bool) or not 0 < wall_timeout_seconds <= 86400:
+        raise ValueError("wall_timeout_seconds must be in (0, 86400]")
+    options = admit_execution_options(execution_options)
     context = get_context()
     cpu_seconds_remaining = None
     if context:

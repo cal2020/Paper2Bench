@@ -29,7 +29,7 @@ from contextlib import nullcontext
 import yaml
 
 from .instruction_generator import extract_yaml_from_pdf, render_instruction
-from .paper_classifier import classify_paper
+from .paper_classifier import PAPER_TYPES, classify_paper
 from .plan_generator import build_instruction_gt, generate_supplementary_plan
 from .tree_parser import parse_paper_to_tree
 
@@ -280,6 +280,12 @@ def run(
     from .generation import GenerationCheckpoint, pipeline_identity, task_output_lock, read_verification_data
     if runtime_config is not None and (agent_model is not None or eval_model is not None):
         raise ValueError("With a runtime profile, configure agent/judge role models in that profile")
+    if paper_type is not None and paper_type not in PAPER_TYPES:
+        raise ValueError(f"paper_type must be one of {PAPER_TYPES}, got {paper_type!r}")
+    if verify:
+        from .verify import EVAL_MODES, admit_execution_options
+        if eval_mode not in EVAL_MODES:
+            raise ValueError(f"eval_mode must be one of {EVAL_MODES}, got {eval_mode!r}")
     from .model_runs import durable_runtime_scope
     pdf_path = Path(pdf).resolve()
     if not pdf_path.is_file() or pdf_path.stat().st_size > 32 * 1024 * 1024:
@@ -316,6 +322,7 @@ def run(
             for role in context.config.roles:
                 context.resolve(role)
         if verify:
+            admit_execution_options(execution_options)
             from .executor_factory import build_executor
             image = context.config.execution.get("image", "python:3.11-slim") if context else "python:3.11-slim"
             executor = executor or build_executor(image=image)

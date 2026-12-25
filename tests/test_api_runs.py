@@ -1,0 +1,81 @@
+"""End-to-end SDK runs on fixed model replies, with the real extraction, rendering and checkpoints."""
+import json
+import os
+from pathlib import Path
+
+import pytest
+import yaml
+
+from paper2bench import api, instruction_generator, plan_generator, verify
+from paper2bench.bundles import read_json
+from paper2bench.journal import RunJournal
+from paper2bench.llm import ChatResponse, ProviderError
+from paper2bench.runtime_config import get_context
+
+QUESTION = "Does the method work?"
+CONFIG = {"task_id": "study", "paper_type": "empirical_study", "research_question": QUESTION,
+          "analytical_tools": ["pandas"], "constraints": ["Do NOT use web search"],
+          "datasets": [{"name": "Survey", "source": "local", "description": "answers"}]}
+PROFILE = {"schema_version": 1, "profile": "fixture",
+           "models": {"local": {"provider": "ollama", "model": "fixture-model", "hosting": "local_server",
+                                "locality_assurance": "operator_trusted"}},
+           "roles": {role: "local" for role in ("author", "reference", "agent", "judge")},
+           "budgets": {pool: {"requests": 30, "input_tokens": 100000, "output_tokens": 100000}
+                       for pool in ("authoring", "evaluation", "experiments")}}
+
+
+class Executor:
+    def preflight(self):
+        return {"image_id": "sha256:" + "a" * 64}
+
+
+class Author:
+    """Answers each authoring call; ``extract`` and ``plan`` take a list of successive replies."""
+
+    def __init__(self, monkeypatch, tmp_path):
+        self.root, self.calls = tmp_path, []
+        self.replies = {"extract": [yaml.safe_dump(CONFIG, sort_keys=False)], "plan": ["Reference plan"]}
+        monkeypatch.setattr(api, "parse_paper_to_tree", lambda *a, **k: self.answer("parse", {"root": "question"}))
+        monkeypatch.setattr(api, "classify_paper", lambda *a, **k: self.answer("classify", {"type": "empirical_study"}))
+        for module, name in ((instruction_generator, "extract"), (plan_generator, "plan")):
+            monkeypatch.setattr(module, "extract_text_from_pdf", lambda path: "paper text")
+            monkeypatch.setattr(module, "chat", lambda name=name, **k: ChatResponse(self.answer(name, None)))
+
+    def answer(self, name, value):
+        self.calls.append(name)
+        if name in self.replies:
+            queue = self.replies[name]
+            value = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(value, Exception):
+            raise value
+        if get_context():
+            ledger = get_context().ledger
+            ledger.settle(ledger.reserve("author", 10, 5), 4, 2)
+        return value
+
+    def run(self, name="paper.pdf", **options):
+        pdf = self.root / name
+        pdf.write_bytes(b"%PDF-fixture " + name.encode())
+        return api.run(**{"pdf": pdf, "research_question": QUESTION, "output_dir": self.root / "out",
+                          "model_runs_dir": self.root / "runs", "validate_hf_loaders": False, **options})
+
+    def resume(self):
+        run = RunJournal(self.root / "runs").summaries()[-1]
+        return api.resume_generation(run["id"], model_runs_dir=self.root / "runs")
+
+
+@pytest.fixture
+def author(monkeypatch, tmp_path):
+    return Author(monkeypatch, tmp_path)
+
+
+@pytest.mark.parametrize("options", [
+    {"paper_type": "novel-architecture"},
+    {"verify": True, "eval_mode": "judge", "executor": Executor()},
+    {"verify": True, "execution_options": {"timeout": 60}, "executor": Executor()},
+    {"verify": True, "execution_options": {"timeout_seconds": 7200}, "executor": Executor()},
+])
+def test_a_setting_that_cannot_work_is_refused_before_any_model_call(author, options):
+    with pytest.raises(ValueError):
+        author.run(**options)
+    assert author.calls == []

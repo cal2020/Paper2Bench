@@ -24,7 +24,7 @@ from .evidence import EvidenceError, sha256, validate_index
 from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, converted, denies, forbidden,
                            drops_only, exchanged, expand_acronyms, function_calls, functions, intervals, is_negated, is_parameter, lex,
                            limit_of, locator_labels, locators, metric_names, opposite_wording, proper_names, rival_unit,
-                           rounds_to, same_filter, same_length_text, same_value, swapped_order, swapped_values, term, unit_label, unit_of, universal)
+                           rounds_to, same_filter, same_length_text, same_value, swapped_order, swapped_values, term, unit_label, unit_of)
 
 GROUNDING_PROTOCOL = "draft-grounding/v1"
 MAX_DRAFT_CHARS = 256 * 1024
@@ -59,11 +59,28 @@ _TOOLS = frozenset("""Python PyTorch TensorFlow Docker GitHub HuggingFace Huggin
  Euclidean Markov Monte Carlo Boolean Cartesian Fourier Laplace""".split())
 _PROTECTED_CONFIG = ("task_id", "paper_type", "research_question", "constraints", "budget_per_model", "api_key_var",
                      "resource_validation", "method_kind")
+# Kind of finding: (times right, times wrong, papers it was right on). Counted from five recorded runs on papers the
+# checker had never seen; `scripts/measure_draft_checker.py --rounds` recounts it and a test keeps the two equal.
+# A kind that never came up in those runs is not listed.
+TRACK_RECORD = {
+    "result_leak": (28, 0, 16), "conflicting_value": (22, 0, 14), "unsupported_name": (6, 0, 5), "wrong_unit": (6, 0, 6),
+    "unknown_reference": (5, 0, 5), "reversed_meaning:metric": (4, 0, 3), "reversed_meaning:only_dropped": (4, 0, 4),
+    "unsupported_value": (33, 2, 15), "incomplete_requirement:other_name": (1, 0, 1), "reversed_meaning:exchanged": (1, 0, 1),
+    "incomplete_requirement:missing": (70, 9, 20), "reversed_meaning:opposite": (21, 3, 13), "unsupported_name:in_text": (9, 2, 8),
+    "reversed_meaning:lost_clause": (8, 3, 5), "reversed_meaning:limit": (7, 3, 7), "omitted_requirement": (10, 5, 8),
+    "reversed_meaning:denial": (20, 14, 15), "incomplete_requirement:wording": (15, 27, 10),
+    "unsupported_name:reworded": (4, 12, 4), "value_out_of_context": (4, 13, 2), "reversed_meaning:only_added": (0, 1, 0)}
 LIMITATIONS = (
     "Checks compare numbers, names, references and wording; they do not prove that a method is described correctly.",
     "Only requirements that were extracted from the paper can be checked for omission.",
     "Text extraction can lose figures, tables, equations and superscripts.",
     "A clean audit still requires source review before scientific use.")
+
+
+def blocks(right, wrong, papers):
+    """A kind of finding may block a draft only if it was right at least nine times out of ten on papers the
+    checker had never seen, and right on at least three of them. Any other kind asks a person to look."""
+    return papers >= 3 and right >= 9 * wrong
 
 
 class GroundingError(ValueError):
@@ -663,12 +680,19 @@ class _Audit:
         self.named = set().union(*(line.proper for line in self.config_lines + self.plan_lines)) | set(
             proper_names(lex(" ".join(_all_text(config))).tokens))
 
-    def find(self, code, severity, message, *, line=None, location=None, artifact=None, text="", evidence=(),
+    def find(self, code, severity, message, *, rule="", line=None, location=None, artifact=None, text="", evidence=(),
              requirement=None, repairable=True, subject=""):
+        """Record a finding. An "error" stays one only if its kind has earned it; see ``blocks``."""
         artifact = artifact or (line.artifact if line else "plan")
         location = location or (line.location if line else "")
+        kind = f"{code}:{rule}" if rule else code
+        right, wrong, papers = TRACK_RECORD.get(kind, (0, 0, 0))
+        repairable = repairable and severity == "error"     # What the author model is asked to fix does not depend on the record.
+        if severity == "error" and not blocks(right, wrong, papers):
+            severity = "warning"
         self.findings.append({
-            "code": code, "severity": severity, "artifact": artifact, "location": location,
+            "code": code, "kind": kind, "severity": severity, "record": {"right": right, "wrong": wrong},
+            "artifact": artifact, "location": location,
             "line": line.number if line and line.artifact == "plan" else None,
             "text": (text or (line.text.strip() if line else ""))[:400], "message": message, "subject": subject,
             "requirement": requirement, "evidence": [entry for entry in evidence if entry][:3],
@@ -755,12 +779,12 @@ class _Audit:
                 continue
             if matches:
                 self.find("value_out_of_context", "warning",
-                          f"{token.text} appears in the paper, but not about this.", line=line,
+                          f"The paper uses {token.text} for something else. Check that it belongs here.", line=line,
                           evidence=[view.cite_occurrence(matches[0])], subject=subject)
             else:
                 self.find("unsupported_value", "warning" if line.code else "error",
                           f"The paper never states {token.text}. Use a stated value or mark it as an assumption.",
-                          line=line, subject=subject)
+                          rule="in_code" if line.code else "", line=line, subject=subject)
 
     def same_subject(self, line, position, entry):
         """Whether a draft number and a source number are about the same thing."""
@@ -797,9 +821,9 @@ class _Audit:
             and (token.norm in missing or term(token.norm) in missing)]
         serious = bool(proper) or (bool(words) and missing == words)
         detail = ", ".join(sorted(set(proper) or missing)) or name
-        self.find("unsupported_name", "error" if serious and not soft else "warning",
-                  f"The paper does not mention {detail}.", line=line, location=location, artifact=artifact, text=name,
-                  subject=name)
+        serious = serious and not soft
+        self.find("unsupported_name", "error" if serious else "warning", f"The paper does not mention {detail}.",
+                  rule="" if serious else "reworded", line=line, location=location, artifact=artifact, text=name, subject=name)
 
     def check_identifier(self, identifier, location):
         view = self.view
@@ -850,13 +874,13 @@ class _Audit:
             if token.kind == "name" and not self.view.find_name(token.text):
                 if compact(token.text) in compact(" ".join(t.text for t in self.question)):
                     continue
-                self.find("unsupported_name", "warning", f"The paper does not mention {token.text}.", line=line, subject=token.text)
+                self.find("unsupported_name", "warning", f"The paper does not mention {token.text}.", rule="in_text", line=line, subject=token.text)
             elif token.kind == "word" and token.text.isupper() and 3 <= len(token.text) <= 8 and token.text not in _FAMILIAR:
                 known = re.search(r"(?<![A-Za-z])" + re.escape(token.text) + r"(?:s|es)?(?![A-Za-z])", self.view.plain)
                 if not known and token.norm not in self.view.initials:
-                    self.find("unsupported_name", "warning", f"The paper does not mention {token.text}.", line=line, subject=token.text)
+                    self.find("unsupported_name", "warning", f"The paper does not mention {token.text}.", rule="in_text", line=line, subject=token.text)
             elif self._proper_noun(line, token) and token.norm not in self.view.words and term(token.norm) not in self.view.vocabulary:
-                self.find("unsupported_name", "warning", f"The paper does not mention {token.text}.", line=line, subject=token.text)
+                self.find("unsupported_name", "warning", f"The paper does not mention {token.text}.", rule="in_text", line=line, subject=token.text)
 
     @staticmethod
     def _proper_noun(line, token):
@@ -879,8 +903,8 @@ class _Audit:
                 continue
             listed = ", ".join(sorted(known, key=lambda label: (len(label), label))[:12])
             self.find("unknown_reference", "error" if known else "warning",
-                      f"The paper has no {locator.kind} {locator.label}." + (f" It has {listed}." if listed else ""),
-                      line=line, text=line.text.strip(), subject=f"{locator.kind} {locator.label}")
+                      f"The paper has no {locator.kind} {locator.label}" + (f", only {locator.kind} {listed}." if listed else "."),
+                      rule="" if known else "none_numbered", line=line, text=line.text.strip(), subject=f"{locator.kind} {locator.label}")
 
     # -- requirements ------------------------------------------------------------
     def check_requirements(self):
@@ -904,7 +928,7 @@ class _Audit:
                 declared = any(line.declared for line in match["lines"])
                 if critical and not declared and item["status"] != "assumed":
                     self.find("unresolved_requirement", "error",
-                              f"{label} is {item['status']} in the paper and the draft does not say so: {item['text'][:200]}",
+                              f"{label} is {item['status']} in the paper and the draft does not say so: {_clipped(item['text'], 200)}",
                               artifact="plan", location=label, text=item["reason"][:300], evidence=evidence,
                               requirement=label, subject=item["id"])
                 self.coverage.append(dict(record, verdict="declared" if declared else item["status"], lines=_where(match), missing=[]))
@@ -921,7 +945,8 @@ class _Audit:
             match = _reflect(anchors, lines, self.view, label)
             absent = [text for norm, text in sorted(anchors.proper.items()) if norm not in self.named]
             missing = [wanted.text for wanted in match["missing_numbers"]] + [
-                name.removeprefix("term:").upper() if name.startswith("term:") else name for name in match["missing_functions"]] + absent
+                name.removeprefix("term:").upper() if name.startswith("term:") else {"min": "minimum", "max": "maximum"}.get(name, name)
+                for name in match["missing_functions"]] + absent
             reversed_by = self.check_meaning(item, label, critical, evidence, anchors, match)
             if absent and match["verdict"] == "covered":
                 match = dict(match, verdict="partial")
@@ -932,15 +957,15 @@ class _Audit:
             foreign = self.foreign_names(match) if match["missing_terms"] else []
             severity = ("error" if missing or foreign or match["verdict"] == "omitted" else "warning") if critical else "info"
             if match["verdict"] == "omitted":
-                self.find("omitted_requirement", severity, f"The draft does not reflect {label}: {item['text'][:240]}",
+                self.find("omitted_requirement", severity, f"The draft does not reflect {label}: {_clipped(item['text'], 240)}",
                           artifact="plan", location=label, text=item["text"], evidence=evidence, requirement=label,
                           subject=item["id"])
             else:
-                lacking = (f" It is missing {', '.join(missing)}." if missing else
-                           f" It names {', '.join(foreign)}, which the paper never mentions." if foreign else " Check the wording against the quote.")
-                self.find("incomplete_requirement", severity,
-                          f"The draft only partly reflects {label}: {item['text'][:240]}{lacking}",
-                          line=match["lines"][0] if match["lines"] else None, evidence=evidence, requirement=label,
+                rule, lacking = (("missing", f"It is missing {', '.join(missing)}.") if missing else
+                                 ("other_name", f"It names {', '.join(foreign)}, which the paper never mentions.") if foreign else
+                                 ("wording", "Compare its wording with the paper's."))
+                self.find("incomplete_requirement", severity, f"The draft only partly reflects {label}: {_clipped(item['text'], 240)} {lacking}",
+                          rule=rule, line=match["lines"][0] if match["lines"] else None, evidence=evidence, requirement=label,
                           subject=item["id"])
 
     def foreign_names(self, match):
@@ -962,7 +987,7 @@ class _Audit:
         closest sentence, so a correct phrase next door is taken into account.
         Each problem names the line that states it, because that line must change.
         """
-        problems = []                       # (severity, message, offending line)
+        problems = []                       # (severity, rule, message, offending line)
         if item["kind"] == "metric":
             problems += self.replaced_metric(item)
         closest = _closest(anchors, self.plan_lines, self.view)
@@ -974,10 +999,10 @@ class _Audit:
             numbers = {entry.number for entry in passage}
             passage = [entry for entry in self.plan_lines if entry.number in numbers]     # Whole bullets, not fragments.
             problems += self.reversals(item, anchors, passage, line)
-        for severity, message, line in problems:
-            self.find("reversed_meaning", severity if critical else "warning", f"{message} {label}: {item['text'][:200]}",
-                      line=line, evidence=evidence, requirement=label, subject=item["id"] + message)
-        return critical and any(severity == "error" for severity, _, _ in problems)
+        for severity, rule, message, line in problems:
+            self.find("reversed_meaning", severity if critical else "warning", f"{message} {label}: {_clipped(item['text'], 200)}",
+                      rule=rule, line=line, evidence=evidence, requirement=label, subject=item["id"] + message)
+        return critical and any(problem[0] == "error" for problem in problems)
 
     def replaced_metric(self, item):
         """The evaluation section names a different measure and never the right one."""
@@ -989,7 +1014,7 @@ class _Audit:
         if not wanted or not named or wanted & named or any(entry.functions & (wanted | defined) for entry in section):
             return []
         line = next(entry for entry in section if used[entry.number])
-        return [("error", f"The paper measures {', '.join(sorted(wanted))}; the draft's evaluation uses {', '.join(sorted(named))}.", line)]
+        return [("error", "metric", f"The paper measures {', '.join(sorted(wanted))}; the draft's evaluation uses {', '.join(sorted(named))}.", line)]
 
     def reversals(self, item, anchors, passage, closest):
         texts = {id(entry): _blank_tags(entry.text) for entry in passage}
@@ -1000,16 +1025,16 @@ class _Audit:
             about = anchors.signature or anchors.terms
             if not any(entry.terms & about and is_negated(entry.text) for entry in self.plan_lines):
                 mentioned = forbidden(item["text"]) in {None} | closest.terms
-                found.append(("error" if mentioned else "warning", "The paper rules this out; the draft does not.", closest))
+                found.append(("error" if mentioned else "warning", "denial", "The paper rules this out; the draft does not.", closest))
         unit = rival_unit(item["text"], written)
         if unit:
             line = next((entry for entry in passage if rival_unit(item["text"], texts[id(entry)])), closest)
-            found.append(("error", f"The paper uses {unit_label(unit[0])}; the draft uses {unit_label(unit[1])}.", line))
+            found.append(("error", "unit", f"The paper uses {unit_label(unit[0])}; the draft uses {unit_label(unit[1])}.", line))
         for name, argument in sorted(function_calls(item["text"])):
             used = {other for function, other in function_calls(written) if function == name}
             if used and argument not in used and not any(name in entry.functions and not function_calls(entry.text) for entry in passage):
                 line = next(entry for entry in passage if any(function == name for function, _ in function_calls(texts[id(entry)])))
-                found.append(("error", f"The paper applies {name} to {argument}; the draft applies it to {', '.join(sorted(used))}.", line))
+                found.append(("error", "function", f"The paper applies {name} to {argument}; the draft applies it to {', '.join(sorted(used))}.", line))
         restated = any(same_filter(item["text"], _clause_with(texts[id(entry)], wanted.token)) for wanted in anchors.numbers
                        for entry in passage if _present(wanted.token, entry.tokens))
         for wanted in anchors.numbers:
@@ -1017,11 +1042,11 @@ class _Audit:
             limits = {limit_of(texts[id(entry)], token): entry for entry, token in reversed(same)}
             opposite_limit = "upper" if wanted.limit == "lower" else "lower"
             if wanted.limit and opposite_limit in limits and wanted.limit not in limits and not restated:
-                found.append(("error", f"The paper makes {wanted.text} {'a maximum' if wanted.limit == 'upper' else 'a minimum'}; "
+                found.append(("error", "limit", f"The paper makes {wanted.text} {'a maximum' if wanted.limit == 'upper' else 'a minimum'}; "
                               "the draft reverses it.", limits[opposite_limit]))
             endpoint = any(-wanted.token.readings[0] in pair for pair in anchors.intervals)     # "[-1, 1]" is matched whole.
             if wanted.token.negative and not endpoint and same and not any(token.negative for _, token in same):
-                found.append(("error", f"The paper gives {wanted.text}; the draft drops the minus sign.", same[0][0]))
+                found.append(("error", "sign", f"The paper gives {wanted.text}; the draft drops the minus sign.", same[0][0]))
         for entry in passage:
             # Everyday opposites (keep, first, most) only count in a sentence that
             # is about the same thing as the requirement.
@@ -1029,28 +1054,27 @@ class _Audit:
                 continue
             opposite = opposite_wording(item["text"], texts[id(entry)], written)
             if opposite and not restated:
-                found.append(("error", f"The paper says \"{opposite[0]}\"; the draft says \"{opposite[1]}\".", entry))
+                found.append(("error", "opposite", f"The paper says \"{opposite[0]}\"; the draft says \"{opposite[1]}\".", entry))
                 break
         traded = swapped_values(item["text"], written)
         if traded and not swapped_values(item["text"], source):       # The extraction may have mixed them up itself.
             line = next((entry for entry in passage if traded[0] in texts[id(entry)]), closest)
-            found.append(("error", f"The draft gives {traded[0]} and {traded[1]} the wrong way round.", line))
+            found.append(("error", "traded", f"The draft gives {traded[0]} and {traded[1]} the wrong way round.", line))
         swapped = next((entry for entry in passage if swapped_order(item["text"], texts[id(entry)])), None)
         if swapped is not None:
-            found.append(("error", "The draft swaps the order the paper gives.", swapped))
+            found.append(("error", "order", "The draft swaps the order the paper gives.", swapped))
         if not found:
             found += self.exchanged_word(item, anchors, passage, texts)
         if adds_only(item["text"], texts[id(closest)]):
-            found.append(("error", "The paper covers every case here; the draft limits it with \"only\".", closest))
+            found.append(("error", "only_added", "The paper covers every case here; the draft limits it with \"only\".", closest))
         if drops_only(item["text"], written) and not restated:
-            widened = universal(texts[id(closest)]) and not universal(item["text"])
-            found.append(("error" if widened else "warning", "The paper limits this with \"only\"; the draft does not.", closest))
+            found.append(("error", "only_dropped", "The paper limits this with \"only\"; the draft does not.", closest))
         lost = None if found else self.lost_clause(item, anchors, passage)
         if lost:
-            found.append(("warning", f"Nothing nearby reflects \"{lost}\".", closest))
+            found.append(("warning", "lost_clause", f"This part of the plan does not cover \"{lost}\".", closest))
         dropped = None if found or lost else self.dropped_detail(item, closest)
         if dropped:
-            found.append(("error", f"The draft leaves out \"{dropped}\".", closest))
+            found.append(("error", "lost_detail", f"The draft leaves out \"{dropped}\".", closest))
         return list(dict.fromkeys(found))
 
     def exchanged_word(self, item, anchors, passage, texts):
@@ -1067,7 +1091,7 @@ class _Audit:
                         continue
                     # The paper's own word in the wrong place, or a name it never uses.
                     if gained[:1].isupper() or came and came <= self.view.vocabulary and not came <= EVERYDAY:
-                        return [("error", f"The paper says \"{lost}\" here; the draft says \"{gained}\".", entry)]
+                        return [("error", "exchanged", f"The paper says \"{lost}\" here; the draft says \"{gained}\".", entry)]
         return []
 
     def lost_clause(self, item, anchors, passage):
@@ -1117,7 +1141,7 @@ class _Audit:
                 block = self.plan_lines[max(0, position - 2):position + 4]
                 shared = any(other.terms & wanted.terms or other.functions & wanted.functions for other in block)
                 if not shared and not any(_present(number.token, other.tokens) for number in wanted.numbers for other in block):
-                    self.find("mislabelled_citation", "error", f"This line cites {tag} but says nothing about it: {item['text'][:200]}",
+                    self.find("mislabelled_citation", "error", f"This line cites {tag} but says nothing about it: {_clipped(item['text'], 200)}",
                               line=line, evidence=[_citation(entry) for entry in item["evidence"]], requirement=tag,
                               subject=item["id"])
 
@@ -1153,7 +1177,8 @@ class _Audit:
                 if ((hits and shared) or told) and key not in reported:
                     reported.add(key)
                     self.find("result_leak", "error" if hits and shared else "warning",
-                              f"Text the tested agent can read gives away a result: {item['text'][:200]}", line=line,
+                              f"Text the tested agent can read gives away a result: {_clipped(item['text'], 200)}",
+                              rule="" if hits and shared else "in_words", line=line,
                               evidence=[_citation(entry) for entry in item["evidence"]],
                               requirement=self.labels[item["id"]], subject=item["id"])
 
@@ -1181,6 +1206,13 @@ class _Audit:
             for entry in self.view.occurrences:
                 self._by_sentence.setdefault(entry.sentence, []).append(entry)
         return self._by_sentence.get(position, [])
+
+
+def _clipped(text, limit):
+    """Requirement text inside a message: cut visibly, and closed so that a sentence can follow."""
+    text = text.strip()
+    text = text if len(text) <= limit else text[:limit].rstrip() + "..."
+    return text if text.endswith((".", "!", "?")) else text + "."
 
 
 def _citation(entry):
@@ -1258,7 +1290,8 @@ def audit_draft(index, requirements, *, config, plan, instruction="", research_q
         gaps.append("no_critical_requirements")
     if extraction is not None and extraction.get("status") != "complete":
         gaps.append("extraction_incomplete")
-    status = "findings" if counts["error"] else "inconclusive" if gaps else "clean"
+    # Most mistakes of wording only ever raise a warning, so a draft with warnings is not a clean one.
+    status = "findings" if counts["error"] else "inconclusive" if gaps else "warnings" if counts["warning"] else "clean"
     return {
         "schema_version": 1, "protocol": GROUNDING_PROTOCOL, "status": status, "inconclusive_because": gaps,
         "index_sha256": index["index_sha256"], "source_sha256": index["source"]["sha256"],
@@ -1288,19 +1321,31 @@ def protected_config(config):
     return {key: config.get(key) for key in _PROTECTED_CONFIG if key in config}
 
 
+_VERDICT = {      # (has errors, has warnings)
+    (True, True): "The errors block this draft. Read the warnings as well: many real mistakes only raise a warning.",
+    (True, False): "The errors block this draft.",
+    (False, True): "Nothing blocks this draft, but it is not fully checked: many real mistakes only raise a warning. "
+                   "Compare each one with the paper before you use the draft.",
+    (False, False): "Nothing was flagged. That does not show that the draft is right: the checker misses mistakes, most of them of wording."}
+_ERRORS_NOTE = "Kinds of finding that were right at least nine times out of ten when the checker was tried on new papers. Fix these first."
+_WARNINGS_NOTE = ("A person should decide. \"How sure\" counts how often the same kind of finding was right when the checker was tried "
+                  "on new papers, and \"not known\" means it never came up there.")
+
+
 def report_markdown(report, *, title="Draft check"):
     """A short reviewer view: what failed, what the paper says, and where."""
     summary = report["summary"]
     lines = [f"# {title}", "",
              f"**{summary['errors']} errors, {summary['warnings']} warnings.** "
-             f"{summary['critical_requirements_reflected']} of {summary['critical_requirements']} critical requirements reflected.", ""]
+             f"{summary['critical_requirements_reflected']} of {summary['critical_requirements']} critical requirements reflected.", "",
+             _VERDICT[bool(summary["errors"]), bool(summary["warnings"])], ""]
     if report["inconclusive_because"]:
         lines += ["Inconclusive: " + ", ".join(item.replace("_", " ") for item in report["inconclusive_because"]) + ".", ""]
-    for severity, heading in (("error", "Errors"), ("warning", "Warnings")):
+    for severity, heading, note in (("error", "Errors", _ERRORS_NOTE), ("warning", "Warnings", _WARNINGS_NOTE)):
         chosen = [item for item in report["findings"] if item["severity"] == severity]
         if not chosen:
             continue
-        lines += [f"## {heading}", ""]
+        lines += [f"## {heading}", "", note, ""]
         for item in chosen:
             lines.append(f"- **{item['id']}** ({item['artifact']} {item['location']}): {_escape(item['message'])}")
             if item["text"] and item["text"] not in item["message"]:
@@ -1308,6 +1353,9 @@ def report_markdown(report, *, title="Draft check"):
             for entry in item["evidence"][:2]:
                 where = f"p. {entry['page']}" if entry.get("page") else "paper"
                 lines.append(f"  - Paper, {where}: \"{_escape(re.sub(chr(10), ' ', entry['quote'])[:240])}\"")
+            if severity == "warning":
+                seen = item["record"]["right"] + item["record"]["wrong"]
+                lines.append(f"  - How sure: {item['record']['right']} of {seen} right." if seen else "  - How sure: not known.")
         lines.append("")
     lines += ["## Limits", ""] + [f"- {item}" for item in report["limitations"]]
     return "\n".join(lines) + "\n"

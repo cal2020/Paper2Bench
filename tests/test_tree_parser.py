@@ -110,3 +110,18 @@ def test_formulas_with_single_backslashes_keep_their_letters():
 def test_a_reply_without_a_whole_tree_is_refused(reply):
     with pytest.raises(ValueError):
         extract_json_from_response(reply)
+
+
+def test_a_question_the_reviewer_still_rejects_is_reported(model, capsys):
+    model('{"valid": false, "issues": ["reveals the finding"]}')
+    [task] = extract_rqs_from_tree(tree({"node": SPOILER, "children": [LEAF]}), max_polish_iters=0)
+    assert task["open_issues"] == ["reveals the finding"]
+    assert "reveals the finding" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("kind", [{}, {"type": "Leaf"}, {"type": "experiment"}])
+def test_experiments_count_as_context_however_they_are_typed(model, kind):
+    leaf = {key: value for key, value in LEAF.items() if key != "type"} | kind
+    prompts = model(NEUTRAL)
+    assert polish_research_question({"node": SPOILER, "children": [leaf]}) == NEUTRAL
+    assert "Train" in prompts[0] and "12% better" not in prompts[0]

@@ -325,7 +325,7 @@ def polish_research_question(
     are no leaves or the LLM call fails."""
     original = rq_node.get("node") or rq_node.get("description") or ""
     leaves = [c for c in (rq_node.get("children") or [])
-              if isinstance(c, dict) and c.get("type") == "leaf"]
+              if isinstance(c, dict) and c.get("type") != "research_question"]
     if not leaves or not original.strip():
         return original
 
@@ -458,6 +458,7 @@ def extract_rqs_from_tree(
 
     Each subtree is a full tree dict with the same ``paper`` metadata but with
     ``problem_tree.children`` containing only the single RQ and its leaves.
+    ``open_issues`` lists what the judge still rejected after the last rewrite.
     """
     problem_tree = tree.get("problem_tree") if isinstance(tree, dict) else None
     children = problem_tree.get("children") if isinstance(problem_tree, dict) else None
@@ -469,6 +470,7 @@ def extract_rqs_from_tree(
 
     rqs = []
     for i, rq_node in enumerate(children):
+        open_issues = []
         if not rq_node:
             continue
         if not isinstance(rq_node, dict):
@@ -485,6 +487,9 @@ def extract_rqs_from_tree(
             polished = result["text"]
             if polished and polished != rq_node.get("node"):
                 rq_node = {**rq_node, "node": polished}
+            open_issues = result["final_issues"]
+            if open_issues:
+                print(f"[warn] Review this question before use, {polished[:70]!r}: {'; '.join(open_issues)}")
 
         rq_text = rq_node["node"]
 
@@ -495,7 +500,7 @@ def extract_rqs_from_tree(
                 "children": [rq_node],
             },
         }
-        rqs.append({"index": i, "rq_text": rq_text, "subtree": subtree})
+        rqs.append({"index": i, "rq_text": rq_text, "subtree": subtree, "open_issues": open_issues})
 
     return rqs
 

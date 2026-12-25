@@ -106,12 +106,12 @@ test('the page never scrolls sideways and keeps a margin beside its text', async
     await openDetails(page);
     for (const width of WIDTHS) {
       await atWidth(page, width);
-      const box = await page.evaluate(() => ({
-        view: document.documentElement.clientWidth, page: document.documentElement.scrollWidth,
+      const box = () => page.evaluate(() => ({
+        extra: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         left: Math.min(...[...document.querySelectorAll('.brand, h1, .section-title, .footer span')].map(node => node.getBoundingClientRect().left)),
       }));
-      expect(box.page, `${url} at ${width} px`).toBeLessThanOrEqual(box.view + 1);
-      expect(box.left, `Left margin of ${url} at ${width} px`).toBeGreaterThanOrEqual(16);
+      await expect.poll(async () => (await box()).extra, { message: `${url} scrolls sideways at ${width} px` }).toBeLessThanOrEqual(1);
+      expect((await box()).left, `Left margin of ${url} at ${width} px`).toBeGreaterThanOrEqual(16);
     }
   }
 });

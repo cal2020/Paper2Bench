@@ -166,8 +166,14 @@ def _run(
         value = extract_yaml_from_pdf(str(pdf_path), research_question=research_question,
             task_id=task_id, model=model, api_key=api_key, tree_json_path=str(tree_path),
             paper_type=paper_type, validate_hf_loaders=validate_hf_loaders)
-        if not isinstance(yaml.safe_load(value), dict):
+        data = yaml.safe_load(value)
+        if not isinstance(data, dict):
             raise ValueError("Extracted YAML requires a mapping before its stage can complete")
+        # The model copies these from the prompt. The run decides them, so a copy
+        # that is missing or changed must not send the agent after another question.
+        fixed = {"task_id": task_id, "paper_type": paper_type, "research_question": research_question}
+        if any(data.get(key) != expected for key, expected in fixed.items()):
+            value = yaml.safe_dump({**data, **fixed}, sort_keys=False, allow_unicode=True)
         return value
 
     yaml_content = stage("extract", validated_extraction)

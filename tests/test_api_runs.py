@@ -79,3 +79,22 @@ def test_a_setting_that_cannot_work_is_refused_before_any_model_call(author, opt
     with pytest.raises(ValueError):
         author.run(**options)
     assert author.calls == []
+
+
+@pytest.mark.parametrize("change", [{"research_question": "Is another thing true?"}, {"research_question": None},
+                                    {"paper_type": "llm_evaluation"}, {"paper_type": None}, {"task_id": "other"}])
+def test_the_draft_keeps_the_question_type_and_id_of_the_run(author, change):
+    config = {key: value for key, value in {**CONFIG, **change}.items() if value is not None}
+    author.replies["extract"] = [yaml.safe_dump(config, sort_keys=False)]
+    result = author.run(task_id="study")
+    saved = yaml.safe_load(result.config_path.read_text())
+    for data in (result.config, saved):
+        assert [data[key] for key in ("task_id", "paper_type", "research_question")] == ["study", "empirical_study", QUESTION]
+    assert QUESTION in result.instruction
+    assert result.instruction == instruction_generator.render_instruction(CONFIG)
+
+
+def test_a_faithful_extraction_is_saved_exactly_as_written(author):
+    text = "# Resources\n" + yaml.safe_dump(CONFIG, sort_keys=False).strip()
+    author.replies["extract"] = [text]
+    assert author.run(task_id="study").config_path.read_text() == text

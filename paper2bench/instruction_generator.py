@@ -683,6 +683,24 @@ _TEMPLATE_BY_TYPE = {
 }
 
 
+def _text(value) -> str:
+    """One line of text for a field of any YAML type; empty when there is nothing to show."""
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return ", ".join(filter(None, map(_text, value)))
+    if isinstance(value, dict):  # `- Gate: opens the layer` is a mapping to YAML.
+        if value.get("name"):
+            value = {_text(value["name"]): value.get("description") or value.get("summary") or value.get("role")}
+        return "; ".join(": ".join(filter(None, (_text(key), _text(item)))) for key, item in value.items() if _text(item) or len(value) == 1)
+    return re.sub(r"\s*\n\s*", " ", str(value).strip())
+
+
+def _items(value) -> list:
+    """The entries of a list field. A model may give one value alone, or leave some empty."""
+    return [entry for entry in (value if isinstance(value, list) else [value]) if _text(entry)]
+
+
 def render_instruction(config: dict, template_path: Optional[str] = None) -> str:
     """Render a task_config dict into an instruction.txt string using a template.
 
@@ -690,31 +708,36 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
     on ``config['paper_type']`` (falling back to the default LLM-eval template).
     """
 
+    question = _text(config.get("research_question")) if isinstance(config, dict) else ""
+    if not question:
+        raise ValueError("The task configuration needs a research_question")
+
     # --- Template selection ---
     if template_path:
         tpl_path = Path(template_path)
     else:
-        paper_type = config.get("paper_type", "llm_evaluation")
-        tpl_path = _TEMPLATE_BY_TYPE.get(paper_type, _DEFAULT_TEMPLATE)
+        tpl_path = _TEMPLATE_BY_TYPE.get(_text(config.get("paper_type")), _DEFAULT_TEMPLATE)
     template = tpl_path.read_text(encoding="utf-8")
 
     # --- Models / method section (schema depends on paper type) ---
     models_lines = []
-    if "proposed_method" in config:
+    models = config.get("models")
+    if config.get("proposed_method") or ("proposed_method" in config and not models):
         # novel_architecture schema
-        method = config["proposed_method"] or {}
-        if method.get("name"):
-            models_lines.append(f"- {method['name']}: {method.get('summary', '').strip()}")
-        for comp in method.get("key_components", []) or []:
-            models_lines.append(f"  - Component: {comp}")
-        for base in config.get("baselines", []) or []:
-            models_lines.append(f"- Baseline for comparison: {base}")
-        for ref in config.get("reference_implementation", []) or []:
+        method = config["proposed_method"]
+        if not isinstance(method, dict):
+            method = {"name": method}
+        described = _text({"name": method.get("name"), "summary": method.get("summary")} if method.get("name") else method.get("summary"))
+        if described:
+            models_lines.append(f"- {described}")
+        for comp in _items(method.get("key_components")):
+            models_lines.append(f"  - Component: {_text(comp)}")
+        for base in _items(config.get("baselines")):
+            models_lines.append(f"- Baseline for comparison: {_text(base)}")
+        for ref in _items(config.get("reference_implementation")):
             if not isinstance(ref, str):
                 continue
-            ref_clean = ref.strip()
-            if not ref_clean:
-                continue
+            ref_clean = _text(ref)
             # Defense-in-depth: even though the extract prompt forbids
             # URLs/repos in reference_implementation, the LLM occasionally
             # ignores it. Drop anything that looks like a link.
@@ -726,28 +749,34 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
                     or "huggingface.co/" in lowered):
                 continue
             models_lines.append(f"- Reference hint: {ref_clean}")
-    elif "analytical_tools" in config:
+    elif config.get("analytical_tools"):
         # empirical_study schema
-        for tool in config.get("analytical_tools", []) or []:
-            models_lines.append(f"- {tool}")
-    else:
+        for tool in _items(config["analytical_tools"]):
+            models_lines.append(f"- {_text(tool)}")
+    elif isinstance(models, dict):
         # llm_evaluation schema
-        api_models = config.get("models", {}).get("api", []) or []
-        hf_models = config.get("models", {}).get("huggingface", []) or []
+        api_models = _items(models.get("api"))
         if api_models:
-            models_lines.append("- " + " and ".join(api_models) + " via API")
-        for hf in hf_models:
-            models_lines.append(f"- Load with HuggingFace: {hf}")
+            models_lines.append("- " + " and ".join(map(_text, api_models)) + " via API")
+        for hf in _items(models.get("huggingface")):
+            models_lines.append(f"- Load with HuggingFace: {_text(hf)}")
+    else:
+        for model in _items(models):
+            models_lines.append(f"- {_text(model)}")
     models_section = "\n".join(models_lines) if models_lines else "- (none specified -- the agent must choose appropriate tools)"
 
     # --- Datasets / data-sources section ---
-    dataset_list = config.get("datasets") or config.get("data_sources") or []
+    dataset_list = config.get("datasets") or config.get("data_sources")
+    if isinstance(dataset_list, dict) and all(isinstance(entry, dict) for entry in dataset_list.values()):
+        dataset_list = [{"name": key, **entry} for key, entry in dataset_list.items()]
     datasets_lines = []
-    for ds in dataset_list:
-        name = ds.get("name", "Dataset")
-        desc = ds.get("description", name)
-        source = ds.get("source", "")
-        loader = (ds.get("loader") or "").strip()
+    for ds in _items(dataset_list):
+        if not isinstance(ds, dict):
+            ds = {"name": ds}
+        name = _text(ds.get("name")) or "Dataset"
+        desc = _text(ds.get("description")) or name
+        source = _text(ds.get("source")).lower()
+        loader = str(ds.get("loader") or "").strip()
 
         if source == "unknown":
             datasets_lines.append(f"- {name}: {desc}  [loader unverified -- locate the data yourself]")
@@ -778,23 +807,23 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
             datasets_lines.append(f"- {name}: {desc}")
 
     # Surface unverified citations so the agent knows about them.
-    for ref in config.get("references", []) or []:
-        datasets_lines.append(f"- Referenced but not loaded: {ref}")
+    for ref in _items(config.get("references")):
+        datasets_lines.append(f"- Referenced but not loaded: {_text(ref)}")
 
     datasets_section = "\n".join(datasets_lines) if datasets_lines else "- (no datasets specified)"
 
     # --- Constraints ---
-    constraints = config.get("constraints", [
+    constraints = _items(config.get("constraints")) or [
         "You should **NOT** use any web search tool or try to answer the question "
         "based on your prior knowledge, but run **FULL** end to end experiment and "
         "draw conclusion from your experiment results."
-    ])
-    constraints_section = "\n".join(f"- {c}" for c in constraints)
+    ]
+    constraints_section = "\n".join(f"- {_text(c)}" for c in constraints)
 
     return template.format(
-        research_question=config["research_question"],
+        research_question=question,
         models_section=models_section,
-        budget_per_model=config.get("budget_per_model", 1000),
+        budget_per_model=_text(config.get("budget_per_model")) or 1000,
         datasets_section=datasets_section,
         constraints_section=constraints_section,
     )

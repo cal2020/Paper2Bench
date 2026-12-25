@@ -117,3 +117,81 @@ def test_a_question_with_quotation_marks_does_not_end_the_run(extract):
 @pytest.mark.parametrize("reply", ["models: [gpt-4o\ndatasets:\n  - name: QM9\n", "name: QM9\n\tsource: unknown\n"])
 def test_a_reply_that_cannot_be_read_is_returned_for_hand_editing(extract, reply):
     assert extract(reply) == reply.strip()
+
+
+# -- what the agent reads --------------------------------------------------------------
+
+def lines(text, **fields):
+    """The rendered instruction for a small YAML config, line by line."""
+    return render_instruction({"research_question": QUESTION, **yaml.safe_load(text), **fields}).splitlines()
+
+
+def test_one_value_where_a_list_belongs_is_one_line_not_one_per_letter():
+    text = lines("""
+paper_type: novel_architecture
+proposed_method: {name: Widget, summary: A layer., key_components: gated layer}
+baselines: ResNet
+reference_implementation: PyTorch
+references: Lee 2019
+constraints: Do NOT use web search
+""")
+    for line in ("  - Component: gated layer", "- Baseline for comparison: ResNet", "- Reference hint: PyTorch",
+                 "- Referenced but not loaded: Lee 2019", "- Do NOT use web search"):
+        assert text.count(line) == 1, line
+    assert not [line for line in text if line.startswith("-") and len(line) < 5]
+
+
+def test_models_given_as_one_name_a_plain_list_or_entries_are_all_shown():
+    for written in ("{api: gpt-4o, huggingface: org/small}", "{api: [gpt-4o], huggingface: [{name: org/small}]}"):
+        text = lines(f"paper_type: llm_evaluation\nmodels: {written}")
+        assert "- gpt-4o via API" in text and "- Load with HuggingFace: org/small" in text
+    assert "- gpt-4o" in lines("paper_type: llm_evaluation\nmodels: [gpt-4o]")
+
+
+@pytest.mark.parametrize("written", ["models:", "models: {api: , huggingface: }", "constraints:", "datasets:", "references: [~, '']",
+                                     "budget_per_model:", "datasets: [{name: , description: , source: , loader: }]", "proposed_method:",
+                                     "proposed_method: {name: Widget, summary: , key_components: }", "analytical_tools:", "baselines: [~]"])
+@pytest.mark.parametrize("paper_type", ["llm_evaluation", "novel_architecture", "empirical_study"])
+def test_an_empty_field_never_reaches_the_agent_as_none_or_a_blank_bullet(paper_type, written):
+    text = lines(f"paper_type: {paper_type}\n{written}")
+    assert not [line for line in text if "None" in line or line.strip() in {"-", "- :"} or line.endswith(": ")]
+    assert any("web search" in line for line in text)
+
+
+def test_datasets_given_as_names_or_as_one_entry_are_listed():
+    assert "- MD17: MD17" in lines("paper_type: llm_evaluation\ndatasets: [QM9, MD17]")
+    text = lines("paper_type: llm_evaluation\ndatasets: {name: QM9, source: unknown, description: Molecules}")
+    assert "- QM9: Molecules  [loader unverified -- locate the data yourself]" in text
+
+
+def test_a_list_item_yaml_read_as_a_mapping_is_shown_as_text():
+    text = lines("""
+paper_type: novel_architecture
+proposed_method: {name: Widget, summary: A layer., key_components: [Gate: opens the layer]}
+baselines: [{name: ResNet, description: A residual network}]
+""")
+    assert "  - Component: Gate: opens the layer" in text
+    assert "- Baseline for comparison: ResNet: A residual network" in text
+
+
+def test_a_method_without_a_name_keeps_its_summary():
+    assert "- A widening rule for layers." in lines("paper_type: novel_architecture\nproposed_method: {summary: A widening rule for layers.}")
+    assert "- SchNet" in lines("paper_type: novel_architecture\nproposed_method: SchNet")
+
+
+def test_an_empty_method_does_not_hide_the_models():
+    assert "- gpt-4o via API" in lines("paper_type: llm_evaluation\nproposed_method:\nmodels: {api: [gpt-4o]}")
+
+
+def test_a_description_over_several_lines_stays_in_its_bullet():
+    text = lines("paper_type: llm_evaluation\ndatasets:\n  - name: QM9\n    source: unknown\n    description: |\n      Molecules.\n      Up to 9 atoms.\n")
+    assert "- QM9: Molecules. Up to 9 atoms.  [loader unverified -- locate the data yourself]" in text
+
+
+def test_an_unknown_source_is_marked_unverified_however_it_is_written():
+    text = lines("""
+paper_type: llm_evaluation
+datasets: [{name: QM9, source: Unknown, description: Molecules, loader: load_dataset("made/up")}]
+""")
+    assert "- QM9: Molecules  [loader unverified -- locate the data yourself]" in text
+    assert not any("made/up" in line for line in text)

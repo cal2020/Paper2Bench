@@ -1,19 +1,46 @@
 # Papers for measuring the draft checker
 
-Twenty-four short papers written for this repository, each with a list of its requirements, two or
-more faithful (correct) experiment plans, and mistakes to plant in them. Everything here is synthetic. The
-papers, plans and mistakes come from the same automated author as the checker, so these results
-describe the checker on these cases. They say nothing about a real model or about published papers.
+Twenty-nine short papers written for this repository, each with a list of its requirements, two or
+more correct experiment plans, and mistakes to plant in them. Everything here is synthetic. The first
+24 papers come from the same automated author as the checker. A different author wrote the last five
+without seeing the checker. The results say nothing about a real model or about published papers.
 
 ```bash
 python scripts/measure_draft_checker.py examples/draft-checker/development --verbose
 ```
 
+## How far to trust the checker
+
+**The best estimate is round 6**: the five papers by the other author, scored once.
+
+| Round 6 | Raised an error | Only a warning | Nothing |
+|---|---|---|---|
+| 26 wrong numbers, names and references, leaked results, missing steps | 15 | 5 | 6 |
+| 44 changes of wording: a reversed meaning, another method, another metric | 0 | 18 | 26 |
+| 15 correct plans | 5 wrongly blocked | 9 | 1 |
+
+It flagged 38 of the 70 mistakes. The correct plans drew 9 false errors and 80 false warnings.
+
+**The earlier rounds looked better because their papers came from the checker's own author.** In rounds 1
+to 5 it flagged 191 of 253 mistakes. Those papers and plans use words that the checker was written for.
+Do not use them to judge how it does on a new paper.
+
+- **An error** blocks the draft. Fix it first.
+- **A warning** means that this kind of finding has been wrong too often to block. Compare the draft with
+  the paper and decide. The report says how often the same kind was right.
+- **No finding** does not mean that the draft is right. In round 6, 32 of 70 mistakes raised nothing.
+
+After round 6 two things changed, and **the present version has not been tried on new papers**. The round
+now counts in the rule below. And the faults in reading that wrongly blocked correct plans are fixed: the
+checker had read "a hundred and four" as 100 and 4, had not matched "120 kops/s" with 120,000 operations
+per second or "50% reads" with "half of them are reads", had read "a part per million" as a million, and
+had taken the word "Benchmark" for the name of a dataset.
+
 ## What blocks a draft
 
-An error blocks a draft. A warning asks a person to look. **A kind of finding may block only if, on
-papers the checker had never seen, it was right at least nine times out of ten, and right on at least
-three of them.** The same rule holds for every kind. The counts come from the five rounds below:
+**A kind of finding may block only if, on papers the checker had never seen, it was right at least nine
+times out of ten, and right on at least three of them.** The same rule holds for every kind. The counts
+come from the six rounds, as recorded before any fix:
 
 ```bash
 python scripts/measure_draft_checker.py --rounds
@@ -21,76 +48,71 @@ python scripts/measure_draft_checker.py --rounds
 
 | The draft... | Right | Wrong | Blocks |
 |---|---|---|---|
-| states a number that is nowhere in the paper | 33 | 2 | yes |
-| gives away a result to the tested agent | 28 | 0 | yes |
-| gives a setting another value | 22 | 0 | yes |
-| lists a dataset, model or baseline the paper never names | 6 | 0 | yes |
+| gives away a result to the tested agent | 38 | 0 | yes |
+| gives a setting another value | 26 | 2 | yes |
 | gives a number in another unit | 6 | 0 | yes |
 | cites a table or figure that does not exist | 5 | 0 | yes |
 | evaluates with another metric | 4 | 0 | yes |
 | drops an "only" | 4 | 0 | yes |
-| reflects a requirement without one of its numbers or key terms | 70 | 9 | no |
-| says the opposite, such as "after" for "before" | 21 | 3 | no |
+| states a number that is nowhere in the paper | 40 | 6 | no |
+| turns a minimum into a maximum | 13 | 3 | no |
+| reflects a requirement without one of its numbers or key terms | 84 | 27 | no |
+| says the opposite, such as "after" for "before" | 28 | 10 | no |
+| lists a dataset, model or baseline the paper never names | 6 | 3 | no |
 | does something the paper rules out | 20 | 14 | no |
-| does not reflect a requirement at all | 10 | 5 | no |
-| turns a minimum into a maximum | 7 | 3 | no |
-| words a requirement differently | 15 | 27 | no |
+| does not reflect a requirement at all | 10 | 8 | no |
+| words a requirement differently | 18 | 39 | no |
 
-The [full table](../../docs/results/draft-checker/track-record.json) has seven more kinds, all of them
-warnings. Some kinds never came up in the five rounds, such as two values that traded places or a citation
-tag on the wrong line. Nothing is known about those, so they warn too. In a report, each warning says how
-often its kind was right.
+The [full table](../../docs/results/draft-checker/track-record.json) has eight more kinds, all of them
+warnings. Some kinds never came up in a round, such as two values that traded places or a citation tag on
+the wrong line. Nothing is known about those, so they warn too.
 
-## Before and after
+Two kinds blocked until round 6: a number that is nowhere in the paper, and a listed name. The reading
+faults above caused most of their wrong findings. They may block again once new papers show that they are
+right often enough.
 
-Before, the author of the checker chose what blocks. The table grades the five rounds again: the findings
-are the ones recorded then, with the severity each would have now. The checker was not run again.
+This is what the rule does to the findings recorded in the six rounds. The checker was not run again:
 
-| | Before | Now | Now, each round judged by the other four |
+| | As recorded | With this rule | With this rule, each round judged by the other five |
 |---|---|---|---|
-| 253 planted mistakes: caught as an error | 173 | 90 | 99 |
-| caught as a warning | 18 | 101 | 92 |
-| missed | 62 | 62 | 62 |
-| 40 correct plans: false errors | 35 | 2 | 9 |
-| false warnings | 57 | 90 | 83 |
-| correct plans blocked | 21 | 2 | 6 |
+| 323 mistakes: raised an error | 188 | 65 | 65 |
+| only a warning | 41 | 164 | 164 |
+| nothing | 94 | 94 | 94 |
+| 55 correct plans: wrongly blocked | 26 | 1 | 5 |
+| false errors | 44 | 2 | 9 |
+| false warnings | 137 | 179 | 172 |
 
-The same rounds chose what blocks and are graded here, which flatters the middle column. In the last
-column the choice for each round came from the other four, so expect new papers to land nearer to that.
+The last column is fairer, because there a round has no say in what may block it. The mix matters too: the
+rounds hold six mistakes for every correct plan. In a draft with few mistakes, a larger share of what is
+flagged will be wrong.
 
-- **Errors are now worth trusting, and they are fewer.** Most real mistakes that used to block now only
-  warn. A draft without errors is not a checked draft, and its report says so.
-- **The mix matters.** The rounds hold six planted mistakes for every correct plan. In a draft with few
-  mistakes, a larger share of what is flagged will be wrong.
-- **Facts are caught, wording often is not.** Of 99 wrong numbers, names and references, leaked results
-  and missing steps, 4 were missed. Of 154 changes of wording, 58 were missed.
+## The rounds as first recorded
 
-On the development papers, 124 of 304 mistakes raise an error, 160 a warning, and 20 are missed, with no
-false error and 45 false warnings on 50 correct plans. Before, it was 267, 17 and 20, with 5 and 40. The
-checker was tuned on these papers, so the figures flatter it.
+In every round the checker was committed first and the papers were scored once. Only then did they move into
+`development/`, where they could influence the checker. A recorded round is never edited.
+
+| Round | Checker commit | Mistakes | Raised an error | Only a warning | Nothing | False errors |
+|---|---|---|---|---|---|---|
+| 1 | `e03368c` | 47 | 30 | 1 | 16 | 7 on 8 correct plans |
+| 2 | `875a8ee` | 51 | 34 | 3 | 14 | 5 on 8 |
+| 3 | `86cb68a` | 51 | 42 | 3 | 6 | 5 on 8 |
+| 4 | `e0ab1b5` | 52 | 35 | 7 | 10 | 9 on 8 |
+| 5 | `74aebad` | 52 | 32 | 4 | 16 | 9 on 8 |
+| 6, by the other author | `d219bb4` | 70 | 15 | 23 | 32 | 9 on 15 |
+
+Round 6 used the rule for what blocks, the rounds before it did not. On the papers of round 6, the version
+without the rule (`a1fa9ad`) flags the same 38 mistakes, 34 of them as errors, and wrongly blocks 10 of the
+15 correct plans.
+
+On all 29 development papers, the present version raises an error for 91 of 374 mistakes, a warning for 231,
+and nothing for 52, with no false error and 113 false warnings on 65 correct plans. Before the reading
+faults were fixed there were 2 false errors and 132 false warnings. The checker was tuned on these papers,
+so these figures flatter it.
 
 Adding more wording rules is unlikely to help much. A second model that reads for meaning might:
 `scripts/measure_second_reader.py` measures that, and nothing uses such a reader until it has been run.
 
-## The five rounds as first recorded
-
-Five times, the checker was committed first and four new papers were written afterwards. Each set
-was scored once. Only then did it move into `development/`, where it could influence the checker.
-
-| Round | Checker commit | Mistakes flagged as errors | Only a warning | Missed | False errors on 8 correct plans |
-|---|---|---|---|---|---|
-| 1 | `e03368c` | 30 of 47 | 1 | 16 | 7 |
-| 2 | `875a8ee` | 34 of 51 | 3 | 14 | 5 |
-| 3 | `86cb68a` | 42 of 51 | 3 | 6 | 5 |
-| 4 | `e0ab1b5` | 35 of 52 | 7 | 10 | 9 |
-| 5 | `74aebad` | 32 of 52 | 4 | 16 | 9 |
-
-One round is too small to trust: rounds 3 to 5 differ mostly because the papers do. On the papers of
-round 5, the checker of round 4 flags 30 mistakes with 12 false errors. In the last three rounds, 12
-loosely worded correct plans drew 22 false errors and 12 plainly worded ones drew 1.
-
-Every record is in [`docs/results/draft-checker`](../../docs/results/draft-checker). A recorded round is
-never edited.
+Every record is in [`docs/results/draft-checker`](../../docs/results/draft-checker).
 
 ## Adding a case
 

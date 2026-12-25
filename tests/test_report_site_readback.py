@@ -131,6 +131,19 @@ def test_each_problem_gets_its_own_class_and_reason(tmp_path):
     assert "fixture-secret" not in written and "start?removed" in written
 
 
+@pytest.mark.parametrize("change,summary", [
+    (lambda answers: answers.pop(0), "0 unexpected, 1 not observed"),
+    (lambda answers: answers[0].update(status=404), "1 unexpected, 0 not observed"),
+])
+def test_one_wrong_or_missing_file_is_enough_to_fail(change, summary, tmp_path, capsys):
+    data = json.loads((CASES / "harmless.json").read_text())
+    change(data["observations"])
+    recorded = tmp_path / "observations.json"
+    recorded.write_text(json.dumps(data))
+    assert readback.main([str(part) for part in report_arguments(recorded, tmp_path / "out")]) == 1
+    assert summary in capsys.readouterr().out
+
+
 def test_a_report_made_from_fixtures_says_so_at_the_top(tmp_path):
     for name in ("harmless.json", "broken.json"):
         assert json.loads((CASES / name).read_text())["evidence"] == "fixture"
@@ -356,6 +369,9 @@ def test_the_answer_furthest_from_exact_decides_and_every_attempt_is_listed():
     assert decide(exact, edge, refused) == "edge-modified"
     assert decide(edge, exact, missing, refused) == "unexpected"
     assert decide(refused) == "not observed"
+    for pair in ((exact, edge), (edge, exact)):
+        behind = report(*(dict(item, redirects=steps((308, "/example"))) for item in pair))
+        assert behind["bodies_behind_redirects"] == {"exact": 0, "edge-modified": 1}
     markdown = readback.render_markdown(report(exact, refused))
     assert "- `example.html`: not observed, by `c`, 2026-01-31T12:00:00Z. The client was refused with status 403." in markdown
 

@@ -127,6 +127,11 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
+# Every other command needs what an earlier one stored. Creating an empty state for
+# it would hide a mistyped --state: "runs" would list nothing, "worker" wait forever.
+_STARTS_STATE = {"ingest", "dataset", "profile", "budget-create", "demo", "serve"}
+
+
 def _read_json(path: Path) -> dict:
     if path.stat().st_size > 16 * 1024 * 1024:
         raise ValueError("JSON input exceeds 16 MiB")
@@ -175,6 +180,13 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 _print(schema)
             return 0
+        if args.command not in _STARTS_STATE and not (args.state / "runs.sqlite3").is_file():
+            if args.command == "freeze":
+                ExperimentSpec.model_validate(_read_json(args.path))  # Name a bad file first.
+            raise FileNotFoundError(
+                f"no experiment state in {args.state}; check --state, which goes before the "
+                "command, or start one with ingest, dataset, profile, budget-create, demo or serve"
+            )
         engine = Engine(args.state)
         if args.command == "ingest":
             receipt = ingest_source(args.path, engine.artifacts, parser_image=args.parser_image)

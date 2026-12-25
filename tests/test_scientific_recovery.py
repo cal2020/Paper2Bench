@@ -1,7 +1,10 @@
 """Interrupted scientific runs stay resumable; synthetic contracts, no published result."""
+from types import SimpleNamespace
+
 import pytest
 
 from paper2bench import workflow
+from paper2bench.bundles import read_json
 from paper2bench.journal import JournalError, RunJournal
 from paper2bench.scientific_runs import execute_scientific, resume_scientific
 from test_scientific_runs import Worker, make_task, parent_records
@@ -42,3 +45,20 @@ def test_an_unknown_child_still_stops_the_run(tmp_path, monkeypatch):
     journal.create({"kind": "authoring"}, parent_run=run)
     with pytest.raises(JournalError, match="unrecognized child"):
         resume_scientific(run, runs_dir=runs, executor=worker)
+
+
+def test_every_seed_runs_when_each_uses_its_whole_time_limit(tmp_path, monkeypatch):
+    task, curator = make_task(tmp_path)
+    limit = read_json(task)["limits"]["timeout_seconds"]
+    clock = SimpleNamespace(now=0.0, monotonic=lambda: clock.now)
+    monkeypatch.setattr(workflow, "time", clock)
+
+    class FullTime(Worker):
+        def execute(self, request):
+            clock.now += limit + 1.5  # The whole limit, plus starting and removing the worker.
+            return super().execute(request)
+
+    worker = FullTime()
+    report = execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=tmp_path / "runs")
+    assert worker.calls == [0, 1, 2] and report["pass"], report.get("orchestration_reason")
+    assert report["resource_budget"]["used"]["wall_seconds"] == 3 * (limit + 1.5)

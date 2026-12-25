@@ -25,6 +25,9 @@ from .methods import SCORERS, SCORER_PROTOCOLS
 from .runtime_config import get_context
 
 _ACTIVE = {"running", "reconciling", "cancellation_requested"}
+# Starting, filling and removing a worker counts as used time too. Without this
+# allowance, seeds that use their whole time limit would block the last ones.
+_WORKER_OVERHEAD_SECONDS = 60
 _METRICS = {"linear_predictions/v1": ("mean_squared_error", "target_units_squared"),
             "knapsack_optimum/v1": ("feasible_optimal_objective", "objective_units"),
             "adam_counterexample/v1": ("adam_vs_amsgrad_average_regret_gap", "loss_per_round")}
@@ -303,7 +306,7 @@ def execute_scientific(task, *, evaluation_bundle, runs_dir="./runs", executor=N
         executor.image = image
     selection = executor_selection(executor, image=image)
     seeds = protocol_data["plan"]["seed_schedule"]
-    aggregate_wall = limits["timeout_seconds"] * len(seeds)
+    aggregate_wall = (limits["timeout_seconds"] + _WORKER_OVERHEAD_SECONDS) * len(seeds)
     aggregate_cpu = aggregate_wall * limits["cpus"]
     if context:
         configured = context.config.budgets.get("experiments", {})

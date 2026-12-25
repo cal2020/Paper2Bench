@@ -25,7 +25,8 @@ def _curator(path, task_digest):
     data = read_json(path)
     if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
             or data["schema_version"] != 1 or data.get("task_manifest_sha256") != task_digest
-            or data.get("scorer") not in SCORERS or not isinstance(data.get("reference", {}), dict)):
+            or not isinstance(data.get("scorer"), str) or data["scorer"] not in SCORERS
+            or not isinstance(data.get("reference", {}), dict)):
         raise BundleError("Protected evaluator is unsupported or does not match the task")
     if data["scorer"] == DECLARED_SCORER:
         read_declaration(data.get("reference", {}))  # Refuse a broken scoring file before anything runs.
@@ -345,7 +346,7 @@ def resume(run_id, *, runs_dir="./runs", executor=None):
         from .runtime_config import get_context
         context = get_context()
         result = resume_generation(run_id, model_runs_dir=runs_dir,
-                                   runtime_config=context.config if context else None)
+                                   runtime_config=context.config if context else None, executor=executor)
         return {"pass": True, "run_id": run_id, "scope": "authoring_artifact_generation",
                 "scientific_reproduction": "not_assessed", "task_id": result.task_id,
                 "instruction_path": str(result.instruction_path), "extras": result.extras}

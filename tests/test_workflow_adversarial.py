@@ -181,3 +181,31 @@ def test_completed_resume_rejects_changed_pinned_payload(tmp_path, filename):
     with pytest.raises(JournalError, match="Pinned task files changed"):
         workflow.resume(report["run_id"], executor=executor, runs_dir=runs)
     assert len(executor.requests) == 1
+
+
+@pytest.mark.parametrize("scorer", [["linear_predictions/v1"], {"name": "linear_predictions/v1"}, None, 1])
+def test_scorer_that_is_not_a_name_is_refused_clearly(tmp_path, scorer):
+    manifest_path = make_bundle(tmp_path)
+    evaluator = {"schema_version": 1, "task_manifest_sha256": workflow._identity(manifest_path), "scorer": scorer}
+    atomic_json(tmp_path / "curator.json", evaluator)
+    executor = RecordingExecutor()
+    with pytest.raises(BundleError, match="Protected evaluator is unsupported"):
+        workflow.execute(manifest_path, evaluation_bundle=tmp_path / "curator.json", executor=executor,
+                         evaluation_profile="method_output/v1", runs_dir=tmp_path / "runs")
+    assert executor.requests == []
+
+
+def test_resuming_an_authoring_run_uses_the_given_executor(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from paper2bench import api
+    run_id = RunJournal(tmp_path / "runs").create({"kind": "authoring"})
+    seen = {}
+
+    def resume_generation(run_id, **options):
+        seen.update(options, run_id=run_id)
+        return SimpleNamespace(task_id="synthetic", instruction_path=tmp_path / "instruction.txt", extras={})
+
+    monkeypatch.setattr(api, "resume_generation", resume_generation)
+    executor = RecordingExecutor()
+    workflow.resume(run_id, runs_dir=tmp_path / "runs", executor=executor)
+    assert seen["run_id"] == run_id and seen["executor"] is executor

@@ -3,6 +3,7 @@
 The worker is a local subprocess; no SSH client, server or Docker engine is used.
 """
 import json
+import shlex
 import sys
 
 import pytest
@@ -65,3 +66,15 @@ def test_executor_can_be_used_again_once_its_lost_job_is_reconciled(tmp_path):
         executor.execute(request)
     assert executor.reconcile(name, terminate=True)["cleanup_confirmed"]
     assert executor.execute(request).status == "succeeded"
+
+
+def test_known_hosts_path_with_a_space_stays_one_file(tmp_path, monkeypatch):
+    """ssh_config(5): the value is a list of files separated by spaces unless it is quoted."""
+    import paper2bench.executors.ssh as module
+    monkeypatch.setattr(module.shutil, "which", lambda _: "/usr/bin/ssh")
+    place = tmp_path / "Application Support"
+    place.mkdir()
+    config = ssh_config(place)
+    arguments = SSHExecutor(**config)._command()
+    value = next(item for item in arguments if item.startswith("UserKnownHostsFile=")).split("=", 1)[1]
+    assert shlex.split(value) == [str(config["known_hosts"])]

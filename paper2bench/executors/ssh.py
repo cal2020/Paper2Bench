@@ -87,7 +87,8 @@ class SSHExecutor:
                 "-i", self.identity_file, "-o", "BatchMode=yes",
                 "-o", "StrictHostKeyChecking=yes", "-o", "IdentitiesOnly=yes",
                 "-o", "UpdateHostKeys=no", "-o", "VerifyHostKeyDNS=no",
-                "-o", "IdentityAgent=none", "-o", "UserKnownHostsFile=" + self.known_hosts,
+                # ssh reads an unquoted value with spaces as a list of several files.
+                "-o", "IdentityAgent=none", "-o", 'UserKnownHostsFile="' + self.known_hosts + '"',
                 "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ClearAllForwardings=yes",
                 "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "PermitLocalCommand=no",
                 "-o", "ProxyCommand=none", "-o", "ProxyJump=none", "-o", "ControlMaster=no",

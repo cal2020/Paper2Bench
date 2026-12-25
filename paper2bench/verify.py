@@ -74,11 +74,16 @@ def extract_ground_truth_conclusion(
     return response.content.strip()
 
 
+_CODE_BLOCK = re.compile(r"```python[ \t]*\r?\n(.*?)```", re.DOTALL | re.IGNORECASE)
+
+
 def _extract_code_blocks(text: str) -> list[str]:
-    return re.findall(r"```python[ \t]*\r?\n(.*?)```", text, re.DOTALL | re.IGNORECASE)
+    return _CODE_BLOCK.findall(text)
 
 
 def _extract_conclusion(text: str) -> Optional[str]:
+    # Code that prints the marker is code to run, not a stated conclusion.
+    text = _CODE_BLOCK.sub("", text)
     if "FINAL CONCLUSION:" not in text:
         return None
     return text.split("FINAL CONCLUSION:", 1)[1].strip() or None

@@ -58,3 +58,43 @@ def test_claims_that_differ_only_in_unit_case_stay_separate(monkeypatch):
                    supported=["Power is 5 mW"])
     assert report["agent_claims_count"] == 2
     assert report["precision"] == 50.0
+
+
+class Worker:
+    def __init__(self):
+        self.codes = []
+
+    def preflight(self):
+        return {}
+
+    def execute(self, request):
+        self.codes.append(request.code)
+        return SimpleNamespace(status="succeeded", exit_code=0, stdout="FINAL CONCLUSION: 0.9", stderr="",
+                               duration_seconds=0.1, backend="fixture", isolation="test-double", evidence={}, artifacts={})
+
+    def cancel(self):
+        return True
+
+
+def run_agent(monkeypatch, tmp_path, *replies):
+    remaining = iter(replies)
+    monkeypatch.setattr(verify, "chat", lambda **kwargs: SimpleNamespace(content=next(remaining)))
+    instruction = tmp_path / "instruction_gt.txt"
+    instruction.write_text("Measure the accuracy.")
+    worker = Worker()
+    return worker, verify.run_agent_detailed(str(instruction), executor=worker, run_dir=str(tmp_path / "run"))
+
+
+def test_code_that_prints_the_marker_is_not_the_conclusion(monkeypatch, tmp_path):
+    code = 'accuracy = 0.9\nprint("FINAL CONCLUSION:", accuracy)\n'
+    worker, result = run_agent(monkeypatch, tmp_path, f"```python\n{code}```", "FINAL CONCLUSION: Accuracy was 0.9.")
+    assert worker.codes == [code]
+    assert result.conclusion == "Accuracy was 0.9."
+    assert (result.status, result.turns) == ("completed", 2)
+
+
+def test_a_conclusion_beside_marker_printing_code_is_read_from_the_text(monkeypatch, tmp_path):
+    worker, result = run_agent(
+        monkeypatch, tmp_path, '```python\nprint("FINAL CONCLUSION: draft")\n```\nFINAL CONCLUSION: Accuracy was 0.9.')
+    assert len(worker.codes) == 1
+    assert result.conclusion == "Accuracy was 0.9."

@@ -2,19 +2,23 @@
 
 Convert academic papers into benchmark tasks for evaluating AI coding agents.
 
+**Try it in the browser:** the [guided tour](https://cal2020.github.io/hello-world-app/paper2bench/)
+shows the December 2026 version in five steps: the draft check, the review page, the
+list of runs, one real result and the commands for your own computer. It runs no model.
+
 This checkout contains the **0.4.0a2 implementation** extending upstream
 Paper2Bench: bounded local/hosted text runtimes, citation-grounded source evidence,
 durable generation checkpoints, isolated Docker/SSH workers with explicit NVIDIA
 GPU selection, an opt-in target-model file broker, and reviewed fixed-protocol
 scientific execution. Start with [IMPLEMENTATION.md](IMPLEMENTATION.md) for usable
-commands, verification evidence, and capability limits. The updated
-[interactive demo](https://paper2bench-portable-demo.escape4242.chatgpt.site) is
-publicly accessible without signing in; its build is documented in
+commands, verification evidence, and capability limits. The older
+[interactive demo](https://paper2bench-portable-demo.escape4242.chatgpt.site) still
+shows the November version; its build is documented in
 [deployment/demo](deployment/demo/README.md). Actual local Llama
 inference and a Docker → model broker → Llama → Docker round trip passed;
 external SSH, NVIDIA hardware, and hosted model accounts remain untested here.
 
-The public demo now includes a [recorded published-paper experiment](https://paper2bench-portable-demo.escape4242.chatgpt.site/#real-paper):
+The website includes a [recorded published-paper experiment](https://cal2020.github.io/hello-world-app/paper2bench/site/#real-paper):
 the Appendix A counterexample from *On the Convergence of Adam and Beyond*
 (ICLR 2018). Four actual local Qwen authoring calls produced reviewable drafts.
 Source review found incorrect generated steps and metrics; a separately curated,

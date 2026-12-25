@@ -99,7 +99,7 @@ for (const paper of papers) {
     expect(String(paper.year)).toBe(files.tree.paper.year);
     expect(files.config).toContain(`research_question: ${paper.rq}\n`);
     await expect(top).toContainText(paper.rq);
-    await expect(page.getByText('This upstream-derived content has not been validated as a reproduction of the published paper.', { exact: false })).toBeVisible();
+    await expect(page.getByText('It comes from the original project and has not been validated as a reproduction of the published paper.', { exact: false })).toBeVisible();
 
     // The comparison is the recorded text, line for line.
     const brief = page.locator('.diff-col.brief .diff-line .text');
@@ -181,7 +181,7 @@ test('stacked stages show every stage in full and work with a keyboard', async (
     await expect(parts.nth(1).getByText(rq.node.replace(/^RQ\d+: /, ''), { exact: true })).toBeVisible();
     for (const leaf of rq.children) await expect(parts.nth(1).getByText(leaf.task, { exact: true })).toBeVisible();
   }
-  await expect(parts.nth(2)).toContainText('conclusion scoring does not validate the scientific method');
+  await expect(parts.nth(2)).toContainText('A good score for a conclusion does not show that the method was right.');
   const stages = page.getByRole('group', { name: 'Go to a stage' });
   const last = stages.getByRole('button', { name: '03 Render the briefs' });
   await stages.getByRole('button', { name: '01 Drop the paper' }).focus();

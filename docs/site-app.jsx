@@ -267,8 +267,8 @@ function Hero() {
           <div className="install-step">
             <span className="install-step-num" aria-hidden>2</span>
             <div className="install-step-body">
-              <span className="install-step-label">Check that isolated runs work</span>
-              <Copyable cmd="paper2bench doctor --execution" />
+              <span className="install-step-label">Fetch the worker image and check Docker</span>
+              <Copyable cmd="docker pull python:3.11-slim && paper2bench doctor --execution" />
             </div>
           </div>
           <p className="install-note">Needs Python 3.10 or newer. Isolated runs also need Docker. <a className="text-link" href="#install">Full setup ↘</a></p>
@@ -305,7 +305,7 @@ function DiffSection() {
 }
 
 const exampleCount = (number, noun) => <span className="count">{number} {noun}{number === 1 ? '' : 's'}</span>;
-const EXAMPLE_WORDS = { ml_nlp: 'ML and NLP', llm_evaluation: 'LLM evaluation', novel_architecture: 'New architecture', empirical_study: 'Empirical study' };
+const EXAMPLE_WORDS = { llm_evaluation: 'LLM evaluation', novel_architecture: 'New architecture', empirical_study: 'Empirical study' };
 const exampleWord = value => EXAMPLE_WORDS[value] || value.replace(/_/g, ' ');
 
 function Examples() {
@@ -326,7 +326,7 @@ function Examples() {
           >
             <div className="example-card-num">{String(i + 1).padStart(2, '0')}</div>
             <div className="example-card-title">{paper.title}</div>
-            <div className="example-card-meta">{paper.authors} · {paper.year} · {exampleWord(paper.domain)}</div>
+            <div className="example-card-meta">{paper.authors} · {paper.year} · {paper.field}</div>
             <div className="example-card-rq">“{paper.rq}”</div>
             <div className="example-card-foot">
               <span>{exampleWord(paper.type)}</span>
@@ -459,7 +459,7 @@ function ExecutionDemo() {
   const computes = scenario.kind === 'Browser computation';
   return (
     <section className="section container" id="demo" aria-labelledby="demo-title">
-      <div className="section-head reveal"><span className="label accent">Try the small things. Inspect the hard things.</span><span className="rule" /><span className="label">Browser only · no API key</span></div>
+      <div className="section-head reveal"><span className="label accent">Try the demo</span><span className="rule" /><span className="label">Browser only · no API key</span></div>
       <h2 className="section-title reveal" id="demo-title">Explore the <span className="italic-accent">execution evidence.</span></h2>
       <p className="section-lede reveal">Run two small computations in your browser, or open the saved records of two earlier runs: one in Docker, one with Docker and a local model. This page never starts a container or calls a model.</p>
       <div className="execution-demo reveal">
@@ -480,7 +480,7 @@ function ExecutionDemo() {
           <details className="demo-reproduce"><summary>Run the Python version yourself</summary><Copyable cmd={scenario.command} /><p>Use the repository checkout and staged Docker image. The local-model probe additionally needs the named Ollama model installed. See the <a className="text-link" href={R.repository + '/blob/main/IMPLEMENTATION.md'} target="_blank" rel="noreferrer">implementation guide</a> for setup and limits.</p></details>
         </div>
       </div>
-      <div className="verification-strip reveal"><div><strong>{R.tests}</strong><span>recorded canonical tests</span></div><div><strong>3</strong><span>fixed synthetic seeds</span></div><div><strong>1 → 0</strong><span>broker call → replay calls</span></div><p>Canonical extension receipt · {R.testDate}. Recorded local fixtures · {R.evidenceDate}. These counts are separate from the optional repro runtime. Synthetic fixtures establish scoped software behavior, not published-paper reproduction. <a className="text-link" href="verification.json" target="_blank" rel="noreferrer">View the sanitized evidence summary ↗</a></p></div>
+      <div className="verification-strip reveal"><div><strong>{R.tests}</strong><span>tests passed in the recorded run</span></div><div><strong>3</strong><span>fixed seeds, on made-up data</span></div><div><strong>1 → 0</strong><span>model calls: first run → replay</span></div><p>Test run of {R.testDate}. Example runs of {R.evidenceDate}. The optional runtime below has its own tests. These examples show how the software behaves on made-up data, not that a published paper was reproduced. <a className="text-link" href="verification.json" target="_blank" rel="noreferrer">View the sanitized evidence summary ↗</a></p></div>
     </section>
   );
 }
@@ -567,7 +567,7 @@ function ReproWorkbench() {
         </article>
       </div>
       <div className="repro-evidence reveal" aria-labelledby="repro-evidence-title">
-        <div className="repro-evidence-intro"><span className="label accent">Selected recorded assets</span><h3 id="repro-evidence-title">Evidence with its scope attached.</h3><p>These standalone runtime records are separate from the canonical test receipt and the real-paper Adam evidence. The synthetic comparison retains its inconclusive result.</p></div>
+        <div className="repro-evidence-intro"><span className="label accent">Selected recorded assets</span><h3 id="repro-evidence-title">Evidence with its scope attached.</h3><p>These records come from earlier tests of this runtime alone, on made-up data. They are separate from the test run and the Adam run above. The comparison over several seeds was inconclusive, and it is shown that way.</p></div>
         <div className="repro-evidence-links">
           <a href="repro/verification-v0.2.json" target="_blank" rel="noreferrer" aria-labelledby="repro-verification-label" aria-describedby="repro-verification-detail"><strong id="repro-verification-label">Runtime verification receipt ↗</strong><span id="repro-verification-detail">Prior standalone core checks; separate test population.</span></a>
           <a href="repro/optimization-v0.2.json" target="_blank" rel="noreferrer" aria-labelledby="repro-optimization-label" aria-describedby="repro-optimization-detail"><strong id="repro-optimization-label">Synthetic optimization report ↗</strong><span id="repro-optimization-detail">Independent feasibility and objective recomputation.</span></a>
@@ -577,7 +577,7 @@ function ReproWorkbench() {
       </div>
       <div className="repro-setup reveal">
         <div><span className="label">From your repository checkout</span><p className="repro-python-note">Use an active Python 3.11+ virtual environment for these commands.</p><Copyable cmd="python -m pip install -e '.[repro]'" /><Copyable cmd="paper2bench-repro --state .paper2bench-repro demo --task knapsack" /></div>
-        <div className="repro-guide"><h3>Keep the existing pipeline.</h3><p>The optional runtime has its own command and state directory. The canonical <code>paper2bench</code> command and recorded paper example remain available.</p><a className="text-link" href={sourceUrl('docs/REPRODUCIBILITY.md')} target="_blank" rel="noreferrer">Read the reproducibility runtime guide ↗</a><a className="text-link" href="repro/manifest.json" target="_blank" rel="noreferrer">Inspect selected asset hashes ↗</a></div>
+        <div className="repro-guide"><h3>It does not replace the main program.</h3><p>The optional runtime has its own command and its own state folder. Everything else on this page uses <code>paper2bench</code> and works without it.</p><a className="text-link" href={sourceUrl('docs/REPRODUCIBILITY.md')} target="_blank" rel="noreferrer">Read the reproducibility runtime guide ↗</a><a className="text-link" href="repro/manifest.json" target="_blank" rel="noreferrer">Inspect selected asset hashes ↗</a></div>
       </div>
     </section>
   );

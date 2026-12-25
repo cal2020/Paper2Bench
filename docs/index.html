@@ -50,8 +50,12 @@
 <script type="text/babel" src="site-app.jsx"></script>
 </head>
 <body>
-<div id="root"></div>
+<div id="root">
+  <!-- Shown only when the program of the page has not arrived after some seconds. It replaces this. -->
+  <p class="no-script late">This page has not loaded completely. Try to load it again. The same source, records and instructions are in the <a href="https://github.com/cal2020/Paper2Bench">Paper2Bench repository on GitHub</a>.</p>
+</div>
 <noscript>
+  <style>.late { display: none; }</style>
   <p class="no-script">This page needs JavaScript to draw its demos. The same source, records and instructions are in the <a href="https://github.com/cal2020/Paper2Bench">Paper2Bench repository on GitHub</a>.</p>
 </noscript>
 

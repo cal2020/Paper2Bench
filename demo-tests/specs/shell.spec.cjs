@@ -1,9 +1,9 @@
-// The page around the evidence: navigation, theme, text size, contrast, copy
-// boxes and anchors. Sections with their own style sheet have their own checks.
+// What every part of the site shares: navigation, theme, text size, contrast,
+// copy boxes and anchors. Sections with their own style sheet have more checks.
 const { test: base, expect } = require('@playwright/test');
 
 const WIDTHS = [320, 390, 768, 1280];
-const ELSEWHERE = '#real-paper, #draft-check, #walkthrough, #diff';
+const PAGES = ['/', '/example.html?paper=cgcnn', '/example.html?paper=none'];
 const LIGHT = 'rgb(246, 243, 236)';
 const DARK = 'rgb(22, 19, 16)';
 
@@ -28,9 +28,14 @@ const atWidth = (page, width) => page.setViewportSize({ width, height: 800 });
 const pause = (page, ms) => page.waitForTimeout(ms);
 const background = page => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
 
-// Every visible run of text outside the sections named in ELSEWHERE, with its
-// size and its contrast against the colours actually painted behind it.
-function readText(skip) {
+async function openPage(page, url) {
+  await page.goto(url);
+  await expect(page.locator('.footer')).toBeAttached();
+}
+
+// Every visible run of text, with its size and its contrast against the
+// colours actually painted behind it.
+function readText() {
   const parse = value => {
     const numbers = value.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number);
     const unit = value.startsWith('color(') ? 255 : 1;
@@ -55,7 +60,7 @@ function readText(skip) {
   while (walker.nextNode()) {
     const text = walker.currentNode.textContent.trim();
     const element = walker.currentNode.parentElement;
-    if (!text || element.closest(skip) || !element.getClientRects().length) continue;
+    if (!text || !element.getClientRects().length) continue;
     const style = getComputedStyle(element);
     if (style.visibility === 'hidden') continue;
     const ground = behind(element);
@@ -72,12 +77,19 @@ function readText(skip) {
 const openDetails = page => page.evaluate(() => document.querySelectorAll('details').forEach(item => { item.open = true; }));
 
 test('nothing a person reads is under 12 px, and running text is 16 px', async ({ page }) => {
+  test.slow();
+  for (const url of PAGES) {
+    await openPage(page, url);
+    await openDetails(page);
+    for (const width of WIDTHS) {
+      await atWidth(page, width);
+      const small = (await page.evaluate(readText)).filter(item => item.size < 12);
+      expect(small, `Text under 12 px on ${url} at ${width} px wide`).toEqual([]);
+    }
+  }
   await openHome(page);
-  await openDetails(page);
   for (const width of WIDTHS) {
     await atWidth(page, width);
-    const small = (await page.evaluate(readText, ELSEWHERE)).filter(item => item.size < 12);
-    expect(small, `Text under 12 px at ${width} px wide`).toEqual([]);
     const running = await page.locator('.hero .lede, .section-lede, .demo-description, .capability-row p, .repro-evidence-intro p, .repro-guide p, .demo-result p')
       .evaluateAll(nodes => nodes.map(node => parseFloat(getComputedStyle(node).fontSize)));
     expect(running.length).toBeGreaterThan(8);
@@ -88,13 +100,15 @@ test('nothing a person reads is under 12 px, and running text is 16 px', async (
 for (const mode of ['light', 'dark']) {
   test(`text keeps its contrast in the ${mode} theme`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: mode });
-    await openHome(page);
-    await openDetails(page);
-    await page.getByRole('button', { name: 'Run browser check', exact: true }).click();
-    const text = (await page.evaluate(readText, ELSEWHERE)).filter(item => !item.decoration);
-    expect(text.length).toBeGreaterThan(80);
-    const faint = text.filter(item => item.contrast < (item.size >= 24 || (item.bold && item.size >= 18.66) ? 3 : 4.5));
-    expect(faint, 'Text without enough contrast').toEqual([]);
+    for (const [url, least] of [['/', 400], ['/example.html?paper=cgcnn', 100], ['/example.html?paper=none', 20]]) {
+      await openPage(page, url);
+      await openDetails(page);
+      if (url === '/') await page.getByRole('button', { name: 'Run browser check', exact: true }).click();
+      const text = (await page.evaluate(readText)).filter(item => !item.decoration);
+      expect(text.length, url).toBeGreaterThan(least);
+      const faint = text.filter(item => item.contrast < (item.size >= 24 || (item.bold && item.size >= 18.66) ? 3 : 4.5));
+      expect(faint, `Text without enough contrast on ${url}`).toEqual([]);
+    }
   });
 }
 
@@ -113,6 +127,37 @@ test('the page never scrolls sideways and keeps a margin beside its text', async
       await expect.poll(async () => (await box()).extra, { message: `${url} scrolls sideways at ${width} px` }).toBeLessThanOrEqual(1);
       expect((await box()).left, `Left margin of ${url} at ${width} px`).toBeGreaterThanOrEqual(16);
     }
+  }
+});
+
+// A phone zooms out when a page is too wide, even for one moment, and then loses its place.
+test('the page is never wider than the screen, from its first drawing on', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.widest = 0;
+    const look = () => { window.widest = Math.max(window.widest, document.documentElement.scrollWidth); };
+    new MutationObserver(look).observe(document, { childList: true, subtree: true, attributes: true });
+  });
+  for (const motion of ['no-preference', 'reduce']) {
+    await page.emulateMedia({ reducedMotion: motion });
+    for (const width of [320, 390, 620]) {
+      await atWidth(page, width);
+      await openHome(page);
+      await expect(page.locator('.paper-trace-chart')).toBeAttached();
+      expect(await page.evaluate(() => window.widest), `Widest moment at ${width} px`).toBeLessThanOrEqual(width);
+    }
+  }
+});
+
+test('a page whose program never arrives says so, and only then', async ({ page }) => {
+  const message = page.getByText('This page has not loaded completely.', { exact: false });
+  await openHome(page);
+  await expect(message).toHaveCount(0);
+  await page.route('**/assets/*.js', route => route.abort());
+  for (const url of PAGES) {
+    await page.goto(url);
+    await expect(message).toBeHidden();
+    await expect(message).toBeVisible();
+    await expect(page.getByRole('link', { name: /on GitHub$/ })).toBeVisible();
   }
 });
 
@@ -195,11 +240,23 @@ test('the skip link is the first stop and passes the navigation', async ({ page 
 
 test('the first paint follows the system, before any script has run', async ({ page }) => {
   await page.route('**/assets/*.js', route => route.abort());
-  for (const [scheme, colour] of [['dark', DARK], ['light', LIGHT]]) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.goto('/');
-    expect(await background(page), `${scheme} system, no script`).toBe(colour);
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(scheme);
+  for (const url of PAGES) {
+    for (const [scheme, colour] of [['dark', DARK], ['light', LIGHT]]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(url);
+      expect(await background(page), `${url}, ${scheme} system, no script`).toBe(colour);
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(scheme);
+    }
+  }
+});
+
+test('a saved theme is on the first paint, before the page program arrives', async ({ page }) => {
+  await page.route('**/assets/*.js', route => route.abort());
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.addInitScript(() => localStorage.setItem('p2b-mode', 'dark'));
+  for (const url of PAGES) {
+    await page.goto(url);
+    expect(await background(page), url).toBe(DARK);
   }
 });
 
@@ -262,8 +319,8 @@ test('commands stay clear of the copy button at every width', async ({ page }) =
   await page.locator('.demo-reproduce > summary').click();
   for (const width of WIDTHS) {
     await atWidth(page, width);
-    const problems = await page.locator('.code-block').evaluateAll((blocks, skip) => blocks
-      .filter(block => !block.closest(skip) && block.getClientRects().length).flatMap(block => {
+    const problems = await page.locator('.code-block').evaluateAll(blocks => blocks
+      .filter(block => block.getClientRects().length).flatMap(block => {
         const button = block.querySelector('button').getBoundingClientRect();
         const range = document.createRange();
         range.selectNodeContents(block.querySelector('.command'));
@@ -273,7 +330,7 @@ test('commands stay clear of the copy button at every width', async ({ page }) =
         if (lines.some(line => line.right > button.left + 1 && line.left < button.right - 1 && line.bottom > button.top + 1 && line.top < button.bottom - 1)) bad.push('text under the button');
         if (lines.some(line => line.right > edge.right + 1)) bad.push('text cut at the edge');
         return bad.map(problem => problem + ': ' + block.textContent.slice(0, 50));
-      }), ELSEWHERE);
+      }));
     expect(problems, `Copy boxes at ${width} px wide`).toEqual([]);
   }
 });
@@ -326,7 +383,8 @@ test('reduced motion and print show the whole page at once', async ({ page }) =>
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.reload();
   await expect(page.locator('#install')).toBeAttached();
-  await pause(page, 400);
+  // Something has to be held back on the screen, or the next check would prove nothing.
+  await expect.poll(async () => (await unseen(page, 'page')).length, { message: 'Held back below the window' }).toBeGreaterThan(5);
   await page.emulateMedia({ media: 'print' });
   expect(await unseen(page, 'page'), 'Hidden in print').toEqual([]);
 });
@@ -360,28 +418,35 @@ test('a link to any section opens there, just below the navigation', async ({ pa
   }
 });
 
-test('keyboard focus is visible and never behind the navigation', async ({ page }) => {
+test('the keyboard reaches everything from top to bottom, with a visible focus', async ({ page }) => {
   test.slow();
   await openHome(page);
-  await page.evaluate(skip => {
-    window.stops = [];
-    document.addEventListener('focusin', () => requestAnimationFrame(() => {
+  const stops = [];
+  // One stop at a time: the page has drawn before it is measured, so none is skipped.
+  while (stops.length < 300 && !stops.at(-1)?.last) {
+    await page.keyboard.press('Tab');
+    stops.push(await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => {
       const node = document.activeElement;
-      if (node === document.body || node.closest(skip)) return;
-      const style = getComputedStyle(node);
+      // A choice hidden inside its label shows the focus on the label.
+      const rings = [node, node.closest('label')].filter(Boolean).map(item => getComputedStyle(item));
       const box = node.getBoundingClientRect();
       const bar = document.querySelector('.nav').getBoundingClientRect();
-      window.stops.push({
-        name: (node.className + ' ' + node.textContent).slice(0, 60),
-        ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2,
+      done({
+        name: (node.tagName + ' ' + node.className + ' ' + node.textContent).slice(0, 60),
+        place: node.closest('section[id], header, footer, nav')?.id || '',
+        ring: rings.some(style => style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2),
+        away: box.bottom <= 0 || box.top >= innerHeight,
         covered: !node.closest('.nav, .skip-link') && box.top < bar.bottom - 1 && box.bottom > 0 && box.height < innerHeight / 2,
+        last: node === [...document.querySelectorAll('.footer a')].at(-1),
       });
-    }));
-  }, ELSEWHERE);
-  for (let step = 0; step < 66; step += 1) await page.keyboard.press('Tab');
-  const stops = await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(window.stops)))));
-  expect(stops.length).toBeGreaterThan(25);
+    })))));
+  }
+  expect(stops.at(-1).last, 'Reached the last link of the page').toBe(true);
+  const sections = await page.locator('section[id]').evaluateAll(nodes => nodes.map(node => node.id));
+  const order = [...new Set(stops.map(stop => stop.place).filter(place => sections.includes(place)))];
+  expect(order, 'Sections in the order of the page, except those without a control').toEqual(sections.filter(id => id !== 'capabilities'));
   expect(stops.filter(stop => !stop.ring), 'No visible focus').toEqual([]);
+  expect(stops.filter(stop => stop.away), 'Focus outside the window').toEqual([]);
   expect(stops.filter(stop => stop.covered), 'Focus behind the navigation').toEqual([]);
 });
 

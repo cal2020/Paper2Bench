@@ -82,7 +82,7 @@ function CheckerDemoContent({ demo }) {
               <p className="check-source">{!choice.kind ? 'The check ties the line to this sentence.' : quoted ? 'The check quotes this sentence.' : 'Shown for comparison. The check quoted no sentence.'}</p>
             </figure>
           </div>
-          <CheckerVerdict choice={choice} />
+          <CheckerVerdict choice={choice} requirements={demo.requirements} />
           <details className="check-full">
             <summary>Read the whole paper and this draft</summary>
             <div className="check-texts">
@@ -105,8 +105,9 @@ function CheckerDemoContent({ demo }) {
   );
 }
 
-function CheckerVerdict({ choice }) {
+function CheckerVerdict({ choice, requirements }) {
   const { findings, summary, covered_by: covered, outcome } = choice;
+  const named = findings.map(finding => /REQ-\d+/.exec(finding.message)).filter(Boolean).map(([name]) => name)[0];
   return (
     <div className="check-verdict" aria-live="polite" aria-atomic="true">
       <h3>What the check said, as recorded</h3>
@@ -117,7 +118,8 @@ function CheckerVerdict({ choice }) {
         </li>
       ))}</ul>}
       {outcome === 'error' && <p>An error blocks the draft until it is fixed.</p>}
-      {outcome === 'warning' && <p>A warning does not block the draft. It asks a person to look.</p>}
+      {outcome === 'warning' && <p>Do not skip a warning: the mistake here is real. A warning does not block the draft, because this kind of finding has been wrong too often or is too little tested. A person has to compare the draft with the paper.</p>}
+      {named && <p className="check-named">{named} is one of the {requirements} requirements listed for this paper.</p>}
       {outcome === 'clean' && <React.Fragment>
         <p className="check-silent">Nothing. No error and no warning.</p>
         <p>The check tied {summary.statements_supported} numbers and names in this draft to sentences of the paper, and found {summary.critical_requirements_reflected} of the {summary.critical_requirements} critical requirements in it.</p>
@@ -170,6 +172,8 @@ function CheckerText({ text, changed, planted }) {
 function CheckerMeasured({ measured }) {
   const { others } = measured;
   const { plain, loose } = measured.correct_plans;
+  const { facts, wording } = measured;
+  const errors = facts.error + wording.error, warnings = facts.warning + wording.warning;
   const rows = [
     ['facts', 'wrong or missing facts: numbers, names, references, leaked results, missing steps'],
     ['wording', 'changes of words: a reversed meaning, another method, another metric'],
@@ -178,8 +182,8 @@ function CheckerMeasured({ measured }) {
     <div className="check-measured reveal">
       <div>
         <h3>How far to trust it</h3>
-        <p>The check was later tuned on the paper above, so those examples show how it works, not how often it is right. {measured.independent
-          ? `The best estimate is ${checkerRounds(measured.rounds)}: ${measured.papers} invented papers with ${measured.planted} planted mistakes, by an author who had never seen the check.`
+        <p>The check was tuned on the paper above, so those examples show how it works, not how often it is right. {measured.independent
+          ? `The best estimate comes from ${checkerRounds(measured.rounds)} of testing: ${measured.papers} invented papers with ${measured.planted} planted mistakes, by an author who had never seen the check. It flagged ${errors + warnings} of the ${measured.planted} mistakes and missed the other ${facts.missed + wording.missed}.`
           : `These counts come from ${checkerRounds(measured.rounds)}: ${measured.papers} invented papers it had never seen, with ${measured.planted} planted mistakes. The papers had the same author as the check, so expect worse on a paper by somebody else.`}</p>
         <table>
           <caption>What the check did with each planted mistake</caption>
@@ -191,7 +195,8 @@ function CheckerMeasured({ measured }) {
           <thead><tr><th scope="col">Correct plans</th><th scope="col">Blocked</th><th scope="col">False errors</th></tr></thead>
           <tbody>{[['plain', plain, 'worded plainly'], ['loose', loose, 'worded loosely']].map(([wording, plans, words]) => <tr key={wording} data-kind={wording}><th scope="row"><strong>{plans.plans}</strong> {words}</th><td>{plans.blocked} of {plans.plans}</td><td>{plans.false_errors}</td></tr>)}</tbody>
         </table>
-        <p className="check-note">{others && <CheckerOtherRounds others={others} independent={measured.independent} />} Each round scored the check as it stood then. Drafts from a real model have not been measured. <a className="text-link" href={window.P2B_RELEASE.repository + '/blob/main/examples/draft-checker/README.md'} target="_blank" rel="noreferrer">How this was measured ↗</a></p>
+        {measured.independent && <p>{warnings > errors && `Of the mistakes it caught, ${warnings} drew only a warning and ${errors} an error. So read every warning. `}Almost every correct plan drew warnings too. A warning is a reason to compare the draft with the paper, not proof of a mistake.</p>}
+        <p className="check-note">{others && <CheckerOtherRounds others={others} independent={measured.independent} />} Each round scored the check as it stood then. It has changed since, and the present version has not been tried on new papers. Drafts from a real model have not been measured. <a className="text-link" href={window.P2B_RELEASE.repository + '/blob/main/examples/draft-checker/README.md'} target="_blank" rel="noreferrer">How this was measured ↗</a></p>
       </div>
       <div>
         <h3>Check a draft of your own</h3>

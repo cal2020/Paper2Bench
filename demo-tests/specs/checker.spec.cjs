@@ -80,7 +80,9 @@ test('what an error and a warning mean follows the recorded severity', async ({ 
     const severities = choice.findings.map(finding => finding.severity);
     expect(choice.outcome).toBe(severities.includes('error') ? 'error' : 'warning');
     await expect(verdict.getByText('An error blocks the draft', { exact: false })).toHaveCount(choice.outcome === 'error' ? 1 : 0);
-    await expect(verdict.getByText('It asks a person to look.', { exact: false })).toHaveCount(choice.outcome === 'warning' ? 1 : 0);
+    await expect(verdict.getByText('Do not skip a warning', { exact: false })).toHaveCount(choice.outcome === 'warning' ? 1 : 0);
+    const [named] = /REQ-\d+/.exec(choice.findings.map(finding => finding.message).join(' ')) || [];
+    if (named) await expect(verdict).toContainText(`${named} is one of the ${record.requirements} requirements listed for this paper.`);
   }
 });
 
@@ -194,7 +196,8 @@ async function expectMeasured(section, { independent, lead, others }) {
     await expect(row.locator('td')).toHaveText([`${numbers.blocked} of ${numbers.plans}`, String(numbers.false_errors)]);
   }
   await expect(measured.getByRole('columnheader')).toHaveText(['Planted mistakes', 'Error', 'Warning', 'Missed', 'Correct plans', 'Blocked', 'False errors']);
-  if (independent) await expect(intro).toContainText('by an author who had never seen the check');
+  const total = outcome => lead.facts[outcome] + lead.wording[outcome];
+  if (independent) await expect(intro).toContainText(`by an author who had never seen the check. It flagged ${total('error') + total('warning')} of the ${lead.planted} mistakes and missed the other ${total('missed')}.`);
   else await expect(intro).toContainText('The papers had the same author as the check');
   await expect(note).toContainText('Drafts from a real model have not been measured.');
   if (!others) return;
@@ -207,7 +210,13 @@ async function expectMeasured(section, { independent, lead, others }) {
 }
 
 test('the measured numbers on the page are those of the recorded rounds', async ({ page }) => {
-  await expectMeasured(await open(page), arranged(rounds));
+  const section = await open(page), parts = arranged(rounds);
+  await expectMeasured(section, parts);
+  if (!parts.independent) return;
+  const { facts, wording } = parts.lead, plans = rounds.filter(file => file.author === 'independent').flatMap(file => file.faithful);
+  expect(plans.filter(plan => plan.warnings > 0).length / plans.length, 'Almost every correct plan drew a warning').toBeGreaterThanOrEqual(0.9);
+  await expect(section.locator('.check-measured')).toContainText('Almost every correct plan drew warnings too.');
+  await expect(section.locator('.check-measured')).toContainText(`${facts.warning + wording.warning} drew only a warning and ${facts.error + wording.error} an error. So read every warning.`);
 });
 
 // Both ways of leading the section, whichever round files exist. The relabelled round is made up for this test.

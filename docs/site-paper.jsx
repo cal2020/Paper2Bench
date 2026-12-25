@@ -48,7 +48,7 @@ function RealPaperStudyContent({ study }) {
 
       <div className="paper-intro reveal">
         <div>
-          {last && <p className="paper-finding">After {paperNumber(last.step, 0)} steps on one small test problem, Adam was still at the worst answer and AMSGrad had reached the best: {paperNumber(last.adam_average_regret, 3)} average extra loss per step against {paperNumber(last.amsgrad_average_regret, 3)}.</p>}
+          {last && <p className="paper-finding">After {paperNumber(last.step, 0)} steps on one small test problem, Adam was still at the worst answer and AMSGrad was almost at the best: {paperNumber(last.adam_average_regret, 3)} average extra loss per step against {paperNumber(last.amsgrad_average_regret, 3)}.</p>}
           <p className="paper-plain">Adam and AMSGrad are two rules that adjust a number, step by step, to make a loss smaller. The paper builds a problem on purpose where Adam goes wrong, and this run checks that one problem. Extra loss is the loss above that of the best fixed answer. The receipt calls it average regret.</p>
         </div>
         <aside className="paper-scope-box" aria-label="Limits of this finding">
@@ -80,7 +80,7 @@ function RealPaperStudyContent({ study }) {
       {folder && <p className="paper-pin-note reveal">The task link opens the reviewed revision <code>{PAPER_REVIEWED_REVISION.slice(0, 12)}</code>, not the moving <code>main</code> branch.</p>}
 
       <div className="paper-assurance reveal">
-        <h3>Every limit stays visible.</h3>
+        <h3>The limits of this run.</h3>
         <ul>{(Array.isArray(study.limitations) ? study.limitations : []).map((limit, i) => <li key={i}>{limit}</li>)}{study.assurance?.scientific_scope && <li>{study.assurance.scientific_scope}</li>}</ul>
         <details><summary>Read how the receipt describes the review</summary>
           <p>{authoring.review || 'Model-generated authoring artifacts are drafts. The executed method and protocol require a separate source and implementation review.'}</p>
@@ -94,23 +94,23 @@ function RealPaperStudyContent({ study }) {
   );
 }
 
-// "Did we implement Paper2Bench?" has two meanings with different answers. Both stay on the page, side by side.
+// A reader could take this section for a result of the original project's benchmark. What ran and what did not stand side by side.
 function PaperScopes({ authoring, execution }) {
   const runs = Array.isArray(execution.children) ? execution.children.length : 0;
   return (
     <div className="paper-scopes reveal" role="group" aria-labelledby="paper-scopes-title">
-      <h3 id="paper-scopes-title">“Did we implement Paper2Bench?” can mean two things.</h3>
+      <h3 id="paper-scopes-title">What was run here, and what was not.</h3>
       <div className="paper-scope-pair">
         <div data-testid="paper-scope-upstream">
           <span className="paper-evidence-label is-absent">Not run</span>
-          <h4>The upstream suite of 121 tasks</h4>
-          <p>This is the benchmark of the original project. It was not run here, and nothing on this page is a result from it.</p>
-          <a className="text-link" href={window.P2B_RELEASE.upstream} target="_blank" rel="noreferrer">See the upstream project ↗</a>
+          <h4>The benchmark suite of the original project</h4>
+          <p>Paper2Bench extends an earlier project with its own benchmark suite. That suite was not run here, and nothing on this page is a result from it.</p>
+          <a className="text-link" href={window.P2B_RELEASE.upstream} target="_blank" rel="noreferrer">See the original project ↗</a>
         </div>
         <div data-testid="paper-scope-case-study">
           <span className="paper-evidence-label is-recorded">Recorded evidence</span>
-          <h4>This repository’s own Appendix A case study</h4>
-          <p>{paperNumber(authoring.model_calls, 0)} local model calls wrote the draft. After a review, a finite run of {paperNumber(execution.steps, 0)} steps was repeated {runs} times, each in a fresh container.</p>
+          <h4>One experiment from this paper’s Appendix A</h4>
+          <p>{paperNumber(authoring.model_calls, 0)} local model calls wrote the draft. After an automated review, a run of {paperNumber(execution.steps, 0)} steps was repeated {runs} times, each in a fresh container.</p>
           <a className="text-link" href={PAPER_RECEIPT} target="_blank" rel="noreferrer">Open the receipt ↗</a>
         </div>
       </div>
@@ -190,7 +190,9 @@ function PaperKey({ series }) {
 function RecordedPaperChart({ checkpoints }) {
   const [metric, setMetric] = React.useState('position');
   const [chosen, setChosen] = React.useState(Math.max(0, checkpoints.length - 1));
-  const [width, setWidth] = React.useState(640);
+  // A guess that fits the screen. A wider first drawing would widen the page just when the browser looks for the
+  // section in the address, and a phone would then stop well short of it.
+  const [width, setWidth] = React.useState(() => Math.max(200, Math.min(640, document.documentElement.clientWidth - 70)));
   const frame = React.useRef(null);
   const plottable = name => checkpoints.length > 1 && checkpoints.every(point => PAPER_VIEWS[name].keys.every(key => Number.isFinite(point[key])));
   const drawn = plottable(metric);
@@ -241,7 +243,7 @@ function RecordedPaperChart({ checkpoints }) {
       {heading}
       <p className="paper-chart-text">{view.text}</p>
       <div className="paper-checkpoint-values" aria-live="polite" aria-atomic="true">
-        <span className="paper-readout-step">After <strong>{paperNumber(selected.step, 0)}</strong> steps</span>
+        <span className="paper-readout-step">{metric === 'position' ? 'At step ' : 'Average over steps 1 to '}<strong>{paperNumber(selected.step, 0)}</strong></span>
         {names.map((name, i) => <span key={name}><PaperKey series={i} />{name} <strong>{paperFixed(selected[view.keys[i]])}</strong></span>)}
       </div>
       <figure className="paper-figure" ref={frame}>

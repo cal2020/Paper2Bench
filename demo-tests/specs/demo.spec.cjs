@@ -145,7 +145,7 @@ test('CGCNN detail preserves the draft warning and paper walkthrough', async ({ 
   await page.goto('/example.html?paper=cgcnn');
   await expect(page.getByRole('heading', { name: 'CGCNN', exact: true })).toBeVisible();
   await expect(page.getByText('Illustrative paper draft.', { exact: true })).toBeVisible();
-  await expect(page.getByText('This upstream-derived content has not been validated as a reproduction', { exact: false })).toBeVisible();
+  await expect(page.getByText('has not been validated as a reproduction of the published paper', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: '02 Decompose the science' }).click();
   await expect(page.getByRole('button', { name: '02 Decompose the science' })).toHaveClass(/active/);
   await expect(page.getByText('CGCNN · illustrative draft', { exact: true })).toBeVisible();

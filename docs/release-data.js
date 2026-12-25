@@ -13,7 +13,7 @@ window.P2B_RELEASE = Object.freeze({
       paradigm: 'Numerical method · no foundation model',
       description: 'Fit y = ax + b to four training pairs, then compute three held-out predictions. The browser check mirrors this tiny example; the recorded Python submission was separately executed in Docker.',
       stages: ['Fit four training pairs', 'Predict held-out values', 'Recompute mean squared error'],
-      facts: [['Training pairs', '(0, 1), (1, 3), (2, 5), (3, 7)'], ['Held-out inputs', '4, 5, 10'], ['Recorded Docker result', 'MSE 0 · cleanup confirmed']],
+      facts: [['Training pairs', '(0, 1), (1, 3), (2, 5), (3, 7)'], ['Held-out inputs', '4, 5, 10'], ['Recorded Docker result', 'MSE 0']],
       command: 'paper2bench execute --task examples/tasks/linear-fit/task_manifest.json --evaluation-bundle examples/tasks/linear-fit/curator_manifest.json --evaluation-profile method_output/v1',
       source: 'examples/tasks/linear-fit/solution.py',
       button: 'Run browser check',

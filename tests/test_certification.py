@@ -184,3 +184,15 @@ def test_existing_receipt_cannot_be_overwritten_after_new_calls(tmp_path, monkey
 def test_wrong_role_is_rejected_without_calls():
     with pytest.raises(ValueError, match="roles"):
         certification.certify_runtime(profile(), roles=["judge"])
+
+
+@pytest.mark.parametrize("provider", ["ollama", "openai_compatible"])
+@pytest.mark.parametrize("model", ["large:120b-cloud", "large:cloud", "Large:Cloud"])
+def test_hosted_model_behind_a_local_server_needs_cloud_authorization(provider, model, monkeypatch):
+    cfg = profile("http://127.0.0.1:11434", provider=provider)
+    cfg["models"]["local"]["model"] = model
+    cfg["policy"] = {"data_egress": "allow"}
+    monkeypatch.setattr(certification, "chat", lambda *a, **k: pytest.fail("Hosted request dispatched"))
+    report = certification.certify_runtime(cfg)
+    assert report["status"] == "blocked" and report["model_calls"] == 0
+    assert report["probes"][0]["error_code"] == "policy_denied"

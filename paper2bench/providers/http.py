@@ -5,6 +5,7 @@ import http.client
 import ipaddress
 import math
 import queue
+import re
 import socket
 import threading
 import time
@@ -164,6 +165,12 @@ def _unique_object(pairs):
     return result
 
 
+def _wait_hint(headers) -> str:
+    """The wait a provider asks for. Only a plain number is passed on."""
+    value = ((headers and headers.get("Retry-After")) or "").strip()
+    return f"; it asks to wait {int(value)} seconds" if re.fullmatch(r"[0-9]{1,5}", value) else ""
+
+
 def _post_json(ref: ModelRef, url: str, payload: dict, headers: dict) -> tuple[dict, str | None]:
     deadline = time.monotonic() + ref.timeout_seconds
     if not _TRANSPORT_SLOTS.acquire(timeout=max(0, deadline - time.monotonic())):
@@ -244,18 +251,18 @@ def _perform_post(ref: ModelRef, url: str, payload: dict, headers: dict, state: 
                 raise ProviderError("malformed_response", "provider response ended before its declared length")
             identity = response.headers.get("x-request-id") or response.headers.get("request-id")
     except error.HTTPError as exc:
-        status = exc.code
+        status, wait = exc.code, _wait_hint(exc.headers)
         exc.close()
         if status in {301, 302, 303, 307, 308}:
             raise ProviderError("policy_denied", "provider redirects are not permitted") from None
         if status in {401, 403}:
             raise ProviderError("authentication", f"provider authentication failed (HTTP {status})") from None
         if status == 429:
-            raise ProviderError("rate_limit", "provider rate limit reached", retryable=True) from None
+            raise ProviderError("rate_limit", "provider rate limit reached" + wait, retryable=True) from None
         if status == 404:
             raise ProviderError("unavailable_model", "provider endpoint or model is unavailable") from None
         if status >= 500:
-            raise ProviderError("unavailable", f"provider returned HTTP {status}; request outcome may be unknown", outcome_unknown=True) from None
+            raise ProviderError("unavailable", f"provider returned HTTP {status}; request outcome may be unknown{wait}", outcome_unknown=True) from None
         raise ProviderError("invalid_request", f"provider rejected request (HTTP {status})") from None
     except (TimeoutError, socket.timeout):
         raise ProviderError("timeout", "provider request timed out; completion and billing may be unknown", outcome_unknown=True) from None
@@ -293,7 +300,7 @@ class TextHTTPAdapter:
     def validate_request(self, ref: ModelRef, messages: list[dict], *, max_tokens: int, temperature: float, api_key: str | None = None) -> None:
         if ref.provider != self.provider:
             raise ProviderError("invalid_request", "model binding does not belong to this adapter")
-        if api_key is not None and (not isinstance(api_key, str) or len(api_key) > 16384 or any(ord(c) < 32 for c in api_key)):
+        if api_key is not None and (not isinstance(api_key, str) or len(api_key) > 16384 or not api_key.isascii() or any(ord(c) < 32 or ord(c) == 127 for c in api_key)):
             raise ProviderError("authentication", "provider credential has an invalid shape")
         if any(self.capabilities().get(name) != "supported" for name in ref.required_capabilities):
             raise ProviderError("unsupported_capability", "required capability is not implemented by this text adapter")
@@ -364,8 +371,9 @@ class TextHTTPAdapter:
             if not isinstance(message, dict) or message.get("tool_calls"):
                 raise ProviderError("unsupported_capability", "Ollama output requires unsupported tool handling")
             content = message.get("content")
-            finish = data.get("done_reason", "stop")
             input_tokens, output_tokens = _usage(data.get("prompt_eval_count")), _usage(data.get("eval_count"))
+            # Older servers give no reason. Then only the count shows a cut answer.
+            finish = data.get("done_reason", "length" if (output_tokens or 0) >= max_tokens else "stop")
         elif self.provider == "anthropic":
             blocks = data.get("content")
             if not isinstance(blocks, list) or any(not isinstance(b, dict) or b.get("type") not in {"text", "thinking", "redacted_thinking"} or (b.get("type") == "text" and not isinstance(b.get("text"), str)) for b in blocks):

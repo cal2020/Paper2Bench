@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
+from . import generation
 from .journal import JournalError
 from .mcp_server import redact
 
@@ -364,7 +365,7 @@ def _advise_scientific(run, quiet):
     return what + check, [RETRY]
 
 
-def _advise_authoring(run, quiet):
+def _advise_authoring(run, quiet, software):
     """Model calls. Only the Python entry point saves its steps, so only those runs can be resumed."""
     state, (_, _, reason, error) = run["state"], _outcome(run)
     saved = isinstance(run["spec"].get("generation"), dict)
@@ -387,6 +388,8 @@ def _advise_authoring(run, quiet):
                 "Check the usage page of your provider, then start the command again."), []
     what = f"Nothing was recorded for {_hours(quiet)}, so the program that ran it has probably ended." if state in ACTIVE else "The run stopped before it finished."
     if saved and (state in ACTIVE or reason == "authoring_checkpoint_recovered" or error in _KNOWN_END):
+        if run["spec"]["generation"].get("pipeline_sha256") != software():
+            return f"{what} Paper2Bench has changed since then, so it cannot continue. Start the command again.", []
         return f"{what} Try again: finished steps are kept.", [RETRY]
     return f"{what} It cannot continue, so start the command again.", []
 
@@ -395,7 +398,17 @@ def _hours(quiet):
     return f"{quiet:.0f} hours" if quiet < 48 else f"{quiet / 24:.0f} days"
 
 
-def _advise(run, runs, now):
+def _scorer_changed(spec):
+    """Whether the installed scorers are not those that the run recorded. Then resume and reproduce both refuse it."""
+    from .evaluation.science import SCIENTIFIC_EVALUATOR_PROTOCOL
+    from .methods import SCORER_PROTOCOLS
+    if spec.get("kind") == "scientific":
+        return (spec.get("scientific_evaluator_protocol") != SCIENTIFIC_EVALUATOR_PROTOCOL
+                or spec.get("scorer_protocol") != SCORER_PROTOCOLS.get(_key(spec.get("scorer"))))
+    return spec.get("evaluation_bundle") is not None and spec.get("scorer_protocol") not in SCORER_PROTOCOLS.values()
+
+
+def _advise(run, runs, now, software):
     """One plain sentence or two, and the commands that this state accepts."""
     kind, state = run["spec"].get("kind"), run["state"]
     parent = runs.get(_key(run["spec"].get("parent_run")))
@@ -404,12 +417,15 @@ def _advise(run, runs, now):
     if state == "cancelled":
         return None, [], parent
     quiet = _silence(run, now) if state in ACTIVE else None
-    sentence, actions = (_advise_authoring(run, quiet) if kind == "authoring" else _advise_scientific(run, quiet) if kind == "scientific"
+    sentence, actions = (_advise_authoring(run, quiet, software) if kind == "authoring" else _advise_scientific(run, quiet) if kind == "scientific"
                          else _advise_execution(run, parent, quiet))
     selection = run["spec"].get("executor_config")
     if isinstance(selection, dict) and selection.get("backend") == "injected" and sentence and {RETRY, CHECK, FRESH} & set(actions):
         # The command line cannot rebuild a worker that a program supplied, and refuses.
         return f"{sentence} Do that in the Python program that started it, because it supplied its own worker.", [], parent
+    if kind != "authoring" and {RETRY, FRESH} & set(actions) and _scorer_changed(run["spec"]):
+        return (f"{sentence} The scorer has changed since this run, so use paper2bench execute to run it again.",
+                [action for action in actions if action not in (RETRY, FRESH)], parent)
     return sentence, actions, parent
 
 
@@ -521,13 +537,14 @@ def build_runs(journal, *, generated_at, name) -> dict:
     with open_record(getattr(journal, "path", journal)) as db:
         records = _load(db)
     now, folder, runs, by_state = _seconds(generated_at), _shell(name), [], {}
+    software = lru_cache(maxsize=1)(lambda: generation.pipeline_identity())      # Hashes the package, so at most once.
     for run in records.values():
         times = [value for value in (run["created"], run["updated"], *(event["at"] for event in run["events"][:1])) if value is not None]
         run["created"] = times[0] if times else 0
         run["updated"] = run["created"] if run["updated"] is None else run["updated"]
     for run in records.values():
         state = _label(run["state"]) or "unknown"
-        attention, actions, parent = _advise(run, records, now)
+        attention, actions, parent = _advise(run, records, now, software)
         by_state[state] = by_state.get(state, 0) + 1
         runs.append({
             "id": _label(run["id"]) or "unknown", "kind": _label(run["spec"].get("kind")) or "unknown", "state": state, "active": state in ACTIVE,

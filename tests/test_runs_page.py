@@ -629,6 +629,11 @@ def test_a_drafting_run_keeps_its_finished_steps(tmp_path, monkeypatch, capsys):
     facts = {item["label"]: item["value"] for item in run["facts"]}
     assert facts["Task"] == "study" and facts["Model"] == "fixture-model" and facts["Runtime profile"] == "generation-fixture"
     assert [item["label"] for item in run["commands"]] == ["Show this run", "Try again"]
+    with monkeypatch.context() as patch:
+        patch.setattr("paper2bench.generation.pipeline_identity", lambda: "b" * 64)
+        changed = find(folder, record["id"])
+        assert changed["attention"] == "The run stopped before it finished. Paper2Bench has changed since then, so it cannot continue. Start the command again."
+        assert [item["label"] for item in changed["commands"]] == ["Show this run"] and refused("resume", run, folder, monkeypatch, capsys)
     stranded_attempt(tmp_path, record["id"])
     run = find(folder, record["id"], at=later())
     assert run["attention"].endswith("has probably ended. Try again: finished steps are kept.")
@@ -761,3 +766,15 @@ def test_a_pipe_that_closes_early_and_a_narrow_character_set(tmp_path, encoding)
     assert json.loads(done.stdout)["runs"][0]["facts"][0]["value"] == "課題/task_manifest.json"
     table = subprocess.run(words, capture_output=True, env=environment, check=True)
     assert table.stderr == b"" and b"\x1b" not in table.stdout
+
+
+@pytest.mark.parametrize("protocol", [False, True])
+def test_a_changed_scorer_needs_a_fresh_start(tmp_path, monkeypatch, capsys, protocol):
+    from paper2bench.methods import SCORER_PROTOCOLS
+    folder, ident = protocol_run(tmp_path, Worker(breaks="check 3")) if protocol else (tmp_path / "runs", execute(tmp_path / "runs", Worker("failed")))
+    assert "scorer" not in find(folder, ident)["attention"]
+    monkeypatch.setitem(SCORER_PROTOCOLS, "linear_predictions/v1", "a later protocol")
+    run = find(folder, ident)
+    assert run["attention"].endswith("The scorer has changed since this run, so use paper2bench execute to run it again.")
+    assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run"]
+    assert refused("resume", run, folder, monkeypatch, capsys) and refused("reproduce", run, folder, monkeypatch, capsys)

@@ -75,6 +75,13 @@ def test_a_plan_that_mentions_the_marker_does_not_end_the_run(monkeypatch, tmp_p
     assert result.status == "completed" and result.turns == 3
 
 
+@pytest.mark.parametrize("unclosed", ["```python\nprint('FINAL CONCLUSION:', value)\n", "Print it.\n``` py\nprint('FINAL CONCLUSION:', value)",
+                                      "```python\nprint(1)\n```\nThen:\n```python\nprint('FINAL CONCLUSION:', value)\n"])
+def test_code_in_a_block_that_was_never_closed_is_no_conclusion(monkeypatch, tmp_path, unclosed):
+    result, _ = run(monkeypatch, tmp_path, Worker(), ["```python\nvalue = 1\n```", unclosed, "FINAL CONCLUSION: It is 1."])
+    assert (result.conclusion, result.status, result.turns) == ("It is 1.", "completed", 3)
+
+
 @pytest.mark.parametrize("final", ["FINAL CONCLUSION: It is 1.", "**FINAL CONCLUSION:** It is 1.", "## FINAL CONCLUSION:\nIt is 1.",
                                    "**FINAL CONCLUSION**: It is 1.", "The run is complete. FINAL CONCLUSION: It is 1."])
 def test_ordinary_ways_to_write_the_conclusion_are_read(monkeypatch, tmp_path, final):

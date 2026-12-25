@@ -76,7 +76,8 @@ def extract_ground_truth_conclusion(
     return response.content.strip()
 
 
-_CODE_BLOCK = re.compile(r"```[ \t]*(?:python3?|py)[ \t]*\r?\n(.*?)```", re.DOTALL | re.IGNORECASE)
+_CODE_START = r"```[ \t]*(?:python3?|py)[ \t]*\r?\n"
+_CODE_BLOCK = re.compile(_CODE_START + r"(.*?)```", re.DOTALL | re.IGNORECASE)
 
 
 def _extract_code_blocks(text: str) -> list[str]:
@@ -96,6 +97,8 @@ def _extract_conclusion(text: str, *, code_has_run: bool = True) -> Optional[str
     marker must also open a line, because a plan says "finish with FINAL CONCLUSION:".
     """
     text = _CODE_BLOCK.split(text)[-1]
+    if re.search(_CODE_START, text, re.IGNORECASE):  # A block that was never closed is still code.
+        return None
     parts = re.split(_MARKER if code_has_run else r"(?m)^[ \t>#*]*" + _MARKER, text, maxsplit=1)
     return parts[1].strip() or None if len(parts) == 2 else None
 

@@ -702,16 +702,20 @@ def _say(text, stream=None):
 def _write_page(document, target, runs_dir):
     from .bundles import atomic_bytes
     from .page import PageError, render_page
+    if not target:
+        raise ValueError("--html is empty. Name a file for the page")
     place, record = Path(target).expanduser().resolve(), Path(runs_dir).expanduser().resolve()
     if place.is_dir():
         raise ValueError(f"{target} is a folder. Name a file for the page")
+    if place.exists() and not place.is_file():      # Writing replaces what is there, which must not be a device.
+        raise ValueError(f"{target} is not a regular file. Choose another name for the page")
     if place == record or record in place.parents:
         raise ValueError("Choose a place for the page outside the runs folder. This command never writes there")
     try:
         page = render_page("runs.html", document, title=f"Runs in {document['journal']}")
     except PageError as error:
         raise ValueError(f"{error}. Use --limit to leave out older runs") from error
-    atomic_bytes(place, page.encode("utf-8"))
+    atomic_bytes(Path(target).expanduser(), page.encode("utf-8"))      # A link is replaced. What it points to stays as it is.
 
 
 def runs_command(args) -> int:
@@ -719,22 +723,23 @@ def runs_command(args) -> int:
     try:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         # Commands in the terminal name the folder as it was typed. A document that may be passed on does not.
-        name = _shared_folder(args.runs_dir) if args.json or args.html else args.runs_dir
+        paged = args.html is not None
+        name = _shared_folder(args.runs_dir) if args.json or paged else args.runs_dir
         document = build_runs(Path(args.runs_dir).expanduser() / "runs.sqlite3", generated_at=now, name=name)
         states = document["totals"]["by_state"]
         if args.state:
             document["runs"] = [run for run in document["runs"] if args.state.lower() in {run["state"], _word(run)}]     # Either name.
-        if args.json or args.html:
+        if args.json or paged:
             # Totals keep describing the whole record, so a reader can see that runs were left out.
             document["runs"] = document["runs"][:args.limit]
-        if args.html:
+        if paged:
             _write_page(document, args.html, args.runs_dir)
             count, total = len(document["runs"]), document["totals"]["runs"]
             _say(f"Wrote {args.html} with {'all ' if count == total else f'{count} of '}{total} runs. It is a snapshot: run this again for a new one.",
                  sys.stderr if args.json else None)
         if args.json:
             _say(json.dumps(document, indent=2, allow_nan=False, ensure_ascii=(sys.stdout.encoding or "").lower().replace("-", "") != "utf8"))
-        elif not args.html:
+        elif not paged:
             terminal = sys.stdout.isatty()
             width = max(60, min(120, shutil.get_terminal_size((80, 24)).columns)) if terminal else 80
             lines = _table(document, shown=args.limit or 20, width=width,

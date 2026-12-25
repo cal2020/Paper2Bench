@@ -1,6 +1,7 @@
 """The commands that write the two local pages."""
 
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -51,6 +52,44 @@ def test_the_page_never_replaces_another_output_of_the_same_call(task, tmp_path,
             main(["check-draft", "--task", str(task), "--html", str(page), *words])
         assert stopped.value.code == 2 and not same.exists()
         assert f"--html {page} is also the file for {'--output' if other == '-o' else other}; choose another name" in capsys.readouterr().err
+
+
+@pytest.fixture
+def words_for(task, tmp_path):
+    """The words of both commands that write a page, for a given place."""
+    from paper2bench.journal import RunJournal
+    RunJournal(tmp_path / "runs")
+    return {"check-draft": lambda place: ["check-draft", "--task", str(task), "-o", str(tmp_path / "check.json"), "--html", str(place)],
+            "runs": lambda place: ["runs", "--runs-dir", str(tmp_path / "runs"), "--html", str(place)]}
+
+
+@pytest.mark.parametrize("name", ["check-draft", "runs"])
+def test_a_page_never_replaces_a_device_or_a_pipe(words_for, tmp_path, name, capsys):
+    """With the rights of the superuser, as in many containers, --html /dev/null would remove that device for everyone."""
+    os.mkfifo(tmp_path / "pipe")
+    with pytest.raises(SystemExit) as stopped:
+        main(words_for[name](tmp_path / "pipe"))
+    assert stopped.value.code == 2 and (tmp_path / "pipe").is_fifo()
+    assert "is not a regular file" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["check-draft", "runs"])
+def test_a_page_takes_the_place_of_a_link_and_leaves_its_target_alone(words_for, tmp_path, name):
+    (tmp_path / "notes.txt").write_text("mine")
+    (tmp_path / "page.html").symlink_to(tmp_path / "notes.txt")
+    try:
+        main(words_for[name](tmp_path / "page.html"))
+    except SystemExit as stopped:
+        assert stopped.code in (0, 1)       # 1: the draft has findings.
+    assert (tmp_path / "notes.txt").read_text() == "mine"
+    assert not (tmp_path / "page.html").is_symlink() and page_data(tmp_path / "page.html")
+
+
+@pytest.mark.parametrize("name", ["check-draft", "runs"])
+def test_an_empty_name_for_the_page_is_not_ignored(words_for, name, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main(words_for[name](""))
+    assert stopped.value.code == 2 and "--html is empty" in capsys.readouterr().err
 
 
 def test_a_task_that_lists_the_review_page_is_refused(tmp_path):

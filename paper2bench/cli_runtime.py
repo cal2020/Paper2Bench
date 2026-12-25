@@ -400,7 +400,9 @@ def check_draft(args):
     output_file("--output", args.output, keep=inputs)
     if args.markdown:
         output_file("--markdown", args.markdown, keep=[*inputs, args.output])
-    if args.html:
+    if args.html is not None:
+        if args.html and os.path.exists(args.html) and not os.path.isfile(args.html) and not os.path.isdir(args.html):
+            raise ValueError(f"--html {args.html} is not a regular file; choose another name")      # It would be replaced, even a device.
         output_file("--html", args.html, keep=[*inputs, args.output, *([args.markdown] if args.markdown else [])])
         for option, path in (("--output", args.output), ("--markdown", args.markdown)):
             if path and Path(path).resolve() == Path(args.html).resolve():      # Neither has to exist yet.

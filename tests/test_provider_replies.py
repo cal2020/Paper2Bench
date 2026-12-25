@@ -1,7 +1,9 @@
 """Calling a model by name alone, and answers that are not what they seem."""
 import contextlib
+import http.client
 import json
 import socket
+import ssl
 import struct
 import threading
 import time
@@ -210,3 +212,13 @@ def test_half_of_a_character_pair_is_a_malformed_reply(provider, reply):
     assert caught.value.code == "malformed_response" and not caught.value.outcome_unknown
     with model_server(lambda body: (200, {}, reply("whole \U0001f920 pair"))) as (endpoint, _):
         assert ask(provider, endpoint).content == "whole \U0001f920 pair"
+
+
+def test_a_refused_certificate_is_not_called_a_stopped_server(monkeypatch):
+    def refuse(self):
+        raise ssl.SSLCertVerificationError(1, "certificate verify failed")
+    monkeypatch.setattr(http.client.HTTPSConnection, "connect", refuse)
+    with pytest.raises(ProviderError) as caught:
+        chat("gpt-4o", QUESTION, api_key="test-key")
+    assert "certificate" in str(caught.value) and "nothing was sent" in str(caught.value) and "is running" not in str(caught.value)
+    assert caught.value.not_sent and not caught.value.outcome_unknown

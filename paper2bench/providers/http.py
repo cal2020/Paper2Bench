@@ -7,6 +7,7 @@ import math
 import queue
 import re
 import socket
+import ssl
 import threading
 import time
 from urllib import error, request
@@ -275,8 +276,9 @@ def _perform_post(ref: ModelRef, url: str, payload: dict, headers: dict, state: 
         raise ProviderError("timeout", "provider request timed out; completion and billing may be unknown", outcome_unknown=True) from None
     except error.URLError as exc:
         if not state.connected:
-            raise ProviderError("unavailable_model", f"could not connect to {ref.endpoint}; nothing was sent. Check that "
-                                "the model server is running and that its address is right", not_sent=True) from None
+            advice = ("Python does not accept the certificate of that server" if isinstance(exc.reason, ssl.SSLCertVerificationError)
+                      else "Check that the model server is running and that its address is right")
+            raise ProviderError("unavailable_model", f"could not connect to {ref.endpoint}; nothing was sent. {advice}", not_sent=True) from None
         timeout = isinstance(exc.reason, (TimeoutError, socket.timeout))
         raise ProviderError("timeout" if timeout else "transport", "provider connection failed; completion and billing may be unknown", outcome_unknown=True) from None
     except OSError:

@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 import signal
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -283,6 +284,17 @@ def test_a_pdf_that_cannot_be_read_says_why(place, run, monkeypatch):
         for arguments in ("parse paper.pdf", "classify --pdf paper.pdf", "run --task-id t --pdf paper.pdf --research-question q"):
             code, _, err = run(*shlex.split(arguments))
             assert code == 2 and said in err.splitlines()[-1] and "sources" not in err.splitlines()[-1]
+
+
+def test_a_stopped_model_server_is_not_a_wrong_model_name(place, run, monkeypatch):
+    with contextlib.closing(socket.create_server(("127.0.0.1", 0))) as closed:
+        address = f"http://127.0.0.1:{closed.getsockname()[1]}"
+    (place / "runtime.yaml").write_text(json.dumps({
+        "models": {"m": {"provider": "ollama", "model": "m", "endpoint": address}}, "roles": {"author": "m"},
+        "budgets": {"authoring": {"requests": 5, "input_tokens": 100000, "output_tokens": 100000}}}))
+    monkeypatch.setattr("paper2bench.tree_parser.extract_text_from_pdf", lambda path: "text")
+    code, _, err = run("parse", "paper.pdf", "--runtime-config", "runtime.yaml")
+    assert code == 2 and f"could not connect to {address}" in err and "nothing was sent" in err and "model name" not in err
 
 
 def test_no_variant_replaces_another(place, run, monkeypatch):

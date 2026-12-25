@@ -682,7 +682,7 @@ def _explain(error, args):
         text = f"{paper} holds no text; a scanned paper needs text recognition (OCR) first"
     elif isinstance(error, ExecutionUnavailable):
         text += "; start Docker, then check with: paper2bench doctor --execution"
-    elif isinstance(error, ProviderError) and error.code in {"unavailable_model", "authentication"}:
+    elif isinstance(error, ProviderError) and error.code in {"unavailable_model", "authentication"} and not error.not_sent:
         names = [getattr(args, name) for name in ("model", "agent_model", "eval_model") if getattr(args, name, None)]
         used = "the models in the runtime profile" if args.runtime_config or os.environ.get("PAPER2BENCH_RUNTIME_CONFIG") else ", ".join(dict.fromkeys(names))
         text += f"; check the {'model name' if error.code == 'unavailable_model' else 'API key'} for {used}"

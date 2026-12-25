@@ -98,6 +98,67 @@ file was publicly served, a workflow ran, or a recording was captured. An
 HTTP redirect, challenge, or injected script is not an exact byte match.
 Record that separately instead of rewriting the response to pass the check.
 
+### Report redirects and edge changes separately
+
+The exact comparison cannot say whether a file that differs is harmless or broken.
+This report reads recorded answers, without using the network, and puts each file
+of the approved release in one class:
+
+| Result | Meaning |
+| --- | --- |
+| exact | The bytes have the SHA-256 in the manifest. |
+| redirected | One redirect to the page's own short address, such as `/example.html` to `/example`. The report also says whether the body behind it is exact or edge-modified. |
+| edge-modified | A page with every expected byte in order, plus additions. Never counted as exact. |
+| unexpected | Any other redirect, or a wrong status, content type or body. |
+| not observed | No recorded answer, a timeout, or a refused client (401, 403, 407, 429). |
+
+```bash
+python3 scripts/report_site_readback.py report \
+  --release /path/to/approved-reference/dist --manifest-sha256 MANIFEST_SHA256 \
+  --origin https://paper2bench-portable-demo.escape4242.chatgpt.site \
+  --observations observations.json --output /path/to/new-folder
+```
+
+Take `MANIFEST_SHA256` from the approved artifact, not from the Site. The output is
+`site-readback.json` and `site-readback.md`. The exit code is 0 only when nothing is
+unexpected or not observed, 1 otherwise, and 2 when the input is refused.
+
+To call a page edge-modified, the report needs its whole recorded body and the expected
+page in the release folder. It accepts only closed scripts, comments, `meta` and `link`
+tags, and blank space as additions. Anything that can move, hide or replace the page is
+unexpected, such as `base`, `http-equiv`, a stylesheet or added text. So is a script from
+another site, unless `--edge-origin` names that origin. The report lists added scripts
+but does not read or run them.
+
+The recording holds one entry for each answer. Several clients may answer for one file;
+the answer furthest from exact decides.
+
+```json
+{"schema_version": 1, "kind": "paper2bench-site-observations", "evidence": "observed",
+ "observations": [
+  {"url": "https://SITE/example.html", "method": "GET", "client": "curl, home network",
+   "observed_at": "2026-01-31T12:00:00Z",
+   "redirects": [{"status": 308, "location": "/example"}],
+   "status": 200, "headers": {"content-type": "text/html; charset=utf-8"},
+   "body": {"text": "the whole decoded page"}},
+  {"url": "https://SITE/verification.json", "method": "GET", "client": "curl, home network",
+   "observed_at": "2026-01-31T12:00:01Z", "failure": "timeout"}]}
+```
+
+A body may also be recorded as `{"sha256": "...", "size": 1234}`. The only headers
+allowed are `content-type`, `content-length` and `content-encoding`. The whole recording
+is refused if it has cookies or other headers, another origin, plain http, credentials or
+a query in a URL, or a path that is not in the manifest. Test data must say
+`"evidence": "fixture"` and use a reserved host such as `site.example`, and its report
+says so at the top. The report cannot prove where a recording came from, and it never
+verifies a deployment.
+
+`collect` can make the recording. It is the only part that uses the network and nothing
+else starts it. It takes `--release`, `--manifest-sha256` and `--origin` as above, and
+`--output observations.json`. It sends one GET (or HEAD) for each manifest file, without
+cookies, and follows a page only to its short address. A request stops after 20 seconds
+or 16 MiB, the whole run after 10 minutes or 64 MiB.
+
 The Site source commit and GitHub application commit are different identities;
 `dist/build-provenance.json` records the bridge. Never rebuild or modify an
 artifact between browser verification and publication. Never copy `.venv`,

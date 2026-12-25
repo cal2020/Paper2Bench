@@ -1309,7 +1309,7 @@ def audit_draft(index, requirements, *, config, plan, instruction="", research_q
         "schema_version": 1, "protocol": GROUNDING_PROTOCOL, "status": status, "inconclusive_because": gaps,
         "index_sha256": index["index_sha256"], "source_sha256": index["source"]["sha256"],
         "requirements_sha256": sha256(canonical_json(checked)),
-        "draft_sha256": {"config": sha256(canonical_json(config)), "plan": sha256(plan.encode("utf-8")),
+        "draft_sha256": {"config": sha256(canonical_json(_plain(config))), "plan": sha256(plan.encode("utf-8")),
                          "instruction": sha256(instruction.encode("utf-8"))},
         "summary": {"errors": counts["error"], "warnings": counts["warning"], "notes": counts["info"],
                     "statements_supported": len(audit.support),
@@ -1329,9 +1329,22 @@ def fingerprint(finding):
     return sha256(canonical_json(basis))[:16]
 
 
+def _plain(value):
+    """A configuration as JSON data. YAML also allows dates, .nan, sets and keys that are not text."""
+    if isinstance(value, dict):
+        # JSON writes a key 1 as "1". Naming the type keeps it apart from the text "1", and only where that is needed.
+        mixed = len({type(key) for key in value}) > 1
+        return {f"{type(key).__name__} {key}" if mixed and not isinstance(key, str) else key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    if value is None or isinstance(value, (str, int)) or isinstance(value, float) and math.isfinite(value):
+        return value
+    return f"{type(value).__name__} {sorted(map(str, value)) if isinstance(value, (set, frozenset)) else value}"
+
+
 def protected_config(config):
     """Fields a repair may never change."""
-    return {key: config.get(key) for key in _PROTECTED_CONFIG if key in config}
+    return {key: _plain(config.get(key)) for key in _PROTECTED_CONFIG if key in config}
 
 
 _VERDICT = {      # (has errors, has warnings)

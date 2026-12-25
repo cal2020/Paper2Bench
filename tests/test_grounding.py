@@ -9,12 +9,15 @@ import subprocess
 import sys
 import time
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
+import yaml
 
+from paper2bench.bundles import canonical_json
 from paper2bench.evidence import index_text
-from paper2bench.grounding import TRACK_RECORD, GroundingError, SourceView, audit_draft, blocks, report_markdown
+from paper2bench.grounding import TRACK_RECORD, GroundingError, SourceView, audit_draft, blocks, protected_config, report_markdown
 from paper2bench.instruction_generator import render_instruction
 from paper2bench.source_facts import (acronyms, attachments, converted, cuts_number, denies, exchanged, forbidden, is_negated, lex, limit_of,
                                       locators, opposite_wording, same_filter, shares, stem, swapped_order, swapped_values, term, unit_of)
@@ -425,6 +428,25 @@ def test_a_figure_inside_a_range_exists_and_one_outside_does_not():
     assert not check("- Follow the design in Figure 2 and Section 3.3.\n") and not check("- Follow Figs. 1-4.\n")
     assert check("- Follow the design in Figure 9.\n") == ["The paper has no figure 9, only figure 1, 2, 3, 4."]
     assert len(check("- Follow the design in Figures 3 to 6 and Section 3.5.\n")) == 3
+
+
+@pytest.mark.parametrize("extra", ["released: 2024-05-01", "released: 2024-05-01 10:00:00", "sizes: {1: small, large: 2}", "1: first", "limit: .nan", "tags: !!set {a, b}",
+                                   "raw: !!binary aGk=", "constraints: [2024-05-01, .inf]"])
+def test_a_config_may_hold_whatever_yaml_can(index, extra):
+    odd, other = dict(CONFIG, **{}), dict(CONFIG)
+    odd.update(yaml.safe_load(extra))
+    other.update(yaml.safe_load(extra.replace("05-01", "06-01").replace("small", "tiny").replace("first", "last").replace(".nan", ".inf")
+                                .replace("a, b", "a, c").replace("aGk=", "aGo=")))
+    if "constraints" in extra:                          # Shown to the tested agent, so it must be plain; the refusal says so.
+        with pytest.raises(GroundingError, match="cannot be projected"):
+            audit(index, config=odd)
+    else:
+        report = audit(index, config=odd)
+        assert report["status"] == "clean" and json.dumps(report, allow_nan=False)
+        assert len({report["draft_sha256"]["config"], audit(index, config=other)["draft_sha256"]["config"], audit(index)["draft_sha256"]["config"]}) == 3
+    # The repair loop compares these fields as JSON.
+    assert canonical_json(protected_config(odd))
+    assert audit(index)["draft_sha256"]["config"] == sha256(canonical_json(CONFIG)).hexdigest()      # Plain configurations keep their hash.
 
 
 def test_shares_given_in_words():

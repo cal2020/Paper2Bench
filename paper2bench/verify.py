@@ -31,6 +31,7 @@ MAX_CONVERSATION_BYTES = 2 * 1024 * 1024
 MAX_DATA_BYTES = 64 * 1024 * 1024
 MAX_DATA_FILES = 1024
 MAX_CODE_BLOCKS = 100
+MAX_OBSERVED_CHARS = 8192
 
 AGENT_SYSTEM_PROMPT = """You are a research agent investigating the supplied task.
 Write executable Python in fenced ```python blocks. Each block runs in an
@@ -213,6 +214,14 @@ class AgentRunResult:
                    for x in self.executions)
 
 
+def _observed(text: str) -> str:
+    """Bound one output stream. Results are printed last, so a cut keeps both ends and says so."""
+    if len(text) <= MAX_OBSERVED_CHARS:
+        return text
+    head, tail = 2048, MAX_OBSERVED_CHARS - 2048 - 64
+    return f"{text[:head]}\n[... {len(text) - head - tail} characters cut ...]\n{text[-tail:]}"
+
+
 def admit_execution_options(execution_options: Optional[dict]) -> dict:
     """Check the caller's worker limits against the operator's and fill in defaults."""
     from .execution_policy import admit_limits
@@ -310,7 +319,8 @@ def run_agent_detailed(
     messages = [
         {"role": "system", "content": system},
         {"role": "user", "content": "Research task:\n" + instruction
-         + "\n\nPermitted workspace files:\n" + "\n".join(available[:50])},
+         + "\n\nPermitted workspace files:\n" + "\n".join(available[:50])
+         + (f"\n(and {len(available) - 50} more files)" if len(available) > 50 else "")},
     ]
     result = AgentRunResult("", "running", str(record_root), 0)
     deadline = time.monotonic() + wall_timeout_seconds
@@ -403,7 +413,7 @@ def run_agent_detailed(
                     "status": execution.status, "exit_code": execution.exit_code,
                     "duration_seconds": execution.duration_seconds,
                     "backend": execution.backend, "isolation": execution.isolation,
-                    "stdout": execution.stdout[:8192], "stderr": execution.stderr[:8192],
+                    "stdout": _observed(execution.stdout), "stderr": _observed(execution.stderr),
                     "evidence": execution.evidence, "artifacts": execution.artifacts,
                     "cpu_seconds_upper_bound": cpu_upper_bound,
                 }
@@ -420,7 +430,7 @@ def run_agent_detailed(
                             result.status = "broker_reconciliation_required"
                 record()
                 outputs.append(f"Block {index}: {execution.status}, exit {execution.exit_code}\n"
-                               + execution.stdout[:8192] + "\nSTDERR:\n" + execution.stderr[:8192])
+                               + entry["stdout"] + "\nSTDERR:\n" + entry["stderr"])
                 if execution.status in {"execution_error", "cancelled", "cancellation_pending"}:
                     result.status = execution.status
                     break

@@ -404,7 +404,9 @@
   }
   .reveal, .reveal-fade { opacity: 1 !important; transform: none !important; }
   .walk-stages-bar, .diff-switch, .diff-sections, .diff-more, .diff-fold-act, .example-actions, .example-files { display: none; }
-  .walk-part { break-inside: auto; }
+  .example-page > section[aria-labelledby="other-papers"] { display: none; }
+  .walk-part h3, .walk-part-text, .diff-col-head { break-after: avoid; }
+  .walk-part:first-child { break-inside: avoid; }
   .walk-tree-rqs ul > li, .walk-file, .walk-paper, .diff-line { break-inside: avoid; }
   .diff { display: block; overflow: visible; }
   .diff[data-view] .diff-col.diff-col { display: block; } /* both texts, whichever one a narrow screen had chosen */

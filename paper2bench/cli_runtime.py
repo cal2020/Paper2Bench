@@ -156,6 +156,22 @@ def check_draft(args):
     return 0 if report["status"] == "clean" else 1
 
 
+def build_task(args):
+    """Freeze a scored task from a reviewed description. Never runs the submission or calls a model."""
+    from .task_builder import build_task as build
+    _print(build(args.description, args.output, index=_paper_index(args.paper) if args.paper else None))
+
+
+def _paper_index(path):
+    """Index a paper given as a PDF, as page-marked text or as a saved index."""
+    from .bundles import _read_regular_file
+    from .evidence import index_paper as index_pdf, index_text, load_index
+    suffix = Path(path).suffix.lower()
+    if suffix == ".json":
+        return load_index(path)
+    return index_text(_read_regular_file(path, 8 * 1024 * 1024).decode("utf-8")) if suffix == ".txt" else index_pdf(path)
+
+
 def validate_protocol(args):
     from .bundles import read_json, validate_task
     from .evaluation.science import freeze_protocol
@@ -239,6 +255,11 @@ def register(subparsers):
     draft.add_argument("--markdown", default=None, help="Also write a short report for a reviewer")
     draft.add_argument("-o", "--output", required=True)
     draft.set_defaults(func=check_draft)
+    builder = subparsers.add_parser("build-task", help="Freeze a scored task from one reviewed file, without scoring code")
+    builder.add_argument("description", help="YAML with the task, files, scoring rules and example answers")
+    builder.add_argument("--paper", default=None, help="Paper that evidence quotes come from (.pdf, .txt or a saved .json index)")
+    builder.add_argument("-o", "--output", required=True)
+    builder.set_defaults(func=build_task)
     protocol = subparsers.add_parser("validate-protocol", help="Validate a source-bound frozen scientific contract")
     protocol.add_argument("--task", required=True)
     protocol.add_argument("--protocol", required=True)

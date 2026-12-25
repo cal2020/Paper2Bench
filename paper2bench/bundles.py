@@ -261,9 +261,14 @@ def public_config(config):
     return {k: project(v) for k, v in config.items() if k in CONFIG_FIELDS}
 
 
-def write_draft_manifest(task_dir, config, *, source=None):
-    """Create safe draft exports without copying reference instructions or arbitrary fields."""
+def write_draft_manifest(task_dir, config, *, source=None, readiness="needs_review"):
+    """Create safe draft exports without copying reference instructions or arbitrary fields.
+
+    Automation may withhold a draft ("blocked") but can never declare it ready.
+    """
     import yaml
+    if readiness not in {"needs_review", "blocked"}:
+        raise BundleError("A generated draft can only need review or be blocked")
     task_dir = Path(task_dir)
     projected = public_config(config)
     for field in ("research_question", "paper_type", "method_kind"):
@@ -289,7 +294,7 @@ def write_draft_manifest(task_dir, config, *, source=None):
     manifest = {"schema_version": 1, "task_id": task_id, "revision": 1,
                 "research_question": question, "paper_type": config.get("paper_type", "empirical_study"),
                 "method_kind": config.get("method_kind", "unspecified"), "task_mode": "from_scratch",
-                "readiness": "needs_review", "source": source or {},
+                "readiness": readiness, "source": source or {},
                 "files": {p.name: digest(p.read_bytes()) for p in (config_file, instruction)}}
     atomic_json(candidate / "task_manifest.json", manifest)
     # Root manifest is a locator for compatibility. Execution/export resolves the candidate projection.

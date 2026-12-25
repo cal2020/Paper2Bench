@@ -77,6 +77,7 @@ def _run(
     execution_options=None,
     checkpoint=None,
     verification_data_dir=None,
+    grounding=None,
 ) -> BenchmarkResult:
     """Run the full Paper2Bench pipeline on a local PDF.
 
@@ -135,6 +136,17 @@ def _run(
     tasks_dir.mkdir(parents=True, exist_ok=True)
     stage = checkpoint.run_stage if checkpoint is not None else lambda name, operation: operation()
 
+    # Optional: read quote-grounded requirements before any drafting starts.
+    index = extraction = None
+    if grounding is not None:
+        from . import grounded_authoring
+        from .evidence import index_paper
+        index = index_paper(pdf_path)
+        extraction = (grounded_authoring.reviewed_requirements(grounding.requirements) if grounding.requirements
+                      else stage("requirements", lambda: grounded_authoring.extract(index, grounding, model=model, api_key=api_key)))
+        from .grounding import checked_requirements
+        extraction = dict(extraction, requirements=checked_requirements(extraction["requirements"], index))
+
     # Stage 1: parse the problem tree.
     tree = stage("parse", lambda: parse_paper_to_tree(str(pdf_path), model=model, api_key=api_key))
     tree_path = trees_dir / f"{task_id}_tree.json"
@@ -181,7 +193,25 @@ def _run(
         model=model,
         api_key=api_key,
         tree_json_path=str(tree_path),
+        **({"source_requirements": grounded_authoring.requirements_for_prompt(extraction["requirements"])} if grounding is not None else {}),
     ))
+    extras: dict[str, Any] = {}
+    if grounding is not None:
+        def render(value):
+            return render_instruction(value, template_path=str(template) if template else None)
+
+        grounded = grounded_authoring.ground_draft(
+            index, extraction, grounded_authoring.Draft(yaml_content, supplement), research_question=research_question,
+            render=render, options=grounding, model=model, api_key=api_key, stage=stage)
+        if grounded["draft"].config_text != yaml_content:
+            yaml_content = grounded["draft"].config_text
+            config = yaml.safe_load(yaml_content)
+            config_path.write_text(yaml_content, encoding="utf-8")
+            instruction = render(config)
+            instruction_path.write_text(instruction, encoding="utf-8")
+        supplement = grounded_authoring.strip_tags(grounded["draft"].plan)
+        files = grounded_authoring.write_artifacts(tasks_dir / "grounding", index, extraction, grounded)
+        extras["grounding"] = grounded_authoring.summary(grounded, files)
     instruction_gt = build_instruction_gt(instruction, supplement)
     instruction_gt_path = tasks_dir / "instruction_gt.txt"
     instruction_gt_path.write_text(instruction_gt, encoding="utf-8")
@@ -219,6 +249,7 @@ def _run(
         instruction_gt=instruction_gt,
         classification=classification,
         verify_metrics=verify_metrics,
+        extras=extras,
     )
 
 
@@ -230,12 +261,19 @@ def run(
     runtime_config=None, agent_model=None, eval_model=None, executor=None, execution_options=None,
     model_runs_dir="./runs",
     generation_run_id=None,
+    grounding=None,
 ) -> BenchmarkResult:
     """Generate compatible artifacts using explicit optional runtime role bindings.
 
     Verification preflights isolation before paid generation. Scientific readiness
     remains needs_review until a curator installs an appropriate protocol.
+
+    ``grounding=True`` (or a mapping of GroundingOptions fields) ties the draft to
+    exact quotes from the paper, checks it, and lets the author model repair flagged
+    lines a bounded number of times. A draft with remaining errors is ``blocked``.
     """
+    from .grounded_authoring import GroundingOptions
+    grounding = GroundingOptions.parse(grounding)
     from .runtime_config import get_context, load_runtime_config
     from .bundles import digest, write_draft_manifest, atomic_bytes, canonical_json, _read_regular_file
     from .generation import GenerationCheckpoint, pipeline_identity, task_output_lock, read_verification_data
@@ -266,6 +304,8 @@ def run(
             "verify": verify, "eval_mode": eval_mode, "execution_options": execution_options,
             "verification_data": data_identity,
             "pipeline_sha256": pipeline_identity(), "runtime": resolved_config.to_dict() if resolved_config else None}
+    if grounding is not None:
+        plan["grounding"] = grounding.identity()
     if generation_run_id and resolved_config is None:
         raise ValueError("Generation resume requires the original explicit runtime profile")
     scope = durable_runtime_scope(resolved_config, api_key=api_key, runs_dir=model_runs_dir,
@@ -316,7 +356,7 @@ def run(
                       template=template_snapshot, validate_hf_loaders=validate_hf_loaders, verify=verify,
                       eval_mode=eval_mode, agent_model=agent_model, eval_model=eval_model,
                       executor=executor, execution_options=execution_options, checkpoint=checkpoint,
-                      verification_data_dir=data_snapshot)
+                      verification_data_dir=data_snapshot, grounding=grounding)
         result.pdf_path = pdf_path
         result.extras["source_snapshot"] = str(snapshot)
         if template_snapshot is not None:
@@ -326,9 +366,10 @@ def run(
             result.extras["verification_data_sha256"] = data_identity
         candidate = write_draft_manifest(result.config_path.parent,
                         dict(result.config, task_id=result.task_id, research_question=research_question),
-                        source={"paper_sha256": plan["paper_sha256"]})
+                        source={"paper_sha256": plan["paper_sha256"]},
+                        readiness=result.extras.get("grounding", {}).get("readiness", "needs_review"))
         result.extras["task_manifest_path"] = str(candidate)
-        result.extras["readiness"] = "needs_review"
+        result.extras["readiness"] = result.extras.get("grounding", {}).get("readiness", "needs_review")
         if context:
             result.extras["runtime"] = context.config.to_dict()
             result.extras["model_budget"] = context.ledger.snapshot()
@@ -394,4 +435,4 @@ def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, a
         output_dir=plan["output_dir"], template=plan["template"], validate_hf_loaders=plan["validate_hf_loaders"],
         verify=plan["verify"], eval_mode=plan["eval_mode"], execution_options=plan["execution_options"],
         runtime_config=runtime_config or plan["runtime"], api_key=api_key,
-        model_runs_dir=model_runs_dir, generation_run_id=run_id)
+        model_runs_dir=model_runs_dir, generation_run_id=run_id, grounding=plan.get("grounding"))

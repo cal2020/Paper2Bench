@@ -199,6 +199,9 @@ class GenerationCheckpoint:
             for name in manifest["files"]:
                 path = safe_file(candidate.parent, name)
                 artifacts[str(path.resolve())] = digest(path.read_bytes())
+        for name in (extras.get("grounding") or {}).get("files", {}).values():
+            from .bundles import _read_regular_file
+            artifacts[str(Path(name).resolve())] = digest(_read_regular_file(Path(name), 32 * 1024 * 1024))
         source_snapshot = extras.get("source_snapshot")
         if source_snapshot:
             source = Path(source_snapshot)

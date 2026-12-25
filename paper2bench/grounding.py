@@ -35,7 +35,8 @@ COVERED_KINDS = frozenset({"method", "dataset", "metric", "hyperparameter", "res
 REWORDING_FLOOR = 0.6
 NEARBY_TERMS = 2       # One shared word is too weak: papers reuse numbers for unrelated things.
 _TRIVIAL = frozenset({0, 1, 2, 100})
-_TAG = re.compile(r"[\[(]\s*(R[0-9]{1,4}(?:\s*[,;]\s*R[0-9]{1,4})*)\s*[\])]")
+# "REQ-3", not "R3": papers write (R2) for the coefficient of determination.
+_TAG = re.compile(r"[\[(]\s*(REQ-[0-9]{1,4}(?:\s*[,;]\s*REQ-[0-9]{1,4})*)\s*[\])]")
 _DECLARED = re.compile(r"\[\s*(?:assum|uncertain|unresolved|unspecified|not stated)|\b(?:not (?:stated|specified|given|reported) "
                        r"in the paper|paper does not (?:state|specify|give|report)|our (?:own )?(?:choice|assumption)|"
                        r"assumed value|we assume)\b", re.I)
@@ -78,7 +79,7 @@ class _Occurrence:
     unit: str | None = None
 
 
-@dataclass
+@dataclass(eq=False)
 class _Line:
     artifact: str
     location: str
@@ -135,6 +136,17 @@ class SourceView:
         self.initials = "".join(word[0].lower() for word in words)
         self.initials += " " + "".join(word[0].lower() for word in words if word.lower() not in {"a", "an", "the", "and", "or", "of", "in", "for", "to"})
         self.words = {word.lower() for word in words}
+        self._checked = {}
+
+    def check(self, requirements):
+        """Validated requirements, computed once per distinct list."""
+        try:
+            key = sha256(canonical_json(requirements))
+        except (TypeError, ValueError, UnicodeError) as error:
+            raise GroundingError("Requirements must be plain JSON data") from error
+        if key not in self._checked:
+            self._checked[key] = checked_requirements(requirements, self.index)
+        return self._checked[key]
 
     def _read_page(self, page, text):
         tokens = lex(text).tokens
@@ -357,7 +369,7 @@ def _plan_lines(plan):
 def _prepare(lines, defined):
     heading, parent, evaluation = set(), (0, set()), False
     for line in lines:
-        line.cited = [tag for match in _TAG.finditer(line.text) for tag in re.findall(r"R[0-9]+", match.group(1))]
+        line.cited = [tag for match in _TAG.finditer(line.text) for tag in re.findall(r"REQ-[0-9]+", match.group(1))]
         blanked = _blank_tags(line.text)
         line.pointers = [] if line.code else locators(blanked)
         # "Table 3" is a reference to check, not a measured 3.
@@ -397,8 +409,8 @@ def _defined(tokens, terms, defined):
 
 
 def requirement_labels(requirements):
-    """Short stable tags (R1, R2, ...) that a plan can cite."""
-    return {item["id"]: f"R{position}" for position, item in enumerate(requirements, 1)}
+    """Short stable tags (REQ-1, REQ-2, ...) that a plan can cite."""
+    return {item["id"]: f"REQ-{position}" for position, item in enumerate(requirements, 1)}
 
 
 @dataclass
@@ -572,7 +584,7 @@ def _reflect(anchors, lines, view, label):
     complete = not missing_numbers and not missing_functions
     # An explicit tag, an attached value or two matching numbers identify a
     # requirement even when every word around them was reworded.
-    pinned = tagged or literal or len(found_numbers) >= 2
+    pinned = literal or len(found_numbers) >= 2 or tagged and (share >= 0.3 or bool(found_numbers) or not terms)
     found_signature = len(found_terms & anchors.signature)
     signed = 2 * found_signature > len(anchors.signature) or not anchors.signature
     if complete and (literal or pinned or hard and (share >= 0.25 or not terms or plain) or share >= REWORDING_FLOOR and signed):
@@ -885,70 +897,85 @@ class _Audit:
 
         Judged on the passage that best reflects the requirement plus the single
         closest sentence, so a correct phrase next door is taken into account.
+        Each problem names the line that states it, because that line must change.
         """
+        problems = []                       # (severity, message, offending line)
+        if item["kind"] == "metric":
+            problems += self.replaced_metric(item)
         closest = _closest(anchors, self.plan_lines, self.view)
         passage = [line for line in match["lines"] if line.artifact == "plan" and line.context & anchors.words]
         if closest is not None and closest not in passage:
             passage.append(closest)
-        if not passage:
-            return False
-        line = closest or passage[0]
-        numbers = {entry.number for entry in passage}
-        passage = [entry for entry in self.plan_lines if entry.number in numbers]     # Whole bullets, not fragments.
-        written = " ".join(_blank_tags(entry.text) for entry in passage)
+        if passage and match["verdict"] != "omitted":
+            line = closest or passage[0]
+            numbers = {entry.number for entry in passage}
+            passage = [entry for entry in self.plan_lines if entry.number in numbers]     # Whole bullets, not fragments.
+            problems += self.reversals(item, anchors, passage, line)
+        for severity, message, line in problems:
+            self.find("reversed_meaning", severity if critical else "warning", f"{message} {label}: {item['text'][:200]}",
+                      line=line, evidence=evidence, requirement=label, subject=item["id"] + message)
+        return critical and any(severity == "error" for severity, _, _ in problems)
+
+    def replaced_metric(self, item):
+        """The evaluation section names a different measure and never the right one."""
+        wanted = metric_names(lex(item["text"]).tokens)
+        section = [entry for entry in self.plan_lines if entry.evaluation]
+        used = {entry.number: metric_names(entry.tokens) for entry in section}
+        defined = {"term:" + short for short, long in self.view.acronyms.items() if metric_names(lex(long).tokens) & wanted}
+        named = set().union(*used.values()) if used else set()
+        if not wanted or not named or wanted & named or any(entry.functions & (wanted | defined) for entry in section):
+            return []
+        line = next(entry for entry in section if used[entry.number])
+        return [("error", f"The paper measures {', '.join(sorted(wanted))}; the draft's evaluation uses {', '.join(sorted(named))}.", line)]
+
+    def reversals(self, item, anchors, passage, closest):
+        texts = {id(entry): _blank_tags(entry.text) for entry in passage}
+        written = " ".join(texts.values())
         source = " ".join(self.view.sentences_around(item["evidence"])) or item["text"]
-        errors, warnings = [], []
+        found = []
         if denies(item["text"]) and denies(source) and not is_negated(written):
             about = anchors.signature or anchors.terms
-            elsewhere = any(entry.terms & about and is_negated(entry.text) for entry in self.plan_lines)
-            if not elsewhere:
-                errors.append("The paper rules this out; the draft does not.")
+            if not any(entry.terms & about and is_negated(entry.text) for entry in self.plan_lines):
+                found.append(("error", "The paper rules this out; the draft does not.", closest))
         unit = rival_unit(item["text"], written)
         if unit:
-            errors.append(f"The paper uses {unit[0]}; the draft uses {unit[1]}.")
-        calls = function_calls(item["text"])
-        for name, argument in sorted(calls):
+            line = next((entry for entry in passage if rival_unit(item["text"], texts[id(entry)])), closest)
+            found.append(("error", f"The paper uses {unit[0]}; the draft uses {unit[1]}.", line))
+        for name, argument in sorted(function_calls(item["text"])):
             used = {other for function, other in function_calls(written) if function == name}
             if used and argument not in used and not any(name in entry.functions and not function_calls(entry.text) for entry in passage):
-                errors.append(f"The paper applies {name} to {argument}; the draft applies it to {', '.join(sorted(used))}.")
-        if item["kind"] == "metric":
-            wanted_metrics = metric_names(lex(item["text"]).tokens)
-            section = [entry for entry in self.plan_lines if entry.evaluation]
-            used_metrics = set().union(*(metric_names(entry.tokens) for entry in section)) if section else set()
-            defined = {"term:" + short for short, long in self.view.acronyms.items() if metric_names(lex(long).tokens) & wanted_metrics}
-            if wanted_metrics and used_metrics and not wanted_metrics & used_metrics and not any(
-                    entry.functions & (wanted_metrics | defined) for entry in section):
-                errors.append(f"The paper measures {', '.join(sorted(wanted_metrics))}; the draft's evaluation uses {', '.join(sorted(used_metrics))}.")
+                line = next(entry for entry in passage if any(function == name for function, _ in function_calls(texts[id(entry)])))
+                found.append(("error", f"The paper applies {name} to {argument}; the draft applies it to {', '.join(sorted(used))}.", line))
         for wanted in anchors.numbers:
             same = [(entry, token) for entry in passage for token in entry.tokens if token.kind == "number" and same_value(token, wanted.token)]
-            limits = {limit_of(_blank_tags(entry.text), token) for entry, token in same}
-            if wanted.limit and ("upper" if wanted.limit == "lower" else "lower") in limits and wanted.limit not in limits:
-                errors.append(f"The paper makes {wanted.text} {'a maximum' if wanted.limit == 'upper' else 'a minimum'}; the draft reverses it.")
-            if wanted.token.negative and same and not any(token.negative for _, token in same):
-                errors.append(f"The paper gives {wanted.text}; the draft drops the minus sign.")
+            limits = {limit_of(texts[id(entry)], token): entry for entry, token in reversed(same)}
+            opposite_limit = "upper" if wanted.limit == "lower" else "lower"
+            if wanted.limit and opposite_limit in limits and wanted.limit not in limits:
+                found.append(("error", f"The paper makes {wanted.text} {'a maximum' if wanted.limit == 'upper' else 'a minimum'}; "
+                              "the draft reverses it.", limits[opposite_limit]))
+            endpoint = any(-wanted.token.readings[0] in pair for pair in anchors.intervals)     # "[-1, 1]" is matched whole.
+            if wanted.token.negative and not endpoint and same and not any(token.negative for _, token in same):
+                found.append(("error", f"The paper gives {wanted.text}; the draft drops the minus sign.", same[0][0]))
         for entry in passage:
             # Everyday opposites (keep, first, most) only count in a sentence that
             # is about the same thing as the requirement.
             if not (entry is closest or {word for word in entry.terms & anchors.words if word not in EVERYDAY}):
                 continue
-            opposite = opposite_wording(item["text"], _blank_tags(entry.text), written)
+            opposite = opposite_wording(item["text"], texts[id(entry)], written)
             if opposite:
-                errors.append(f"The paper says \"{opposite[0]}\"; the draft says \"{opposite[1]}\".")
+                found.append(("error", f"The paper says \"{opposite[0]}\"; the draft says \"{opposite[1]}\".", entry))
                 break
-        if swapped_order(item["text"], written):
-            errors.append("The draft swaps the order the paper gives.")
+        swapped = next((entry for entry in passage if swapped_order(item["text"], texts[id(entry)])), None)
+        if swapped is not None:
+            found.append(("error", "The draft swaps the order the paper gives.", swapped))
+        if adds_only(item["text"], texts[id(closest)]):
+            found.append(("error", "The paper covers every case here; the draft limits it with \"only\".", closest))
         if drops_only(item["text"], written):
-            warnings.append("The paper limits this with \"only\"; the draft does not.")
-        if adds_only(item["text"], _blank_tags(line.text)):
-            errors.append("The paper covers every case here; the draft limits it with \"only\".")
-        lost = self.lost_clause(item, anchors, passage)
-        if lost and not errors:
-            warnings.append(f"Nothing nearby reflects \"{lost}\".")
-        for severity, problems in (("error", errors), ("warning", warnings)):
-            for problem in dict.fromkeys(problems):
-                self.find("reversed_meaning", severity if critical else "warning", f"{problem} {label}: {item['text'][:200]}",
-                          line=line, evidence=evidence, requirement=label, subject=item["id"] + problem)
-        return bool(errors) and critical
+            found.append(("warning", "The paper limits this with \"only\"; the draft does not.", closest))
+        lost = None if found else self.lost_clause(item, anchors, passage)
+        if lost:
+            found.append(("warning", f"Nothing nearby reflects \"{lost}\".", closest))
+        return list(dict.fromkeys(found))
 
     def lost_clause(self, item, anchors, passage):
         """A clause of a compound requirement that the matched passage ignores."""
@@ -1048,7 +1075,8 @@ def _where(match):
     return [f"{line.artifact}:{line.location}" for line in match["lines"]]
 
 
-def _check_requirements_input(requirements, index):
+def checked_requirements(requirements, index):
+    """Re-validate requirements against the paper; a stale or edited file fails."""
     from .evidence import validate_requirements
     if not isinstance(requirements, list):
         raise GroundingError("Requirements must be a list")
@@ -1082,7 +1110,7 @@ def audit_draft(index, requirements, *, config, plan, instruction="", research_q
         view = SourceView(index)
     elif view.index["index_sha256"] != index["index_sha256"]:
         raise GroundingError("Prepared source view belongs to a different paper")
-    checked = _check_requirements_input(requirements, index)
+    checked = view.check(requirements)
     audit = _Audit(view, checked, config, plan, instruction, research_question)
     for line in audit.config_lines + audit.plan_lines:
         audit.check_numbers(line)

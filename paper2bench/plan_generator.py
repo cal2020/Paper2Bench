@@ -66,10 +66,14 @@ def generate_supplementary_plan(
     max_tokens: int = 16384,
     temperature: float = 0.0,
     tree_json_path: Optional[str] = None,
+    source_requirements: Optional[str] = None,
 ) -> str:
     """
     Read a paper PDF plus its existing base instruction and return only the
     supplementary detail (Markdown) that the base instruction does not cover.
+
+    ``source_requirements`` is a tagged list of quote-grounded facts. When given,
+    the plan is asked to reflect them and to cite their tags.
     """
     paper_text = extract_text_from_pdf(pdf_path)
     if not paper_text.strip():
@@ -98,12 +102,18 @@ def generate_supplementary_plan(
         else:
             print(f"[warn] Tree JSON not found at {tree_json_path}, skipping.")
 
+    system_prompt = SUPPLEMENTARY_PLAN_PROMPT
+    if source_requirements:
+        from .grounded_authoring import GROUNDED_PLAN_RULES
+        system_prompt += GROUNDED_PLAN_RULES
+        user_message += "\n\n---\n\nSOURCE REQUIREMENTS:\n\n" + source_requirements
+
     user_message += "\n\nNow write the supplementary experiment plan."
 
     response = chat(
         model=model,
         messages=[
-            {"role": "system", "content": SUPPLEMENTARY_PLAN_PROMPT},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_message},
         ],
         max_tokens=max_tokens,

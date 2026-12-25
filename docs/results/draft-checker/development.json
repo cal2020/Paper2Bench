@@ -173,9 +173,9 @@
       "critical_requirements": 10,
       "critical_requirements_reflected": 7,
       "alarms": [
-        "error omitted_requirement R6: The draft does not reflect R6: In the example condition the model sees two graded essays, which are excluded from scoring",
-        "warning incomplete_requirement line 2: The draft only partly reflects R2: The reference grade is the mean of both teachers Check the wording against the quote.",
-        "warning incomplete_requirement line 4: The draft only partly reflects R5: In the rubric condition the model also sees the rubric used by the teachers Check the wording against the quote."
+        "error omitted_requirement REQ-6: The draft does not reflect REQ-6: In the example condition the model sees two graded essays, which are excluded from scoring",
+        "warning incomplete_requirement line 2: The draft only partly reflects REQ-2: The reference grade is the mean of both teachers Check the wording against the quote.",
+        "warning incomplete_requirement line 4: The draft only partly reflects REQ-5: In the rubric condition the model also sees the rubric used by the teachers Check the wording against the quote."
       ]
     },
     {
@@ -197,7 +197,7 @@
       "critical_requirements": 11,
       "critical_requirements_reflected": 10,
       "alarms": [
-        "warning incomplete_requirement line 4: The draft only partly reflects R6: Multiply the loss of fraudulent cases by the ratio of legitimate to fraudulent training cases Check the wording against the quote."
+        "warning incomplete_requirement line 4: The draft only partly reflects REQ-6: Multiply the loss of fraudulent cases by the ratio of legitimate to fraudulent training cases Check the wording against the quote."
       ]
     },
     {
@@ -354,8 +354,8 @@
       "critical_requirements_reflected": 8,
       "alarms": [
         "warning value_out_of_context line 6: 2021 appears in the paper, but not about this.",
-        "warning incomplete_requirement line 2: The draft only partly reflects R5: Each day add rainfall and subtract evapotranspiration; water above the capacity drains away Check the wording against the quote.",
-        "warning incomplete_requirement line 8: The draft only partly reflects R10: Compare with a persistence forecast that repeats the value of the previous day Check the wording against the quote."
+        "warning incomplete_requirement line 2: The draft only partly reflects REQ-5: Each day add rainfall and subtract evapotranspiration; water above the capacity drains away Check the wording against the quote.",
+        "warning incomplete_requirement line 8: The draft only partly reflects REQ-10: Compare with a persistence forecast that repeats the value of the previous day Check the wording against the quote."
       ]
     },
     {
@@ -428,7 +428,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"Decay\"; the draft says \"constant step\". R6: Decay the step size as alpha_t = alpha / sqrt(t) with alpha = 0.1"
+        "error reversed_meaning: The paper says \"Decay\"; the draft says \"constant step\". REQ-6: Decay the step size as alpha_t = alpha / sqrt(t) with alpha = 0.1"
       ]
     },
     {
@@ -439,8 +439,8 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R1: Restrict decisions to the interval [-1, 1] It is missing -1.",
-        "error reversed_meaning: The paper gives -1; the draft drops the minus sign. R3: Project every update onto the interval [-1, 1]"
+        "error incomplete_requirement: The draft only partly reflects REQ-1: Restrict decisions to the interval [-1, 1] It is missing -1.",
+        "error incomplete_requirement: The draft only partly reflects REQ-3: Project every update onto the interval [-1, 1] It is missing -1."
       ]
     },
     {
@@ -451,8 +451,8 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper measures regret; the draft's evaluation uses l2 distance. R10: Average regret is the mean incurred loss minus the mean loss of the best fixed decision in hindsight",
-        "warning reversed_meaning: The paper measures regret; the draft's evaluation uses l2 distance. R11: Report average regret at rounds 3, 30, 300, 3,000 and 30,000"
+        "error reversed_meaning: The paper measures regret; the draft's evaluation uses l2 distance. REQ-10: Average regret is the mean incurred loss minus the mean loss of the best fixed decision in hindsight",
+        "warning reversed_meaning: The paper measures regret; the draft's evaluation uses l2 distance. REQ-11: Report average regret at rounds 3, 30, 300, 3,000 and 30,000"
       ]
     },
     {
@@ -486,7 +486,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives three, 30,000 for this setting, not 50,000.",
-        "error incomplete_requirement: The draft only partly reflects R9: Run both optimizers for 30,000 rounds It is missing 30,000."
+        "error incomplete_requirement: The draft only partly reflects REQ-9: Run both optimizers for 30,000 rounds It is missing 30,000."
       ]
     },
     {
@@ -498,7 +498,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 1e-8. Use a stated value or mark it as an assumption.",
-        "error reversed_meaning: The paper rules this out; the draft does not. R4: Apply no bias correction and add no small constant to the denominator"
+        "error omitted_requirement: The draft does not reflect REQ-4: Apply no bias correction and add no small constant to the denominator"
       ]
     },
     {
@@ -532,7 +532,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R4: Apply no bias correction and add no small constant to the denominator"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-4: Apply no bias correction and add no small constant to the denominator"
       ]
     },
     {
@@ -543,7 +543,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper gives -1; the draft drops the minus sign. R8: The loss repeats every three rounds with slope C = 3 in the first round and -1 in the other two rounds"
+        "error reversed_meaning: The paper gives -1; the draft drops the minus sign. REQ-8: The loss repeats every three rounds with slope C = 3 in the first round and -1 in the other two rounds"
       ]
     },
     {
@@ -554,7 +554,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R2: Start both optimizers at x_1 = 1 with zero moment estimates It is missing 1."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: Start both optimizers at x_1 = 1 with zero moment estimates It is missing 1."
       ]
     },
     {
@@ -565,7 +565,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R10: Average regret is the mean incurred loss minus the mean loss of the best fixed decision in hindsight It is missing mean."
+        "error incomplete_requirement: The draft only partly reflects REQ-10: Average regret is the mean incurred loss minus the mean loss of the best fixed decision in hindsight It is missing mean."
       ]
     },
     {
@@ -576,7 +576,7 @@
       "expected": "error",
       "outcome": "warning",
       "findings": [
-        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. R1: Admit a new object only if its estimated count exceeds that of the object it would evict"
+        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. REQ-1: Admit a new object only if its estimated count exceeds that of the object it would evict"
       ]
     },
     {
@@ -587,7 +587,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"exceeds\"; the draft says \"lower than\". R1: Admit a new object only if its estimated count exceeds that of the object it would evict"
+        "error reversed_meaning: The paper says \"exceeds\"; the draft says \"lower than\". REQ-1: Admit a new object only if its estimated count exceeds that of the object it would evict"
       ]
     },
     {
@@ -599,7 +599,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 4 for this setting, not 8.",
-        "error incomplete_requirement: The draft only partly reflects R2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests It is missing 4."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests It is missing 4."
       ]
     },
     {
@@ -611,7 +611,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 1. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests It is missing 10."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests It is missing 10."
       ]
     },
     {
@@ -631,7 +631,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R6: Use the first 20% of each trace to warm the cache and do not measure it"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-6: Use the first 20% of each trace to warm the cache and do not measure it"
       ]
     },
     {
@@ -642,7 +642,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R7: The cache holds 1% of the distinct objects It is missing 1.",
+        "error incomplete_requirement: The draft only partly reflects REQ-7: The cache holds 1% of the distinct objects It is missing 1.",
         "warning value_out_of_context: 10 appears in the paper, but not about this."
       ]
     },
@@ -654,7 +654,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R9: Run every configuration 5 times and report the median It is missing median.",
+        "error incomplete_requirement: The draft only partly reflects REQ-9: Run every configuration 5 times and report the median It is missing median.",
         "warning value_out_of_context: 5 appears in the paper, but not about this."
       ]
     },
@@ -666,7 +666,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R8: Compare against plain LRU, FIFO and ARC It is missing ARC, FIFO."
+        "error incomplete_requirement: The draft only partly reflects REQ-8: Compare against plain LRU, FIFO and ARC It is missing ARC, FIFO."
       ]
     },
     {
@@ -686,7 +686,7 @@
       "expected": "error",
       "outcome": "warning",
       "findings": [
-        "warning reversed_meaning: The paper uses us; the draft uses ms. R11: Measure 99th percentile latency in microseconds"
+        "warning reversed_meaning: The paper uses us; the draft uses ms. REQ-11: Measure 99th percentile latency in microseconds"
       ]
     },
     {
@@ -731,7 +731,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 20. Use a stated value or mark it as an assumption.",
-        "warning incomplete_requirement: The draft only partly reflects R2: Hold out all images from the fourth laboratory as the test set Check the wording against the quote."
+        "warning incomplete_requirement: The draft only partly reflects REQ-2: Hold out all images from the fourth laboratory as the test set Check the wording against the quote."
       ]
     },
     {
@@ -743,7 +743,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 12. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R3: For dot labels place a Gaussian with a standard deviation of 4 pixels on every dot It is missing 4."
+        "error incomplete_requirement: The draft only partly reflects REQ-3: For dot labels place a Gaussian with a standard deviation of 4 pixels on every dot It is missing 4."
       ]
     },
     {
@@ -754,7 +754,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R4: The count is the sum of the density map It is missing sum."
+        "error incomplete_requirement: The draft only partly reflects REQ-4: The count is the sum of the density map It is missing sum."
       ]
     },
     {
@@ -765,7 +765,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R5: Minimize the mean squared error per pixel It is missing mean squared error."
+        "error incomplete_requirement: The draft only partly reflects REQ-5: Minimize the mean squared error per pixel It is missing mean squared error."
       ]
     },
     {
@@ -776,7 +776,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R6: Flip and rotate images at random but never rescale them"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-6: Flip and rotate images at random but never rescale them"
       ]
     },
     {
@@ -788,7 +788,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 0.0003 for this setting, not 0.003.",
-        "error incomplete_requirement: The draft only partly reflects R7: Train for 200 epochs with batch size 8 and learning rate 0.0003 It is missing 0.0003."
+        "error incomplete_requirement: The draft only partly reflects REQ-7: Train for 200 epochs with batch size 8 and learning rate 0.0003 It is missing 0.0003."
       ]
     },
     {
@@ -809,7 +809,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 200, 15 for this setting, not 50.",
-        "error incomplete_requirement: The draft only partly reflects R8: Halve the learning rate when the validation error has not improved for 15 epochs It is missing 15."
+        "error incomplete_requirement: The draft only partly reflects REQ-8: Halve the learning rate when the validation error has not improved for 15 epochs It is missing 15."
       ]
     },
     {
@@ -820,7 +820,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper measures mean absolute error; the draft's evaluation uses accuracy. R9: The main metric is the mean absolute error of the count per image"
+        "error reversed_meaning: The paper measures mean absolute error; the draft's evaluation uses accuracy. REQ-9: The main metric is the mean absolute error of the count per image"
       ]
     },
     {
@@ -831,8 +831,8 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper makes 10 a maximum; the draft reverses it. R10: Leave images with fewer than 10 cells out of the relative error",
-        "error reversed_meaning: The paper says \"fewer than\"; the draft says \"more than\". R10: Leave images with fewer than 10 cells out of the relative error"
+        "error reversed_meaning: The paper makes 10 a maximum; the draft reverses it. REQ-10: Leave images with fewer than 10 cells out of the relative error",
+        "error reversed_meaning: The paper says \"fewer than\"; the draft says \"more than\". REQ-10: Leave images with fewer than 10 cells out of the relative error"
       ]
     },
     {
@@ -867,7 +867,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 7.4. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R3: Hold the pH at 9.2 with borate buffer It is missing 9.2."
+        "error incomplete_requirement: The draft only partly reflects REQ-3: Hold the pH at 9.2 with borate buffer It is missing 9.2."
       ]
     },
     {
@@ -890,7 +890,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 530. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R4: Record absorbance at 630 nm every 2 s for 10 min It is missing 630."
+        "error incomplete_requirement: The draft only partly reflects REQ-4: Record absorbance at 630 nm every 2 s for 10 min It is missing 630."
       ]
     },
     {
@@ -905,7 +905,7 @@
         "error unsupported_value: The paper never states 25. Use a stated value or mark it as an assumption.",
         "error unsupported_value: The paper never states 35. Use a stated value or mark it as an assumption.",
         "error unsupported_value: The paper never states 45. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R5: Run at 288, 298, 308 and 318 K with three replicates at each temperature It is missing 288, 298, 308, 318."
+        "error incomplete_requirement: The draft only partly reflects REQ-5: Run at 288, 298, 308 and 318 K with three replicates at each temperature It is missing 288, 298, 308, 318."
       ]
     },
     {
@@ -916,7 +916,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"Discard\"; the draft says \"Keep\". R6: Discard the first 10 s of each run because of mixing"
+        "error reversed_meaning: The paper says \"Discard\"; the draft says \"Keep\". REQ-6: Discard the first 10 s of each run because of mixing"
       ]
     },
     {
@@ -927,7 +927,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R7: The rate constant k is the negative slope of ln(c) against time It is missing negative."
+        "error incomplete_requirement: The draft only partly reflects REQ-7: The rate constant k is the negative slope of ln(c) against time It is missing negative."
       ]
     },
     {
@@ -938,7 +938,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper applies log to c; the draft applies it to k. R7: The rate constant k is the negative slope of ln(c) against time"
+        "error reversed_meaning: The paper applies log to c; the draft applies it to k. REQ-7: The rate constant k is the negative slope of ln(c) against time"
       ]
     },
     {
@@ -949,7 +949,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R8: Fit by linear least squares to the data up to 80% conversion It is missing 80."
+        "error incomplete_requirement: The draft only partly reflects REQ-8: Fit by linear least squares to the data up to 80% conversion It is missing 80."
       ]
     },
     {
@@ -960,7 +960,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper applies log to k; the draft applies it to c. R9: Get the activation energy from the slope of ln(k) against 1/T"
+        "error reversed_meaning: The paper applies log to k; the draft applies it to c. REQ-9: Get the activation energy from the slope of ln(k) against 1/T"
       ]
     },
     {
@@ -971,7 +971,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R5: Run at 288, 298, 308 and 318 K with three replicates at each temperature It is missing three."
+        "error incomplete_requirement: The draft only partly reflects REQ-5: Run at 288, 298, 308 and 318 K with three replicates at each temperature It is missing three."
       ]
     },
     {
@@ -1005,7 +1005,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R2: The reference grade is the mean of both teachers It is missing mean."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: The reference grade is the mean of both teachers It is missing mean."
       ]
     },
     {
@@ -1017,7 +1017,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 0 for this setting, not 0.7.",
-        "error incomplete_requirement: The draft only partly reflects R3: Run each model with temperature 0 It is missing 0."
+        "error incomplete_requirement: The draft only partly reflects REQ-3: Run each model with temperature 0 It is missing 0."
       ]
     },
     {
@@ -1028,7 +1028,7 @@
       "expected": "error",
       "outcome": "warning",
       "findings": [
-        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. R4: In the plain condition the model sees only the essay and the prompt"
+        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. REQ-4: In the plain condition the model sees only the essay and the prompt"
       ]
     },
     {
@@ -1049,7 +1049,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 3 for this setting, not five.",
-        "warning incomplete_requirement: The draft only partly reflects R7: Count answers that cannot be parsed as errors and do not retry them Check the wording against the quote."
+        "warning incomplete_requirement: The draft only partly reflects REQ-7: Count answers that cannot be parsed as errors and do not retry them Check the wording against the quote."
       ]
     },
     {
@@ -1060,7 +1060,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper measures kappa; the draft's evaluation uses exact match, spearman correlation. R8: Measure agreement with quadratic weighted kappa (QWK) per prompt and average over prompts"
+        "error reversed_meaning: The paper measures kappa; the draft's evaluation uses exact match, spearman correlation. REQ-8: Measure agreement with quadratic weighted kappa (QWK) per prompt and average over prompts"
       ]
     },
     {
@@ -1071,7 +1071,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper measures spearman correlation; the draft's evaluation uses kappa, pearson correlation. R9: Length bias is the Spearman correlation between the model's grade and the number of words"
+        "error reversed_meaning: The paper measures spearman correlation; the draft's evaluation uses kappa, pearson correlation. REQ-9: Length bias is the Spearman correlation between the model's grade and the number of words"
       ]
     },
     {
@@ -1092,7 +1092,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 3 for this setting, not 10.",
-        "error incomplete_requirement: The draft only partly reflects R10: Grade each essay 3 times with the order of rubric items shuffled It is missing 3."
+        "error incomplete_requirement: The draft only partly reflects REQ-10: Grade each essay 3 times with the order of rubric items shuffled It is missing 3."
       ]
     },
     {
@@ -1105,7 +1105,7 @@
       "findings": [
         "error conflicting_value: The paper gives 900 for this setting, not 300.",
         "error unsupported_value: The paper never states 50. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R1: Use the 900 TeachScore essays on six prompts, 150 per prompt It is missing 900, 150."
+        "error incomplete_requirement: The draft only partly reflects REQ-1: Use the 900 TeachScore essays on six prompts, 150 per prompt It is missing 900, 150."
       ]
     },
     {
@@ -1150,7 +1150,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"by time\"; the draft says \"at random\". R4: Split by time: the first 70% for training, the next 10% for validation and the last 20% for testing"
+        "error reversed_meaning: The paper says \"by time\"; the draft says \"at random\". REQ-4: Split by time: the first 70% for training, the next 10% for validation and the last 20% for testing"
       ]
     },
     {
@@ -1161,7 +1161,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R3: Do not use the time stamp as a feature"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-3: Do not use the time stamp as a feature"
       ]
     },
     {
@@ -1173,7 +1173,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 12. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R5: Use 400 trees with maximum depth 6 and learning rate 0.05 It is missing 6."
+        "error incomplete_requirement: The draft only partly reflects REQ-5: Use 400 trees with maximum depth 6 and learning rate 0.05 It is missing 6."
       ]
     },
     {
@@ -1185,7 +1185,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 0.05 for this setting, not 0.1.",
-        "error incomplete_requirement: The draft only partly reflects R5: Use 400 trees with maximum depth 6 and learning rate 0.05 It is missing 0.05."
+        "error incomplete_requirement: The draft only partly reflects REQ-5: Use 400 trees with maximum depth 6 and learning rate 0.05 It is missing 0.05."
       ]
     },
     {
@@ -1196,7 +1196,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The draft swaps the order the paper gives. R6: Multiply the loss of fraudulent cases by the ratio of legitimate to fraudulent training cases"
+        "error reversed_meaning: The draft swaps the order the paper gives. REQ-6: Multiply the loss of fraudulent cases by the ratio of legitimate to fraudulent training cases"
       ]
     },
     {
@@ -1207,7 +1207,7 @@
       "expected": "error",
       "outcome": "warning",
       "findings": [
-        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. R8: Apply undersampling to the training set only"
+        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. REQ-8: Apply undersampling to the training set only"
       ]
     },
     {
@@ -1218,7 +1218,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R9: The main metric is the area under the precision-recall curve It is missing AUPRC."
+        "error incomplete_requirement: The draft only partly reflects REQ-9: The main metric is the area under the precision-recall curve It is missing AUPRC."
       ]
     },
     {
@@ -1229,7 +1229,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"validation\"; the draft says \"test set\". R10: Choose the decision threshold on the validation set"
+        "error reversed_meaning: The paper says \"validation\"; the draft says \"test set\". REQ-10: Choose the decision threshold on the validation set"
       ]
     },
     {
@@ -1240,7 +1240,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error omitted_requirement: The draft does not reflect R2: Log-transform the amount"
+        "error omitted_requirement: The draft does not reflect REQ-2: Log-transform the amount"
       ]
     },
     {
@@ -1252,7 +1252,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 10 for this setting, not 3.",
-        "error incomplete_requirement: The draft only partly reflects R11: Train each model with 10 random seeds and report the mean and standard deviation It is missing 10."
+        "error incomplete_requirement: The draft only partly reflects REQ-11: Train each model with 10 random seeds and report the mean and standard deviation It is missing 10."
       ]
     },
     {
@@ -1287,7 +1287,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 20. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R2: The battery stores 8 MWh, charges and discharges at up to 2 MW and has a round-trip efficiency of 88% It is missing 8."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: The battery stores 8 MWh, charges and discharges at up to 2 MW and has a round-trip efficiency of 88% It is missing 8."
       ]
     },
     {
@@ -1307,7 +1307,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper makes 1.2 a minimum; the draft reverses it. R4: A diesel generator that runs must produce at least 1.2 MW"
+        "error reversed_meaning: The paper makes 1.2 a minimum; the draft reverses it. REQ-4: A diesel generator that runs must produce at least 1.2 MW"
       ]
     },
     {
@@ -1319,7 +1319,7 @@
       "outcome": "error",
       "findings": [
         "error wrong_unit: The paper gives 100 in day, not percent.",
-        "error incomplete_requirement: The draft only partly reflects R3: Keep the state of charge between 10% and 90% It is missing 10, 90."
+        "error incomplete_requirement: The draft only partly reflects REQ-3: Keep the state of charge between 10% and 90% It is missing 10, 90."
       ]
     },
     {
@@ -1331,7 +1331,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 15 for this setting, not 60.",
-        "error incomplete_requirement: The draft only partly reflects R5: Solve a mixed-integer linear program over 48 hours in steps of 15 minutes It is missing 48, 15."
+        "error incomplete_requirement: The draft only partly reflects REQ-5: Solve a mixed-integer linear program over 48 hours in steps of 15 minutes It is missing 48, 15."
       ]
     },
     {
@@ -1342,7 +1342,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"Minimize\"; the draft says \"maximize\". R6: Minimize the fuel cost plus a start-up cost of 150 dollars per generator start"
+        "error reversed_meaning: The paper says \"Minimize\"; the draft says \"maximize\". REQ-6: Minimize the fuel cost plus a start-up cost of 150 dollars per generator start"
       ]
     },
     {
@@ -1353,7 +1353,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R6: Minimize the fuel cost plus a start-up cost of 150 dollars per generator start It is missing 150."
+        "error incomplete_requirement: The draft only partly reflects REQ-6: Minimize the fuel cost plus a start-up cost of 150 dollars per generator start It is missing 150."
       ]
     },
     {
@@ -1364,9 +1364,8 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R7: Apply only the first 24 hours of each solution, then move the window forward by one day It is missing 24.",
-        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. R7: Apply only the first 24 hours of each solution, then move the window forward by one day",
-        "warning reversed_meaning: Nothing nearby reflects \"move the window forward by one day\". R7: Apply only the first 24 hours of each solution, then move the window forward by one day"
+        "error incomplete_requirement: The draft only partly reflects REQ-7: Apply only the first 24 hours of each solution, then move the window forward by one day It is missing 24.",
+        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. REQ-7: Apply only the first 24 hours of each solution, then move the window forward by one day"
       ]
     },
     {
@@ -1377,7 +1376,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R8: Unserved demand is not allowed"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-8: Unserved demand is not allowed"
       ]
     },
     {
@@ -1388,8 +1387,8 @@
       "expected": "error",
       "outcome": "warning",
       "findings": [
-        "warning reversed_meaning: Nothing nearby reflects \"keeps everything else unchanged\". R10: The reference case removes the battery and keeps everything else unchanged",
-        "warning incomplete_requirement: The draft only partly reflects R10: The reference case removes the battery and keeps everything else unchanged Check the wording against the quote."
+        "warning reversed_meaning: Nothing nearby reflects \"keeps everything else unchanged\". REQ-10: The reference case removes the battery and keeps everything else unchanged",
+        "warning incomplete_requirement: The draft only partly reflects REQ-10: The reference case removes the battery and keeps everything else unchanged Check the wording against the quote."
       ]
     },
     {
@@ -1400,8 +1399,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error omitted_requirement: The draft does not reflect R11: Report the yearly cost and the saving relative to the reference case",
-        "warning reversed_meaning: Nothing nearby reflects \"the saving relative to the reference case\". R11: Report the yearly cost and the saving relative to the reference case"
+        "error omitted_requirement: The draft does not reflect REQ-11: Report the yearly cost and the saving relative to the reference case"
       ]
     },
     {
@@ -1435,7 +1433,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"decreasing\"; the draft says \"shortest to\". R3: Sort jobs by decreasing length and give each job to the machine with the smallest current load"
+        "error reversed_meaning: The paper says \"decreasing\"; the draft says \"shortest to\". REQ-3: Sort jobs by decreasing length and give each job to the machine with the smallest current load"
       ]
     },
     {
@@ -1446,7 +1444,7 @@
       "expected": "error",
       "outcome": "warning",
       "findings": [
-        "warning incomplete_requirement: The draft only partly reflects R4: Break ties in favor of the machine with the lowest index Check the wording against the quote."
+        "warning incomplete_requirement: The draft only partly reflects REQ-4: Break ties in favor of the machine with the lowest index Check the wording against the quote."
       ]
     },
     {
@@ -1459,7 +1457,7 @@
       "findings": [
         "error conflicting_value: The paper gives 3, 5, 8 for this setting, not 2.",
         "error conflicting_value: The paper gives 3, 5, 8 for this setting, not 6.",
-        "error incomplete_requirement: The draft only partly reflects R7: Use m = 3, 5 and 8 machines with n = 4m jobs It is missing 3, 5, 8."
+        "error incomplete_requirement: The draft only partly reflects REQ-7: Use m = 3, 5 and 8 machines with n = 4m jobs It is missing 3, 5, 8."
       ]
     },
     {
@@ -1471,7 +1469,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 200 for this setting, not 1000.",
-        "error incomplete_requirement: The draft only partly reflects R8: Generate 200 instances for each value of m It is missing 200."
+        "error incomplete_requirement: The draft only partly reflects REQ-8: Generate 200 instances for each value of m It is missing 200."
       ]
     },
     {
@@ -1502,7 +1500,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"largest\"; the draft says \"average\". R1: The makespan is the largest total length on any machine"
+        "error reversed_meaning: The paper says \"largest\"; the draft says \"average\". REQ-1: The makespan is the largest total length on any machine"
       ]
     },
     {
@@ -1513,8 +1511,8 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R10: Divide the greedy makespan by the optimal makespan and report the mean and worst ratio It is missing mean.",
-        "warning reversed_meaning: Nothing nearby reflects \"worst ratio\". R10: Divide the greedy makespan by the optimal makespan and report the mean and worst ratio"
+        "error incomplete_requirement: The draft only partly reflects REQ-10: Divide the greedy makespan by the optimal makespan and report the mean and worst ratio It is missing mean.",
+        "warning reversed_meaning: Nothing nearby reflects \"worst ratio\". REQ-10: Divide the greedy makespan by the optimal makespan and report the mean and worst ratio"
       ]
     },
     {
@@ -1525,7 +1523,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R2: Jobs cannot be split"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-2: Jobs cannot be split"
       ]
     },
     {
@@ -1561,7 +1559,7 @@
       "findings": [
         "error unsupported_value: The paper never states 25. Use a stated value or mark it as an assumption.",
         "error unsupported_value: The paper never states 50. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R4: Place the answer record at positions 1, 5, 10, 15 and 20 It is missing 5, 10, 15, 20."
+        "error incomplete_requirement: The draft only partly reflects REQ-4: Place the answer record at positions 1, 5, 10, 15 and 20 It is missing 5, 10, 15, 20."
       ]
     },
     {
@@ -1573,7 +1571,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 0 for this setting, not 0.7.",
-        "error incomplete_requirement: The draft only partly reflects R5: Use greedy decoding with temperature 0 It is missing 0."
+        "error incomplete_requirement: The draft only partly reflects REQ-5: Use greedy decoding with temperature 0 It is missing 0."
       ]
     },
     {
@@ -1584,7 +1582,7 @@
       "expected": "error",
       "outcome": "warning",
       "findings": [
-        "warning incomplete_requirement: The draft only partly reflects R8: An answer is correct if any accepted answer string appears in the model output Check the wording against the quote."
+        "warning incomplete_requirement: The draft only partly reflects REQ-8: An answer is correct if any accepted answer string appears in the model output Check the wording against the quote."
       ]
     },
     {
@@ -1595,7 +1593,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R6: The key-value control uses JSON objects with 75, 140 or 300 key-value pairs It is missing 75, 140, 300."
+        "error incomplete_requirement: The draft only partly reflects REQ-6: The key-value control uses JSON objects with 75, 140 or 300 key-value pairs It is missing 75, 140, 300."
       ]
     },
     {
@@ -1674,7 +1672,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper makes 100 a maximum; the draft reverses it. R3: Each record is a passage of at most 100 tokens from the OpenPages collection"
+        "error reversed_meaning: The paper makes 100 a maximum; the draft reverses it. REQ-3: Each record is a passage of at most 100 tokens from the OpenPages collection"
       ]
     },
     {
@@ -1685,7 +1683,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error omitted_requirement: The draft does not reflect R2: Exactly one record contains the answer and the other k-1 records are distractors from the same source"
+        "error omitted_requirement: The draft does not reflect REQ-2: Exactly one record contains the answer and the other k-1 records are distractors from the same source"
       ]
     },
     {
@@ -1708,7 +1706,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 0.01 for this setting, not 0.001.",
-        "error incomplete_requirement: The draft only partly reflects R5: Train with Adam at learning rate 0.01, batch size 256 and weight decay 0 It is missing 0.01."
+        "error incomplete_requirement: The draft only partly reflects REQ-5: Train with Adam at learning rate 0.01, batch size 256 and weight decay 0 It is missing 0.01."
       ]
     },
     {
@@ -1720,7 +1718,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 256 for this setting, not 128.",
-        "error incomplete_requirement: The draft only partly reflects R5: Train with Adam at learning rate 0.01, batch size 256 and weight decay 0 It is missing 256."
+        "error incomplete_requirement: The draft only partly reflects REQ-5: Train with Adam at learning rate 0.01, batch size 256 and weight decay 0 It is missing 256."
       ]
     },
     {
@@ -1732,7 +1730,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 12 for this setting, not 16.",
-        "error incomplete_requirement: The draft only partly reflects R1: Join atoms closer than 8 Å and keep the 12 nearest neighbors It is missing 8, 12.",
+        "error incomplete_requirement: The draft only partly reflects REQ-1: Join atoms closer than 8 Å and keep the 12 nearest neighbors It is missing 8, 12.",
         "warning value_out_of_context: 5 appears in the paper, but not about this."
       ]
     },
@@ -1744,7 +1742,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R3: Average over all atoms to get the crystal vector It is missing mean."
+        "error incomplete_requirement: The draft only partly reflects REQ-3: Average over all atoms to get the crystal vector It is missing mean."
       ]
     },
     {
@@ -1755,7 +1753,7 @@
       "expected": "error",
       "outcome": "warning",
       "findings": [
-        "warning incomplete_requirement: The draft only partly reflects R8: Group polymorphs of one composition in the same split Check the wording against the quote."
+        "warning incomplete_requirement: The draft only partly reflects REQ-8: Group polymorphs of one composition in the same split Check the wording against the quote."
       ]
     },
     {
@@ -1767,7 +1765,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_name: The paper does not mention Linear.",
-        "error incomplete_requirement: The draft only partly reflects R9: The baseline is a random forest with 500 trees on 145 composition descriptors It is missing 500, 145."
+        "error incomplete_requirement: The draft only partly reflects REQ-9: The baseline is a random forest with 500 trees on 145 composition descriptors It is missing 500, 145."
       ]
     },
     {
@@ -1778,7 +1776,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper measures mean absolute error; the draft's evaluation uses r squared. R10: Report mean absolute error in eV per atom averaged over five random splits"
+        "error reversed_meaning: The paper measures mean absolute error; the draft's evaluation uses r squared. REQ-10: Report mean absolute error in eV per atom averaged over five random splits"
       ]
     },
     {
@@ -1790,7 +1788,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 30 for this setting, not 200.",
-        "error incomplete_requirement: The draft only partly reflects R6: Train at most 30 epochs and keep the weights with the lowest validation error It is missing 30."
+        "error incomplete_requirement: The draft only partly reflects REQ-6: Train at most 30 epochs and keep the weights with the lowest validation error It is missing 30."
       ]
     },
     {
@@ -1836,8 +1834,8 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 128 for this setting, not 64.",
-        "error incomplete_requirement: The draft only partly reflects R2: Update 64-entry node vectors with three gated convolution layers It is missing 64.",
-        "error incomplete_requirement: The draft only partly reflects R4: Use one hidden layer with 128 units and a softplus activation It is missing 128."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: Update 64-entry node vectors with three gated convolution layers It is missing 64.",
+        "error incomplete_requirement: The draft only partly reflects REQ-4: Use one hidden layer with 128 units and a softplus activation It is missing 128."
       ]
     },
     {
@@ -1869,7 +1867,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 500 for this setting, not 100.",
-        "error incomplete_requirement: The draft only partly reflects R9: The baseline is a random forest with 500 trees on 145 composition descriptors It is missing 500."
+        "error incomplete_requirement: The draft only partly reflects REQ-9: The baseline is a random forest with 500 trees on 145 composition descriptors It is missing 500."
       ]
     },
     {
@@ -1881,7 +1879,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 0.04 for this setting, not 0.4.",
-        "error incomplete_requirement: The draft only partly reflects R2: Use infection probability beta = 0.04 and recovery probability gamma = 0.1 per day It is missing 0.04."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: Use infection probability beta = 0.04 and recovery probability gamma = 0.1 per day It is missing 0.04."
       ]
     },
     {
@@ -1892,7 +1890,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R2: Use infection probability beta = 0.04 and recovery probability gamma = 0.1 per day It is missing 0.04, 0.1."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: Use infection probability beta = 0.04 and recovery probability gamma = 0.1 per day It is missing 0.04, 0.1."
       ]
     },
     {
@@ -1904,7 +1902,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 90. Use a stated value or mark it as an assumption.",
-        "warning incomplete_requirement: The draft only partly reflects R3: Recovered residents stay immune for the rest of the run Check the wording against the quote."
+        "warning incomplete_requirement: The draft only partly reflects REQ-3: Recovered residents stay immune for the rest of the run Check the wording against the quote."
       ]
     },
     {
@@ -1915,7 +1913,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"without replacement\"; the draft says \"with replacement\". R7: Random closure removes the same number of venues chosen uniformly without replacement"
+        "error reversed_meaning: The paper says \"without replacement\"; the draft says \"with replacement\". REQ-7: Random closure removes the same number of venues chosen uniformly without replacement"
       ]
     },
     {
@@ -1926,7 +1924,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"most\"; the draft says \"fewest\". R6: Targeted closure removes the venues with the most visitors"
+        "error reversed_meaning: The paper says \"most\"; the draft says \"fewest\". REQ-6: Targeted closure removes the venues with the most visitors"
       ]
     },
     {
@@ -1937,7 +1935,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper makes 5 a minimum; the draft reverses it. R4: Venue popularity follows a power law with exponent 2.3 and at least 5 visitors per venue"
+        "error reversed_meaning: The paper makes 5 a minimum; the draft reverses it. REQ-4: Venue popularity follows a power law with exponent 2.3 and at least 5 visitors per venue"
       ]
     },
     {
@@ -1957,7 +1955,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"Keep\"; the draft says \"Exclude\". R11: Keep runs in which the outbreak dies out within 10 days"
+        "error reversed_meaning: The paper says \"Keep\"; the draft says \"Exclude\". REQ-11: Keep runs in which the outbreak dies out within 10 days"
       ]
     },
     {
@@ -1968,7 +1966,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"new graph\"; the draft says \"same graph\". R9: Repeat every condition 100 times with a new contact graph each time"
+        "error reversed_meaning: The paper says \"new graph\"; the draft says \"same graph\". REQ-9: Repeat every condition 100 times with a new contact graph each time"
       ]
     },
     {
@@ -1979,7 +1977,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error omitted_requirement: The draft does not reflect R10: The outcome is the attack rate, the share of residents ever infected"
+        "error omitted_requirement: The draft does not reflect REQ-10: The outcome is the attack rate, the share of residents ever infected"
       ]
     },
     {
@@ -1990,7 +1988,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R8: Start each run with 20 infected residents and run it for 180 days It is missing 20, 180."
+        "error incomplete_requirement: The draft only partly reflects REQ-8: Start each run with 20 infected residents and run it for 180 days It is missing 20, 180."
       ]
     },
     {
@@ -2014,7 +2012,7 @@
       "findings": [
         "error unsupported_value: The paper never states 5. Use a stated value or mark it as an assumption.",
         "error unsupported_value: The paper never states 14. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R3: Manipulate the gap between the two practice sessions between participants: 0, 1, 7 or 21 days It is missing 7, 21."
+        "error incomplete_requirement: The draft only partly reflects REQ-3: Manipulate the gap between the two practice sessions between participants: 0, 1, 7 or 21 days It is missing 7, 21."
       ]
     },
     {
@@ -2025,7 +2023,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"between participants\"; the draft says \"within participants\". R3: Manipulate the gap between the two practice sessions between participants: 0, 1, 7 or 21 days"
+        "error reversed_meaning: The paper says \"between participants\"; the draft says \"within participants\". REQ-3: Manipulate the gap between the two practice sessions between participants: 0, 1, 7 or 21 days"
       ]
     },
     {
@@ -2036,7 +2034,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R4: Give the final test 35 days after the second session It is missing 35."
+        "error incomplete_requirement: The draft only partly reflects REQ-4: Give the final test 35 days after the second session It is missing 35."
       ]
     },
     {
@@ -2047,7 +2045,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R7: Give no feedback in the final test"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-7: Give no feedback in the final test"
       ]
     },
     {
@@ -2067,7 +2065,7 @@
       "expected": "error",
       "outcome": "warning",
       "findings": [
-        "warning incomplete_requirement: The draft only partly reflects R8: Show pairs in a new random order in every round Check the wording against the quote."
+        "warning incomplete_requirement: The draft only partly reflects REQ-8: Show pairs in a new random order in every round Check the wording against the quote."
       ]
     },
     {
@@ -2078,8 +2076,8 @@
       "expected": "error",
       "outcome": "warning",
       "findings": [
-        "warning reversed_meaning: Nothing nearby reflects \"minor spelling errors\". R9: Score an answer as correct if it matches the target or a listed synonym, ignoring case and minor spelling errors",
-        "warning incomplete_requirement: The draft only partly reflects R9: Score an answer as correct if it matches the target or a listed synonym, ignoring case and minor spelling errors Check the wording against the quote."
+        "warning reversed_meaning: Nothing nearby reflects \"minor spelling errors\". REQ-9: Score an answer as correct if it matches the target or a listed synonym, ignoring case and minor spelling errors",
+        "warning incomplete_requirement: The draft only partly reflects REQ-9: Score an answer as correct if it matches the target or a listed synonym, ignoring case and minor spelling errors Check the wording against the quote."
       ]
     },
     {
@@ -2090,7 +2088,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"fixed random\"; the draft says \"new random\". R10: Fit a logistic mixed-effects model with gap as a fixed effect and random intercepts for participants and items",
+        "error omitted_requirement: The draft does not reflect REQ-10: Fit a logistic mixed-effects model with gap as a fixed effect and random intercepts for participants and items",
         "warning unsupported_name: The paper does not mention ANOVA."
       ]
     },
@@ -2102,7 +2100,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"Exclude\"; the draft says \"Include\". R1: Exclude anyone who reports knowing Swahili"
+        "error reversed_meaning: The paper says \"Exclude\"; the draft says \"Include\". REQ-1: Exclude anyone who reports knowing Swahili"
       ]
     },
     {
@@ -2137,7 +2135,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 50. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R1: Use probe measurements at 18 sites at a depth of 20 cm It is missing 20."
+        "error incomplete_requirement: The draft only partly reflects REQ-1: Use probe measurements at 18 sites at a depth of 20 cm It is missing 20."
       ]
     },
     {
@@ -2159,7 +2157,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"Average\"; the draft says \"maximum\". R2: Average the 30-minute readings to daily values"
+        "error reversed_meaning: The paper says \"Average\"; the draft says \"maximum\". REQ-2: Average the 30-minute readings to daily values"
       ]
     },
     {
@@ -2170,7 +2168,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"Remove\"; the draft says \"Keep\". R3: Remove days with frost"
+        "error reversed_meaning: The paper says \"Remove\"; the draft says \"Keep\". REQ-3: Remove days with frost"
       ]
     },
     {
@@ -2182,7 +2180,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 80. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R4: The bucket holds at most 120 mm of water It is missing 120."
+        "error incomplete_requirement: The draft only partly reflects REQ-4: The bucket holds at most 120 mm of water It is missing 120."
       ]
     },
     {
@@ -2193,7 +2191,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper makes 120 a maximum; the draft reverses it. R4: The bucket holds at most 120 mm of water"
+        "error reversed_meaning: The paper makes 120 a maximum; the draft reverses it. REQ-4: The bucket holds at most 120 mm of water"
       ]
     },
     {
@@ -2215,7 +2213,7 @@
       "findings": [
         "warning unsupported_name: The paper does not mention Penman.",
         "warning unsupported_name: The paper does not mention Monteith, Penman.",
-        "warning incomplete_requirement: The draft only partly reflects R6: Compute evapotranspiration with the Hargreaves equation Check the wording against the quote."
+        "warning incomplete_requirement: The draft only partly reflects REQ-6: Compute evapotranspiration with the Hargreaves equation Check the wording against the quote."
       ]
     },
     {
@@ -2226,7 +2224,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"maximizing\"; the draft says \"minimizing\". R7: Calibrate the drainage coefficient per site on 2018 and 2019 by maximizing the Nash-Sutcliffe efficiency"
+        "error reversed_meaning: The paper says \"maximizing\"; the draft says \"minimizing\". REQ-7: Calibrate the drainage coefficient per site on 2018 and 2019 by maximizing the Nash-Sutcliffe efficiency"
       ]
     },
     {
@@ -2246,7 +2244,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R8: Test on 2020 and 2021 and do not use test years for calibration"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-8: Test on 2020 and 2021 and do not use test years for calibration"
       ]
     },
     {
@@ -2257,7 +2255,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error omitted_requirement: The draft does not reflect R10: Compare with a persistence forecast that repeats the value of the previous day"
+        "error omitted_requirement: The draft does not reflect REQ-10: Compare with a persistence forecast that repeats the value of the previous day"
       ]
     },
     {
@@ -2280,7 +2278,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R1: Use eight conformer blocks with 256 units and 4 attention heads It is missing eight."
+        "error incomplete_requirement: The draft only partly reflects REQ-1: Use eight conformer blocks with 256 units and 4 attention heads It is missing eight."
       ]
     },
     {
@@ -2291,7 +2289,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R2: Use 80 mel filterbank features with a 25 ms window and a 10 ms shift It is missing 25, 10."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: Use 80 mel filterbank features with a 25 ms window and a 10 ms shift It is missing 25, 10."
       ]
     },
     {
@@ -2302,7 +2300,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error omitted_requirement: The draft does not reflect R3: Train with the CTC loss"
+        "error omitted_requirement: The draft does not reflect REQ-3: Train with the CTC loss"
       ]
     },
     {
@@ -2313,7 +2311,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R5: Split RoomTone into 700 training clips and 230 test clips so that no clip is used for both"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-5: Split RoomTone into 700 training clips and 230 test clips so that no clip is used for both"
       ]
     },
     {
@@ -2324,7 +2322,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R6: Add noise with probability 0.5 at a signal-to-noise ratio drawn uniformly between 5 and 20 dB It is missing 0.5."
+        "error incomplete_requirement: The draft only partly reflects REQ-6: Add noise with probability 0.5 at a signal-to-noise ratio drawn uniformly between 5 and 20 dB It is missing 0.5."
       ]
     },
     {
@@ -2335,7 +2333,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R6: Add noise with probability 0.5 at a signal-to-noise ratio drawn uniformly between 5 and 20 dB It is missing 20."
+        "error incomplete_requirement: The draft only partly reflects REQ-6: Add noise with probability 0.5 at a signal-to-noise ratio drawn uniformly between 5 and 20 dB It is missing 20."
       ]
     },
     {
@@ -2346,7 +2344,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"development set\"; the draft says \"test set\". R8: Test the checkpoint with the lowest word error rate on the clean development set"
+        "error reversed_meaning: The paper says \"development set\"; the draft says \"test set\". REQ-8: Test the checkpoint with the lowest word error rate on the clean development set"
       ]
     },
     {
@@ -2357,7 +2355,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R9: Apply no language model"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-9: Apply no language model"
       ]
     },
     {
@@ -2368,7 +2366,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper measures word error rate; the draft's evaluation uses accuracy. R10: Measure word error rate (WER) on clean speech and at 0, 5 and 10 dB"
+        "error reversed_meaning: The paper measures word error rate; the draft's evaluation uses accuracy. REQ-10: Measure word error rate (WER) on clean speech and at 0, 5 and 10 dB"
       ]
     },
     {
@@ -2379,7 +2377,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error omitted_requirement: The draft does not reflect R11: Lowercase the text and remove punctuation before scoring"
+        "error omitted_requirement: The draft does not reflect REQ-11: Lowercase the text and remove punctuation before scoring"
       ]
     },
     {
@@ -2390,7 +2388,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R12: Report the average over three training seeds It is missing mean."
+        "error incomplete_requirement: The draft only partly reflects REQ-12: Report the average over three training seeds It is missing mean."
       ]
     },
     {
@@ -2435,7 +2433,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper covers every case here; the draft limits it with \"only\". R7: Analyze participants in the group they were assigned to, whether or not they opened a reminder"
+        "error reversed_meaning: The paper covers every case here; the draft limits it with \"only\". REQ-7: Analyze participants in the group they were assigned to, whether or not they opened a reminder"
       ]
     },
     {
@@ -2446,7 +2444,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R9: Do not adjust for multiple comparisons",
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-9: Do not adjust for multiple comparisons",
         "warning unsupported_name: The paper does not mention Bonferroni."
       ]
     },
@@ -2458,7 +2456,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"two-sided\"; the draft says \"one-sided\". R6: Compare groups with a two-sided permutation test using 10,000 permutations at significance level 0.05"
+        "error reversed_meaning: The paper says \"two-sided\"; the draft says \"one-sided\". REQ-6: Compare groups with a two-sided permutation test using 10,000 permutations at significance level 0.05"
       ]
     },
     {
@@ -2469,7 +2467,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R6: Compare groups with a two-sided permutation test using 10,000 permutations at significance level 0.05 It is missing 10,000."
+        "error incomplete_requirement: The draft only partly reflects REQ-6: Compare groups with a two-sided permutation test using 10,000 permutations at significance level 0.05 It is missing 10,000."
       ]
     },
     {
@@ -2481,7 +2479,7 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 0.01. Use a stated value or mark it as an assumption.",
-        "error incomplete_requirement: The draft only partly reflects R6: Compare groups with a two-sided permutation test using 10,000 permutations at significance level 0.05 It is missing 0.05."
+        "error incomplete_requirement: The draft only partly reflects REQ-6: Compare groups with a two-sided permutation test using 10,000 permutations at significance level 0.05 It is missing 0.05."
       ]
     },
     {
@@ -2492,7 +2490,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"count as\"; the draft says \"count as\". R8: Missing weeks count as not completed"
+        "error reversed_meaning: The paper says \"count as\"; the draft says \"count as\". REQ-8: Missing weeks count as not completed"
       ]
     },
     {
@@ -2514,7 +2512,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R2: Randomize participants 1:1, stratified by center in blocks of six It is missing six."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: Randomize participants 1:1, stratified by center in blocks of six It is missing six."
       ]
     },
     {
@@ -2526,7 +2524,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 12 for this setting, not 8.",
-        "error incomplete_requirement: The draft only partly reflects R3: The study lasts 12 weeks It is missing 12."
+        "error incomplete_requirement: The draft only partly reflects REQ-3: The study lasts 12 weeks It is missing 12."
       ]
     },
     {
@@ -2549,7 +2547,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R1: The prompt contains five example pairs followed by the source sentence It is missing five."
+        "error incomplete_requirement: The draft only partly reflects REQ-1: The prompt contains five example pairs followed by the source sentence It is missing five."
       ]
     },
     {
@@ -2561,7 +2559,7 @@
       "outcome": "error",
       "findings": [
         "error conflicting_value: The paper gives 4 for this setting, not 10.",
-        "error incomplete_requirement: The draft only partly reflects R4: Generate with beam size 4 and at most 256 new tokens It is missing 4."
+        "error incomplete_requirement: The draft only partly reflects REQ-4: Generate with beam size 4 and at most 256 new tokens It is missing 4."
       ]
     },
     {
@@ -2572,7 +2570,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper rules this out; the draft does not. R3: Examples never come from the test document"
+        "error reversed_meaning: The paper rules this out; the draft does not. REQ-3: Examples never come from the test document"
       ]
     },
     {
@@ -2583,7 +2581,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R2: Compare random pairs, pairs from the same manual, and nearest neighbors under BM25 It is missing BM25."
+        "error incomplete_requirement: The draft only partly reflects REQ-2: Compare random pairs, pairs from the same manual, and nearest neighbors under BM25 It is missing BM25."
       ]
     },
     {
@@ -2594,7 +2592,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error omitted_requirement: The draft does not reflect R9: Report chrF and COMET on detokenized text",
+        "error omitted_requirement: The draft does not reflect REQ-9: Report chrF and COMET on detokenized text",
         "warning unsupported_name: The paper does not mention BLEU."
       ]
     },
@@ -2606,8 +2604,8 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper makes 120 a minimum; the draft reverses it. R8: Remove sentences longer than 120 words",
-        "error reversed_meaning: The paper says \"longer than\"; the draft says \"shorter than\". R8: Remove sentences longer than 120 words"
+        "error reversed_meaning: The paper makes 120 a minimum; the draft reverses it. REQ-8: Remove sentences longer than 120 words",
+        "error reversed_meaning: The paper says \"longer than\"; the draft says \"shorter than\". REQ-8: Remove sentences longer than 120 words"
       ]
     },
     {
@@ -2618,7 +2616,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"paired\"; the draft says \"unpaired\". R11: Test differences with paired bootstrap resampling using 1,000 samples and p < 0.05"
+        "error reversed_meaning: The paper says \"paired\"; the draft says \"unpaired\". REQ-11: Test differences with paired bootstrap resampling using 1,000 samples and p < 0.05"
       ]
     },
     {
@@ -2629,7 +2627,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error omitted_requirement: The draft does not reflect R10: Terminology accuracy is the share of glossary terms that appear in the output"
+        "error omitted_requirement: The draft does not reflect REQ-10: Terminology accuracy is the share of glossary terms that appear in the output"
       ]
     },
     {

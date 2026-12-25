@@ -164,7 +164,8 @@ class RunJournal:
             result = dict(row)
             result["spec"] = json.loads(result["spec"])
             result["attempts"] = []
-            for a in db.execute("SELECT * FROM attempts WHERE run_id=? ORDER BY created", (run_id,)):
+            # Insertion order, not time: the last attempt must stay last when the clock is set back.
+            for a in db.execute("SELECT * FROM attempts WHERE run_id=? ORDER BY rowid", (run_id,)):
                 item = dict(a)
                 item["result"] = json.loads(item["result"]) if item["result"] else None
                 result["attempts"].append(item)
@@ -176,7 +177,7 @@ class RunJournal:
     def summaries(self):
         """Read-only index. Does not return specs."""
         with self._reading() as db:
-            rows = list(db.execute("SELECT id, state, created, updated, spec FROM runs ORDER BY created"))
+            rows = list(db.execute("SELECT id, state, created, updated, spec FROM runs ORDER BY rowid"))
         found = []
         for row in rows:
             spec = json.loads(row["spec"])
@@ -199,7 +200,7 @@ class RunJournal:
     def children(self, parent_run):
         """Find durable child identities, including interrupted submission intents."""
         with self._reading() as db:
-            ids = [row["id"] for row in db.execute("SELECT id,spec FROM runs ORDER BY created")
+            ids = [row["id"] for row in db.execute("SELECT id,spec FROM runs ORDER BY rowid")
                    if json.loads(row["spec"]).get("parent_run") == parent_run]
             if len(ids) > 10000:
                 raise JournalError("Child run count exceeds supported orchestration bound")

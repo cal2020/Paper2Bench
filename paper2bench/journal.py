@@ -23,10 +23,32 @@ def _json(value):
 
 
 class RunJournal:
-    def __init__(self, root):
+    """The run record in ``root``. The folder and database are created when missing.
+
+    ``RunJournal(root, read_only=True)`` opens a record that is already there and
+    changes nothing: not the folder, not the database, not a run. Use it to show
+    runs. It offers four calls:
+
+    - ``summaries()``: id, state, times, kind and parent of every run, oldest first
+    - ``get(run_id)``: one run with its spec, attempts and budget
+    - ``events(run_id)``: what happened to one run, in order
+    - ``children(parent_run)``: the runs started by one run, as ``get`` returns them
+
+    It works in a folder that cannot be written, and while runs are active. It raises
+    JournalError when there is no journal at ``root``, when the file is not a journal,
+    for an unknown run ID, and from every method that would change something. Specs
+    are returned as stored: a page for others should pass them through
+    ``paper2bench.mcp_server.redact`` first.
+    """
+    def __init__(self, root, *, read_only=False):
         self.root = Path(root).resolve()
-        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.path = self.root / "runs.sqlite3"
+        self.read_only = read_only
+        if read_only:
+            if not self.path.is_file():
+                raise JournalError(f"No run journal in {self.root}")
+            return
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         with self._transaction() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS runs (
@@ -49,6 +71,8 @@ class RunJournal:
 
     @contextmanager
     def _transaction(self):
+        if self.read_only:
+            raise JournalError("This journal is open for reading only")
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA journal_mode=WAL")
@@ -65,6 +89,55 @@ class RunJournal:
             raise
         finally:
             db.close()
+
+    def _log_pending(self):
+        """Whether SQLite's log holds commits that are not in the main file yet."""
+        try:
+            return self.path.with_name(self.path.name + "-wal").stat().st_size > 0
+        except FileNotFoundError:
+            return False
+
+    def _connect_reader(self, options):
+        db = sqlite3.connect(f"{self.path.as_uri()}?{options}", uri=True, timeout=10, isolation_level=None)
+        try:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN")
+            db.execute("SELECT 1 FROM runs LIMIT 1").fetchone()  # Fixes the view that later reads see.
+            return db
+        except BaseException:
+            db.close()
+            raise
+
+    @contextmanager
+    def _reading(self):
+        if not self.read_only:
+            with self._transaction() as db:
+                yield db
+            return
+        unlocked = None
+        try:
+            try:
+                # Only a connection that may write removes its two side files again.
+                # A pending log is left alone: closing that connection would merge it.
+                db = self._connect_reader("mode=ro" if self._log_pending() else "mode=rw")
+            except sqlite3.OperationalError:
+                if self._log_pending():
+                    raise
+                # No side files can be added in this folder. The main file is complete
+                # without a log, but nothing stops a writer now, so check it afterwards.
+                unlocked = self.path.stat()
+                db = self._connect_reader("immutable=1")
+            try:
+                yield db
+            finally:
+                db.close()
+        except sqlite3.Error as error:
+            raise JournalError(f"The journal cannot be read: {error}") from error
+        if unlocked is not None:
+            now = self.path.stat()
+            if (now.st_mtime_ns, now.st_size) != (unlocked.st_mtime_ns, unlocked.st_size) or self._log_pending():
+                raise JournalError("The journal changed while it was read; read it again")
 
     @staticmethod
     def _event(db, run_id, kind, payload):
@@ -84,7 +157,7 @@ class RunJournal:
         return run_id
 
     def get(self, run_id):
-        with self._transaction() as db:
+        with self._reading() as db:
             row = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
             if row is None:
                 raise JournalError("Unknown run ID")
@@ -102,7 +175,7 @@ class RunJournal:
 
     def summaries(self):
         """Read-only index. Does not return specs."""
-        with self._transaction() as db:
+        with self._reading() as db:
             rows = list(db.execute("SELECT id, state, created, updated, spec FROM runs ORDER BY created"))
         found = []
         for row in rows:
@@ -119,13 +192,13 @@ class RunJournal:
             self._event(db, run_id, kind, payload)
 
     def events(self, run_id):
-        with self._transaction() as db:
+        with self._reading() as db:
             return [dict(r, payload=json.loads(r["payload"])) for r in
                     db.execute("SELECT * FROM events WHERE run_id=? ORDER BY sequence", (run_id,))]
 
     def children(self, parent_run):
         """Find durable child identities, including interrupted submission intents."""
-        with self._transaction() as db:
+        with self._reading() as db:
             ids = [row["id"] for row in db.execute("SELECT id,spec FROM runs ORDER BY created")
                    if json.loads(row["spec"]).get("parent_run") == parent_run]
             if len(ids) > 10000:

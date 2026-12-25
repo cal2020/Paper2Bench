@@ -25,7 +25,7 @@ def open_journal() -> RunJournal:
     path = Path(root)
     if not (path / "runs.sqlite3").is_file():
         raise JournalError("No journal at that path. This server does not create one.")
-    return RunJournal(path)
+    return RunJournal(path, read_only=True)
 
 
 def redact(value):

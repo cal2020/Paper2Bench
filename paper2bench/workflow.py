@@ -256,7 +256,7 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
 
 
 def resume(run_id, *, runs_dir="./runs", executor=None):
-    journal = RunJournal(runs_dir)
+    journal = RunJournal(runs_dir, read_only=True)
     run = journal.get(run_id)
     spec = run["spec"]
     if spec.get("kind") == "authoring":
@@ -301,7 +301,7 @@ def resume(run_id, *, runs_dir="./runs", executor=None):
 
 
 def reproduce(run_id, *, runs_dir="./runs", executor=None):
-    run = RunJournal(runs_dir).get(run_id)
+    run = RunJournal(runs_dir, read_only=True).get(run_id)
     spec = run["spec"]
     if spec.get("kind") == "authoring":
         raise JournalError("Use the original authoring command for a new explicit run")
@@ -324,8 +324,8 @@ def reproduce(run_id, *, runs_dir="./runs", executor=None):
 def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     """Inspect only controller-recorded job names; explicit termination is opt-in."""
     from .executors import DockerExecutor
+    run = RunJournal(runs_dir, read_only=True).get(run_id)
     journal = RunJournal(runs_dir)
-    run = journal.get(run_id)
     if run["spec"].get("kind") == "scientific":
         if terminate:
             journal.request_cancel(run_id)

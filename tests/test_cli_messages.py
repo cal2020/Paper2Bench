@@ -861,7 +861,9 @@ def test_a_missing_worker_image_is_named_with_the_command_that_gets_it(run, plac
 
 def child(tmp_path, code, *, shell=""):
     script = tmp_path / "child.py"
-    script.write_text("import sys, time\nfrom paper2bench import cli, cli_runtime\n" + code)
+    # A shell ignores Ctrl-C for what it starts in the background, such as a test run, and programs inherit that.
+    script.write_text("import signal, sys, time\nsignal.signal(signal.SIGINT, signal.default_int_handler)\n"
+                      "from paper2bench import cli, cli_runtime\n" + code)
     environment = {**os.environ, "PYTHONPATH": str(ROOT)}
     command = f"{shlex.quote(sys.executable)} {shlex.quote(str(script))}" + shell
     return subprocess.Popen(["bash", "-c", "exec " + command if not shell else command], cwd=tmp_path, env=environment,

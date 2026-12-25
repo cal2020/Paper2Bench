@@ -117,8 +117,9 @@ def verify_with_failing_reference(monkeypatch, tmp_path, error, mode):
 @pytest.mark.parametrize("mode,score", [("claim_f1", "f1"), ("llm_judge", "score")])
 @pytest.mark.parametrize("error", [verify.EvaluationError("Model output is truncated or filtered"),
                                    ProviderError("rate_limit", "provider rate limit reached", retryable=True)])
-def test_a_failed_reference_call_keeps_the_finished_agent_run(monkeypatch, tmp_path, error, mode, score):
+def test_a_failed_reference_call_keeps_the_finished_agent_run(monkeypatch, tmp_path, capsys, error, mode, score):
     report = verify_with_failing_reference(monkeypatch, tmp_path, error, mode)
+    assert f"No score: the paper's own conclusion could not be extracted ({error})" in capsys.readouterr().err
     assert (report["evaluation_status"], report["pass"], report[score]) == ("error", False, None)
     assert report["error"]["type"] == type(error).__name__
     assert report["execution_verified"] is True and len(report["execution_evidence"]) == 1

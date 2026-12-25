@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+import sys
 import tempfile
 import textwrap
 import time
@@ -673,6 +674,8 @@ def verify_instruction_gt(
     except Exception as error:
         # Like a failed judge: no score, but the finished agent run is still reported.
         reference_error = error
+        print(f"[warn] No score: the paper's own conclusion could not be extracted ({error}). "
+              "To score without this step, give that conclusion to paper2bench verify --ground-truth", file=sys.stderr)
     if reference_error is not None:
         metrics = _evaluation_error(eval_mode, reference_error)
     elif eval_mode == "claim_f1":

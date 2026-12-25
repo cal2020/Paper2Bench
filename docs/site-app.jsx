@@ -1,76 +1,196 @@
 // Paper2Bench — Editorial site shell
-// Composes: Nav, Hero, Stats, Walkthrough, Diff, Examples, Install, Footer.
+// Composes: Nav, Hero, then the sections in the order listed in App, Footer.
+
+// The colour theme. Until the visitor picks one, the page follows the system setting, also while it is open.
+const siteTheme = (() => {
+  const root = document.documentElement;
+  const system = window.matchMedia('(prefers-color-scheme: dark)');
+  const listeners = new Set();
+  const saved = () => {
+    try {
+      const mode = localStorage.getItem('p2b-mode');
+      return mode === 'dark' || mode === 'light' ? mode : null;
+    } catch { return null; }
+  };
+  let chosen = saved();
+  const current = () => chosen || (system.matches ? 'dark' : 'light');
+  const apply = () => {
+    root.setAttribute('data-mode', current());
+    // The browser's own bar takes the page background.
+    const colour = getComputedStyle(root).getPropertyValue('--bg').trim();
+    let bars = [...document.querySelectorAll('meta[name="theme-color"]')];
+    if (!bars.length) {
+      const bar = document.createElement('meta');
+      bar.name = 'theme-color';
+      document.head.append(bar);
+      bars = [bar];
+    }
+    if (colour) bars.forEach(bar => { bar.content = colour; });
+    listeners.forEach(listener => listener(current()));
+  };
+  system.addEventListener('change', apply);
+  apply();
+  return {
+    current,
+    choose(mode) {
+      chosen = mode;
+      try { localStorage.setItem('p2b-mode', mode); } catch {}
+      apply();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+})();
+
+function ThemeToggle() {
+  const [mode, setMode] = React.useState(siteTheme.current);
+  React.useEffect(() => siteTheme.subscribe(setMode), []);
+  const next = mode === 'dark' ? 'light' : 'dark';
+  return (
+    <button type="button" className="icon-toggle" onClick={() => siteTheme.choose(next)} aria-label={`Switch to ${next} mode`} title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
+      {mode === 'dark' ? (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+        </svg>
+      ) : (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>
+        </svg>
+      )}
+    </button>
+  );
+}
+
+// Every section of the home page, in page order. The third entry is the short name for the bar on wide screens.
+const SITE_SECTIONS = [
+  ['walkthrough', 'How a paper becomes a draft', 'How it works'],
+  ['diff', 'The agent brief and the reference plan'],
+  ['examples', 'Five example drafts', 'Examples'],
+  ['draft-check', 'Checking a draft against its paper'],
+  ['real-paper', 'A recorded run on a real paper', 'Real paper'],
+  ['demo', 'Try the demo', 'Try the demo'],
+  ['repro-runtime', 'The reproducibility runtime'],
+  ['capabilities', 'What this version covers'],
+  ['install', 'Install', 'Install'],
+];
+
+function siteSections() {
+  // The detail page has no sections of its own, and does not load the records that decide which ones exist.
+  const home = window.ExampleApp ? 'index.html' : '';
+  const absent = { 'draft-check': !window.P2B_CHECKER_DEMO, 'real-paper': !home && !window.P2B_REAL_PAPER };
+  return SITE_SECTIONS.filter(([id]) => !absent[id]).map(([id, name, short]) => ({ href: home + '#' + id, name, short }));
+}
 
 function Nav() {
-  const [mode, setMode] = React.useState(() => document.documentElement.getAttribute('data-mode') || 'light');
-  const toggle = () => {
-    const next = mode === 'dark' ? 'light' : 'dark';
-    setMode(next);
-    document.documentElement.setAttribute('data-mode', next);
-    try { localStorage.setItem('p2b-mode', next); } catch {}
-  };
+  const [open, setOpen] = React.useState(false);
+  const bar = React.useRef(null);
+  const button = React.useRef(null);
+  const sections = siteSections();
+  const guide = window.P2B_RELEASE.repository + '/blob/main/IMPLEMENTATION.md';
   React.useEffect(() => {
-    try {
-      const saved = localStorage.getItem('p2b-mode');
-      if (saved) { setMode(saved); document.documentElement.setAttribute('data-mode', saved); }
-    } catch {}
-  }, []);
-  const jump = (id) => () => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+    if (!open) return undefined;
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    const onElsewhere = event => { if (!bar.current?.contains(event.target)) setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onElsewhere);
+    document.addEventListener('focusin', onElsewhere);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onElsewhere);
+      document.removeEventListener('focusin', onElsewhere);
+    };
+  }, [open]);
   return (
-    <nav className="nav">
-      <div className="container nav-inner">
-        <div>
+    <React.Fragment>
+      <a className="skip-link" href="#content">Skip to the content</a>
+      <nav className="nav" aria-label="Main" ref={bar}>
+        <div className="container nav-inner">
           <a href="index.html" className="brand-link" aria-label="Paper2Bench home">
             <span className="brand">Paper2Bench</span>
             <span className="brand-version">v{window.P2B_RELEASE.version}</span>
           </a>
-        </div>
-        <div className="nav-links">
-          {window.P2B_REAL_PAPER && <a href="index.html#real-paper" className="paper-nav-link">Paper run</a>}
-          <a href="index.html#demo" className="demo-nav-link">Try the demo</a>
-          <a href="index.html#repro-runtime" className="repro-nav-link">Repro runtime</a>
-          <a href={window.P2B_RELEASE.repository + "/blob/main/IMPLEMENTATION.md"} target="_blank" rel="noreferrer" className="guide-nav-link">Guide</a>
-          <a className="icon-link" href={window.P2B_RELEASE.repository} target="_blank" rel="noreferrer" aria-label="GitHub repository" title="GitHub">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.32-1.27-1.67-1.27-1.67-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.09 0 4.42-2.69 5.4-5.26 5.68.41.36.78 1.06.78 2.14v3.18c0 .31.21.67.8.56 4.57-1.52 7.85-5.83 7.85-10.91C23.5 5.65 18.35.5 12 .5z"/>
-            </svg>
-          </a>
-          <button className="icon-toggle" onClick={toggle} aria-label={`Switch to ${mode === 'dark' ? 'light' : 'dark'} mode`} title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>
-            {mode === 'dark' ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <circle cx="12" cy="12" r="4"/>
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          <div className="nav-links">
+            <div className="nav-main">
+              {sections.filter(section => section.short).map(section => <a key={section.href} href={section.href}>{section.short}</a>)}
+              <a href={guide} target="_blank" rel="noreferrer">Guide ↗</a>
+            </div>
+            <a className="icon-link" href={window.P2B_RELEASE.repository} target="_blank" rel="noreferrer" aria-label="GitHub repository" title="GitHub">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56v-2.16c-3.2.7-3.87-1.36-3.87-1.36-.52-1.32-1.27-1.67-1.27-1.67-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.09 0 4.42-2.69 5.4-5.26 5.68.41.36.78 1.06.78 2.14v3.18c0 .31.21.67.8.56 4.57-1.52 7.85-5.83 7.85-10.91C23.5 5.65 18.35.5 12 .5z"/>
               </svg>
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>
+            </a>
+            <ThemeToggle />
+            <button type="button" className="menu-toggle" ref={button} aria-expanded={open} aria-controls="site-menu" onClick={() => setOpen(!open)}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+                <path d={open ? 'M3 3l10 10M13 3L3 13' : 'M1.5 5h13M1.5 11h13'}/>
               </svg>
-            )}
-          </button>
+              Menu
+            </button>
+          </div>
         </div>
-      </div>
-    </nav>
+        <div className="site-menu" id="site-menu" hidden={!open}>
+          <ul className="container">
+            {sections.map(section => <li key={section.href}><a href={section.href} onClick={() => setOpen(false)}>{section.name}</a></li>)}
+            <li><a href={guide} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>Implementation guide ↗</a></li>
+            <li><a href={window.P2B_RELEASE.repository} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>Source on GitHub ↗</a></li>
+          </ul>
+        </div>
+      </nav>
+      <span id="content" tabIndex={-1} />
+    </React.Fragment>
   );
 }
 
+const COPY_MESSAGES = {
+  copied: 'Copied to the clipboard.',
+  blocked: 'Your browser could not copy this. The command is selected: press Ctrl+C or ⌘C, or hold it to copy.',
+};
+
+// A command wraps between its words, then after a slash, so that an option such as --execution stays in one piece.
+function CommandText({ cmd }) {
+  return cmd.split(' ').map((word, i) => (
+    <React.Fragment key={i}>
+      {i > 0 && ' '}
+      {word.length < 18 ? <span className="word">{word}</span>
+        : word.match(/[^/]*\/|[^/]+$/g).map((part, j) => <React.Fragment key={j}>{part}<wbr /></React.Fragment>)}
+    </React.Fragment>
+  ));
+}
+
 function Copyable({ cmd, dark }) {
-  const [copied, setCopied] = React.useState(false);
+  const [state, setState] = React.useState('');
+  const command = React.useRef(null);
+  const timer = React.useRef(0);
+  React.useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
+    let done = false;
     try {
       await navigator.clipboard.writeText(cmd);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
-    } catch {}
+      done = true;
+    } catch {
+      // Older browsers and embedded pages: select the command, so it can also be copied by hand.
+      window.getSelection()?.selectAllChildren(command.current);
+      try { done = document.execCommand('copy'); } catch {}
+    }
+    clearTimeout(timer.current);
+    setState(done ? 'copied' : 'blocked');
+    if (done) timer.current = setTimeout(() => setState(''), 2400);
   };
   return (
-    <div className="code-block" style={dark ? { background: 'var(--surface-2)', borderColor: 'var(--rule-strong)' } : null}>
-      <span className="prompt">$</span>
-      <span>{cmd}</span>
-      <button className={`copy-btn ${copied ? 'copied' : ''}`} onClick={copy}>
-        {copied ? '✓ copied' : 'copy'}
+    <div className={`code-block ${state}`} style={dark ? { background: 'var(--surface-2)', borderColor: 'var(--rule-strong)' } : null}>
+      <span className="prompt" aria-hidden>$</span>
+      <span className="command" ref={command}><CommandText cmd={cmd} /></span>
+      <button type="button" className={`copy-btn ${state === 'copied' ? 'copied' : ''}`} aria-label={state === 'copied' ? 'Copied' : 'Copy the command ' + cmd} onClick={copy}>
+        {state === 'copied' ? '✓ copied' : 'copy'}
       </button>
+      <span className="copy-message" aria-live="polite">{COPY_MESSAGES[state] || ''}</span>
     </div>
   );
 }

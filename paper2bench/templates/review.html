@@ -594,7 +594,7 @@ bdi { unicode-bidi: isolate; }
     }
     return { text, at };
   }
-  const finder = h('input', { type: 'search', placeholder: 'Find a word', 'aria-label': 'Find a word in the paper', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search' });
+  const finder = h('input', { type: 'search', placeholder: 'Find a word', 'aria-label': 'Find a word in the paper', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'search' });
   const back = h('button', { type: 'button', 'aria-label': 'Previous place', 'aria-disabled': 'true', click: () => step(-1) }, '↑');
   const onward = h('button', { type: 'button', 'aria-label': 'Next place', 'aria-disabled': 'true', click: () => step(1) }, '↓');
   const found = h('p', { class: 'found', id: 'found', role: 'status' }), read = new Map();
@@ -969,7 +969,7 @@ bdi { unicode-bidi: isolate; }
   if (supported.length) addFold('What the check found in the paper', plural(traced, 'statement', 'statements'), () => supportFold(supported));
   addFold('What this check cannot tell you', '', () => h('ul', { class: 'bullets' }, list(review.limitations).map((text) => h('li', null, inline(text))), h('li', null, 'Nobody has judged the science. This check compares words and numbers only.')));
   addFold('Files this page describes', '', filesFold);
-  if (findings.length) { addFold('Keys', '', keysFold); paintKeys(); }
+  if (findings.length) { addFold('Keys', '', keysFold); byId('about').lastElementChild.classList.add('no-print'); paintKeys(); }
   byId('about').hidden = false;
 
   const system = matchMedia('(prefers-color-scheme: dark)'), THEME = 'paper2bench-theme', saved = store.read(THEME);

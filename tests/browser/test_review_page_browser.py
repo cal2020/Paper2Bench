@@ -466,6 +466,7 @@ def test_paper_copy_opens_everything(show):
     page.emulate_media(media="print")
     sync_api.expect(page.locator(".detail")).to_have_count(5)
     assert page.locator("#F3 h3").is_visible() and page.locator("#F3 .print-only").first.is_visible() and page.locator("details:not([open])").count() == 0
+    assert page.get_by_role("heading", name="Files this page describes").is_visible() and page.get_by_text("Use the keys j and k").is_hidden()          # A switch is no use on paper.
     page.emulate_media(media="screen")
     sync_api.expect(page.locator(".detail")).to_have_count(1)
 

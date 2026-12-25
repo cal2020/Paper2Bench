@@ -333,7 +333,9 @@ class SSHExecutor:
                     or data.get("status") not in {"succeeded", "failed", "timed_out", "cancelled", "cancellation_pending", "execution_error"}
                     or (data.get("exit_code") is not None and type(data.get("exit_code")) is not int)
                     or not isinstance(data.get("stdout"), str) or not isinstance(data.get("stderr"), str)
-                    or len(data["stdout"].encode()) + len(data["stderr"].encode()) > request.output_limit_bytes + 16384
+                    # Characters, not bytes: each undecodable output byte is replaced by a
+                    # character of three bytes, and no character stands for less than a byte.
+                    or len(data["stdout"]) + len(data["stderr"]) > request.output_limit_bytes + 16384
                     or type(data.get("duration_seconds")) not in {int, float}
                     or not math.isfinite(data["duration_seconds"]) or data["duration_seconds"] < 0
                     or not isinstance(data.get("evidence"), dict)):

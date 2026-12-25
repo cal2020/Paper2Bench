@@ -1,0 +1,43 @@
+"""What the SSH executor reports for unusual output and after a lost job.
+
+The worker is a local subprocess; no SSH client, server or Docker engine is used.
+"""
+import json
+import sys
+
+from paper2bench.executors import ExecutionRequest, SSHExecutor
+from test_advanced_executor import FAKE_WORKER, ssh_config
+
+
+def workspace(tmp_path):
+    path = tmp_path / "workspace"
+    path.mkdir(exist_ok=True)
+    (path / "input.json").write_text('{"value":41}')
+    return path
+
+
+class Printing(SSHExecutor):
+    """A worker whose candidate printed ``count`` bytes that are not UTF-8."""
+    count = 0
+
+    def _command(self):
+        printed = f"(bytes([200]) * {self.count}).decode(errors='replace')"
+        return [sys.executable, "-u", "-c", FAKE_WORKER.replace('0,"worker", ""', '0,' + printed + ', ""')]
+
+
+def test_binary_output_within_the_limit_does_not_lose_a_finished_job(tmp_path):
+    """One undecodable byte becomes one character, but three bytes of UTF-8."""
+    executor = Printing(**ssh_config(tmp_path))
+    executor.count = 65536
+    request = ExecutionRequest("unused", workspace(tmp_path), output_limit_bytes=65536)
+    result = executor.execute(request)
+    assert result.status == "succeeded", result.stderr
+    assert result.stdout == "\ufffd" * 65536 and result.evidence["cleanup_confirmed"]
+    assert json.loads((request.workspace / "output.json").read_text())["value"] == 42
+
+
+def test_worker_output_above_the_limit_is_still_refused(tmp_path):
+    executor = Printing(**ssh_config(tmp_path))
+    executor.count = 65536 + 16384 + 1
+    result = executor.execute(ExecutionRequest("unused", workspace(tmp_path), output_limit_bytes=65536))
+    assert result.status == "execution_error" and not result.stdout

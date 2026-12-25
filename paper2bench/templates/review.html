@@ -127,6 +127,18 @@ kbd { display: none; margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid v
 #paste::backdrop { background: #0008; }
 #paste textarea { display: block; width: 100%; height: 45vh; margin: 0.75rem 0; padding: 0.75rem; border: 1px solid var(--rule-strong); border-radius: 0.5rem; background: var(--bg); color: var(--fg); font: var(--voice-draft); resize: vertical; }
 
+/* Finding a word in the paper, and the switch for the keys. */
+.find { flex: 1 1 12rem; max-width: 22rem; }
+.find input { flex: 1; width: 100%; min-width: 5rem; padding-inline: 0.7rem 0.3rem; }
+.find input::placeholder { color: var(--muted); opacity: 1; }
+.pane-head .find button { min-width: 2.5rem; padding-inline: 0; }
+.found { padding: 0 0.9rem 0.5rem; font-size: 0.9375rem; } .found:empty { padding: 0; }
+.page-text mark.here { outline: 2px solid var(--accent); }
+.switch { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; cursor: pointer; }
+.switch input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
+.no-keys kbd { display: none; }
+@media (max-width: 39.99rem) { .find { flex-basis: 100%; max-width: none; } .pane-head .find button { min-width: 2.75rem; } }
+
 /* What was checked. */
 .about { margin-top: 3rem; } .about h2 { margin-bottom: 0.75rem; }
 #findings > h2 { margin-bottom: 0.5rem; } .phone-only { margin-top: 1rem; }
@@ -507,7 +519,7 @@ bdi { unicode-bidi: isolate; }
       at = spot.end;
     }
     body.append(show(shown.slice(at).join('')));
-    paperNote.textContent = note; paperNote.hidden = !note;
+    paperNote.textContent = note; paperNote.hidden = !note; found.textContent = '';
     paperText.replaceChildren(body);
     paperText.setAttribute('aria-label', `Page ${page.page} of the paper`);
     pagePicker.value = String(page.page);
@@ -560,6 +572,99 @@ bdi { unicode-bidi: isolate; }
   byId('back').addEventListener('click', () => leaveSheet());
   wide.addEventListener('change', () => { if (sheet.open) leaveSheet(); else if (wide.matches) showBoth(current ? sidesOf(current) : { artifact: 'plan', line: null, entries: [], paperSays: '', draftSays: '' }); });
 
+  // ---- Finding a word in the paper ---------------------------------------------------------------------------
+  // One page of the paper is built at a time, so the browser's own search would miss all the others.
+  const PLAIN = { '‘': "'", '’': "'", '“': '"', '”': '"', '\u00ad': '-', '‐': '-', '‑': '-', '–': '-', '—': '-', '−': '-' };
+  /** Text the way it is compared: no case, accents, ligatures, line breaks or hyphens inside a word. `at` leads back to the characters. */
+  function compared(chars) {
+    const at = [], isLetter = (char) => /\p{L}/u.test(char || '');
+    let text = '';
+    const add = (piece, index) => { text += piece; for (let unit = 0; unit < piece.length; unit += 1) at.push(index); };
+    for (let index = 0; index < chars.length; index += 1) {
+      const char = PLAIN[chars[index]] || chars[index];
+      if (/\s/.test(char)) { if (text && !text.endsWith(' ')) add(' ', index); continue; }
+      if (char === '-') {
+        let next = index + 1;
+        while (/\s/.test(chars[next] || '')) next += 1;
+        const left = chars[index - 1], right = chars[next], together = next === index + 1 || chars.slice(index, next).includes('\n');
+        if (together && isWord(left) && isWord(right) && (isLetter(left) || isLetter(right))) { index = next - 1; continue; }
+      }
+      add(char < '\u0080' ? char.toLowerCase() : show(char).normalize('NFKD').toLowerCase().replace(/\p{M}/gu, ''), index);
+    }
+    return { text, at };
+  }
+  const finder = h('input', { type: 'search', placeholder: 'Find a word', 'aria-label': 'Find a word in the paper', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search' });
+  const back = h('button', { type: 'button', 'aria-label': 'Previous place', 'aria-disabled': 'true', click: () => step(-1) }, '↑');
+  const onward = h('button', { type: 'button', 'aria-label': 'Next place', 'aria-disabled': 'true', click: () => step(1) }, '↓');
+  const found = h('p', { class: 'found', id: 'found', role: 'status' }), read = new Map();
+  if (pages.length) { pagePicker.closest('.pane-head').append(h('div', { class: 'find', role: 'search', 'aria-label': 'Find a word in the paper' }, finder, back, onward)); paperNote.before(found); }
+  let asked = '', places = [], here = 0, typing = 0;
+  function look() {
+    clearTimeout(typing);
+    asked = finder.value; places = [];
+    const typed = compared(Array.from(asked)).text.trim(), wanted = typed.length > 1 ? typed.replace(/-$/, '') : typed;
+    for (const page of wanted ? pages : []) {
+      if (!read.has(page)) read.set(page, compared(flow(page).chars));
+      const { text, at } = read.get(page), { chars } = flow(page);
+      let last = 0;
+      for (let from = text.indexOf(wanted); from >= 0; from = text.indexOf(wanted, from + wanted.length)) {
+        const start = at[from], end = at[from + wanted.length - 1] + 1;
+        if (start >= last) places.push({ page: page.page, start, end, quote: chars.slice(start, end).join('') });
+        last = end;
+      }
+    }
+    for (const button of [back, onward]) button.setAttribute('aria-disabled', String(places.length < 2));
+    if (places.length) goToPlace(0);
+    else if (wanted) {
+      showPaper({ page: Number(pagePicker.value) });
+      found.textContent = `Not found on ${pages.length === 1 ? 'the one page of this paper' : `any of the ${pages.length} pages`}. Figures and tables may be missing from this text.`;
+    } else if (current) showBoth(sidesOf(current)); else showPaper({ page: Number(pagePicker.value) });
+  }
+  /** Page numbers in words: 1 to 3, 7 and 9. */
+  function pageWords(numbers) {
+    const runs = [];
+    for (const number of numbers) { const last = runs[runs.length - 1]; if (last && number === last[1] + 1) last[1] = number; else runs.push([number, number]); }
+    const words = runs.flatMap(([from, to]) => (to - from > 1 ? [`${from} to ${to}`] : from === to ? [from] : [from, to])), most = 10;
+    if (words.length > most) words.splice(most - 1, words.length, 'others');
+    return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0];
+  }
+  function goToPlace(index) {
+    here = (index + places.length) % places.length;
+    const spot = places[here], same = places.filter((one) => one.page === spot.page), numbers = [...new Set(places.map((one) => one.page))];
+    showPaper({ page: spot.page, entries: same });
+    const mark = paperText.querySelectorAll('mark')[same.indexOf(spot)];
+    mark.classList.add('here'); scrollInside(paperText, mark);
+    found.textContent = places.length === 1 ? `Found once, on page ${spot.page}.` : `Place ${here + 1} of ${places.length}, on page ${spot.page}.${numbers.length > 1 ? ` Found on pages ${pageWords(numbers)}.` : ''}`;
+  }
+  function step(by) { if (finder.value !== asked || !places.length) look(); else goToPlace(here + by); }
+  finder.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(look, 250); });
+  finder.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault(); step(event.shiftKey ? -1 : 1);
+    if (matchMedia('(hover: none)').matches) paperText.focus({ preventScroll: true });       // The keyboard of a phone would cover the place.
+  });
+  /** Where the check says that the paper never mentions something, one tap shows whether that is so. */
+  function confirmButton(thing) {
+    const item = thing.items[0], words = SUBJECT_IS_TEXT.has(item.code) ? inline(item.subject) : keyWords(item).draft[0], letters = Array.from(words || '');
+    if (!letters.length || !pages.length || item.code === 'unknown_requirement') return null;
+    return h('button', { type: 'button', class: 'link', click: (event) => { openPlace(sidesOf(thing), 'paper', event.currentTarget); finder.value = words; look(); } },
+      `Search the paper for ${letters.length > 60 ? `${letters.slice(0, 60).join('')}…` : words}`);
+  }
+
+  // Single letters as commands get in the way of people who speak to their computer, so they can be turned off.
+  const KEYS = 'paper2bench-review-keys';
+  let keysOn = store.read(KEYS) !== 'off';
+  function paintKeys() {
+    root.classList.toggle('no-keys', !keysOn);
+    for (const [id, key] of [['previous', 'k'], ['forward', 'j']]) if (keysOn) byId(id).setAttribute('aria-keyshortcuts', key); else byId(id).removeAttribute('aria-keyshortcuts');
+  }
+  function keysFold() {
+    const box = h('input', { type: 'checkbox', role: 'switch' });
+    box.checked = keysOn;
+    box.addEventListener('change', () => { keysOn = box.checked; store.write(KEYS, keysOn ? null : 'off'); paintKeys(); });
+    return [h('label', { class: 'switch' }, box, 'Use the keys j and k to move between findings'), h('p', { class: 'small muted' }, store.works ? 'This browser remembers your choice.' : 'This browser does not remember your choice.')];
+  }
+
   // ---- One finding -------------------------------------------------------------------------------------------
   /** The checker repeats the requirement inside its message. An open finding prints it in full below, so `long` leaves it out. */
   function explain(item) {
@@ -609,7 +714,7 @@ bdi { unicode-bidi: isolate; }
       h('div', { class: 'pair' },
         h('div', null, h('div', { class: 'says' }, h('h4', null, 'The draft says'), canPlace ? goTo(placeName(item), sidesOf(thing), 'draft') : null), draftWords(item, words.draft)),
         h('div', null, entries.length ? entries.map((entry, index) => [h('div', { class: 'says' }, h('h4', null, index ? 'And' : 'The paper says'), goTo(`Page ${entry.page}`, sidesOf(thing, index), 'paper')), paperWords(entry, words.paper)])
-          : [h('div', { class: 'says' }, h('h4', null, 'The paper says')), h('p', { class: 'nothing' }, NO_QUOTE[item.code] || 'The check found no passage about this in the paper.')])),
+          : [h('div', { class: 'says' }, h('h4', null, 'The paper says')), h('p', { class: 'nothing' }, NO_QUOTE[item.code] || 'The check found no passage about this in the paper.'), confirmButton(thing)])),
       items.map((one) => h('p', { class: 'why' }, items.length > 1 ? h('span', { class: `id ${groupOf(one).severity}` }, `${one.id} `) : null, explain(one).long)),
       ADVICE[item.code] ? h('p', null, h('b', null, 'What to do: '), ADVICE[item.code]) : null,
       rules.map((rule) => h('p', { class: 'rule' }, ruleText(rule))),
@@ -862,6 +967,7 @@ bdi { unicode-bidi: isolate; }
   if (supported.length) addFold('What the check found in the paper', plural(traced, 'statement', 'statements'), () => supportFold(supported));
   addFold('What this check cannot tell you', '', () => h('ul', { class: 'bullets' }, list(review.limitations).map((text) => h('li', null, inline(text))), h('li', null, 'Nobody has judged the science. This check compares words and numbers only.')));
   addFold('Files this page describes', '', filesFold);
+  if (findings.length) { addFold('Keys', '', keysFold); paintKeys(); }
   byId('about').hidden = false;
 
   const system = matchMedia('(prefers-color-scheme: dark)'), THEME = 'paper2bench-theme', saved = store.read(THEME);
@@ -880,8 +986,8 @@ bdi { unicode-bidi: isolate; }
   addEventListener('hashchange', () => { const item = named(); if (item && item !== current) choose(item, { reveal: true, focus: true, address: false }); });
   addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !findings.length || document.querySelector('dialog[open]')) return;
-    if (event.target.closest && event.target.closest('input, select, textarea')) return;
-    if (event.key === 'j' || event.key === 'k') { event.preventDefault(); move(event.key === 'j' ? 1 : -1); }
+    if (event.target.closest && event.target.closest('input:not([type="checkbox"]), select, textarea')) return;
+    if (keysOn && (event.key === 'j' || event.key === 'k')) { event.preventDefault(); move(event.key === 'j' ? 1 : -1); }
   });
   addEventListener('storage', (event) => { if (event.key === MARKS && findings.length) { loadMarks(); things.forEach(paintState); paintMover(); paintCopy(); } });
 

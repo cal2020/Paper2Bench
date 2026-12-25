@@ -140,6 +140,8 @@ def _children_by_seed(journal, run_id, seeds):
     result = {}
     for child in journal.children(run_id):
         child_spec = child["spec"]
+        if child_spec.get("kind") == "scientific":
+            continue  # A linked re-execution of the whole run; its seeds are its own children.
         seed = child_spec.get("seed")
         if child_spec.get("kind") != "execution" or type(seed) is not int or seed not in seeds:
             raise JournalError("Scientific run contains an unrecognized child execution")

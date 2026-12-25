@@ -19,6 +19,7 @@ build instruction_gt.txt. Optionally verifies (claim-F1 or LLM-judge).
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import re
@@ -62,6 +63,15 @@ def _slugify(name: str) -> str:
     # Too long for a task ID, or nothing left of a name in another script. The
     # hash keeps such names apart, so one paper does not replace another's files.
     return (s[:71].rstrip("_") or "task") + "_" + hashlib.sha256(name.encode("utf-8", "surrogateescape")).hexdigest()[:8]
+
+
+def _dates_as_text(value):
+    """YAML reads a bare 2024-05-01 as a date, which the JSON records of a run cannot hold."""
+    if isinstance(value, dict):
+        return {key: _dates_as_text(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_dates_as_text(item) for item in value]
+    return value.isoformat() if isinstance(value, datetime.date) else value
 
 
 def _run(
@@ -190,9 +200,8 @@ def _run(
         # The model copies these from the prompt. The run decides them, so a copy
         # that is missing or changed must not send the agent after another question.
         fixed = {"task_id": task_id, "paper_type": paper_type, "research_question": research_question}
-        if any(data.get(key) != expected for key, expected in fixed.items()):
-            value = yaml.safe_dump({**data, **fixed}, sort_keys=False, allow_unicode=True)
-        return value
+        kept = {**_dates_as_text(data), **fixed}
+        return value if kept == data else yaml.safe_dump(kept, sort_keys=False, allow_unicode=True)
 
     yaml_content = stage("extract", validated_extraction)
     config_path.write_text(yaml_content, encoding="utf-8")

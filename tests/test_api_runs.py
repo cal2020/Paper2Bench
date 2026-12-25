@@ -192,3 +192,13 @@ def test_a_finished_run_resumed_from_another_folder_returns_paths_that_exist(aut
     paths = [result.tree_path, result.config_path, result.instruction_path, result.instruction_gt_path,
              Path(result.extras["task_manifest_path"])]
     assert [path.exists() for path in paths] == [True] * 5
+
+
+@pytest.mark.parametrize("place", ["dataset", "top"])
+def test_a_date_in_the_configuration_does_not_end_a_finished_run(author, place):
+    config = yaml.safe_dump(CONFIG, sort_keys=False)
+    config = config.replace("  source: local\n", "  source: local\n  revision: 2024-05-01\n") if place == "dataset" else config + "released: 2024-05-01\n"
+    author.replies["extract"] = [config]
+    result = author.run(task_id="study", runtime_config=PROFILE)
+    assert "2024-05-01" in result.config_path.read_text()
+    assert author.resume().config == result.config

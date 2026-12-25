@@ -1,1 +1,136 @@
-/* The draft check section. Loaded after site-styles.css. */
+/* The draft check section. Loaded after site-styles.css.
+   Two hues carry the comparison: green for what the paper says, red for what a planted mistake changed. */
+
+#draft-check {
+  --check-paper: #1f6b62;
+  --check-wrong: #a83f18;
+  --check-warning: #7a5300;
+}
+[data-mode="dark"] #draft-check {
+  --check-paper: #7fd0c0;
+  --check-wrong: #ff9e74;
+  --check-warning: #e6b95c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) #draft-check {
+    --check-paper: #7fd0c0;
+    --check-wrong: #ff9e74;
+    --check-warning: #e6b95c;
+  }
+}
+#draft-check .label { font-size: 12px; }
+#draft-check p code { font-size: .9em; white-space: nowrap; }
+.check-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.check-demo { display: grid; grid-template-columns: 372px minmax(0, 1fr); border: 1px solid var(--rule-strong); background: var(--surface); }
+
+/* ---- The drafts to pick from ---- */
+.check-choices { min-width: 0; margin: 0; padding: 0 0 18px; border: 0; border-right: 1px solid var(--rule); background: var(--surface-2); }
+.check-choices legend { float: left; width: 100%; padding: 22px 20px 2px; font-size: 16px; line-height: 1.45; }
+.check-choices legend + * { clear: both; }
+.check-group { display: block; padding: 13px 20px 4px; font-size: 13px; color: var(--muted); }
+.check-choice { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 11px; align-items: center; min-height: 44px; padding: 9px 18px 9px 17px; border-left: 3px solid transparent; font-size: 16px; line-height: 1.35; cursor: pointer; }
+.check-choice input { -webkit-appearance: none; appearance: none; width: 17px; height: 17px; margin: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: var(--surface); cursor: pointer; }
+.check-choice input:checked { border: 5px solid var(--accent); }
+.check-choice small { font: 13px/1.35 var(--sans); color: var(--muted); }
+.check-choice.missed small { color: var(--check-wrong); font-weight: 600; }
+.check-choice:hover { background: var(--accent-bg); }
+.check-choice:has(input:checked) { background: var(--surface); border-left-color: var(--accent); }
+.check-choice input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@supports selector(:has(*)) {
+  .check-choice:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .check-choice input:focus-visible { outline: none; }
+}
+
+/* ---- The line of the draft beside the sentence of the paper ---- */
+.check-panel { display: flex; flex-direction: column; min-width: 0; }
+.check-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--rule); }
+.check-pair figure { position: relative; min-width: 0; margin: 0; padding: 24px 28px 26px; }
+.check-paper { background: var(--bg); border-left: 1px solid var(--rule); }
+.check-pair figcaption { margin-bottom: 14px; font-size: 13px; color: var(--muted); }
+.check-line { margin: 0; font: 15px/1.75 var(--mono); overflow-wrap: anywhere; }
+.check-correct { margin: 18px 0 0; font: 13px/1.7 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.check-correct > span { display: block; font-family: var(--sans); }
+.check-paper blockquote { margin: 0; font: 400 21px/1.5 var(--display); }
+.check-source { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
+
+#draft-check mark { color: inherit; padding: .06em .14em; background: color-mix(in srgb, var(--mark) 17%, transparent); text-decoration: underline 2px var(--mark); text-underline-offset: .22em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+#draft-check mark { --mark: var(--check-paper); }
+#draft-check mark.gap { display: inline-block; width: 4.5em; height: 1.15em; margin-left: .35em; padding: 0; border: 1px dashed var(--mark); text-decoration: none; vertical-align: text-bottom; }
+#draft-check .planted .check-line mark, #draft-check .check-text .planted mark { --mark: var(--check-wrong); }
+
+/* ---- The check's own words ---- */
+.check-verdict { flex: 1; padding: 24px 28px 26px; }
+.check-verdict h3 { margin: 0 0 14px; font: 13px/1.5 var(--sans); color: var(--muted); }
+.check-verdict > p { max-width: 62ch; margin: 14px 0 0; font-size: 16px; overflow-wrap: anywhere; }
+.check-verdict > p strong { font-weight: 600; }
+.check-findings { margin: 0; padding: 0; list-style: none; }
+.check-findings li + li { margin-top: 20px; }
+.check-findings p { max-width: 62ch; margin: 8px 0 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.check-findings li:first-child p, .check-verdict .check-silent { font: 400 23px/1.4 var(--display); }
+.check-verdict .check-silent { margin-top: 0; }
+.check-tag { display: inline-block; margin-right: 10px; padding: 2px 9px; border: 1px solid var(--check-wrong); background: var(--check-wrong); color: var(--surface); font: 600 13px/1.5 var(--sans); vertical-align: middle; }
+.check-findings .warning .check-tag { border-color: var(--check-warning); background: transparent; color: var(--check-warning); }
+.check-tag.missed { border-style: dashed; background: transparent; color: var(--check-wrong); }
+.check-where { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+
+/* ---- The whole paper and the whole draft ---- */
+.check-full { border-top: 1px solid var(--rule); padding: 0 28px; }
+.check-full summary { padding: 15px 0; font-size: 16px; cursor: pointer; }
+.check-full summary:hover { color: var(--accent); }
+.check-full summary::marker { color: var(--accent); }
+.check-texts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; padding: 6px 0 28px; }
+.check-texts > div { min-width: 0; }
+.check-texts h4 { margin: 0 0 12px; font: 13px/1.5 var(--sans); color: var(--muted); }
+.check-page p { margin: 0 0 14px; font: 400 16px/1.6 var(--display); }
+.check-page h5 { margin: 20px 0 6px; font: 500 16px/1.4 var(--display); }
+.check-page h5.title { margin-top: 0; font-size: 22px; line-height: 1.25; }
+.check-page p.check-folio { margin: 16px 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--rule); font: 13px var(--sans); color: var(--muted); text-align: right; }
+.check-text { margin: 0 0 26px; padding: 0; list-style: none; counter-reset: line; font: 13px/1.7 var(--mono); }
+.check-text li { position: relative; min-height: 1.7em; padding-left: 40px; white-space: pre-wrap; overflow-wrap: anywhere; counter-increment: line; }
+.check-text li::before { content: counter(line); position: absolute; left: 0; width: 24px; text-align: right; color: var(--muted); }
+.check-text li.planted { background: color-mix(in srgb, var(--check-wrong) 9%, transparent); }
+
+/* ---- Measured results and the command ---- */
+.check-measured { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 56px; margin-top: 44px; }
+.check-measured > div { min-width: 0; }
+.check-measured h3 { margin: 0 0 12px; font: 400 29px/1.2 var(--display); }
+.check-measured p { margin: 0 0 16px; font-size: 16px; }
+.check-measured table { width: 100%; margin: 22px 0 18px; border-collapse: collapse; font-size: 16px; line-height: 1.45; }
+.check-measured caption { padding-bottom: 4px; font-size: 13px; color: var(--muted); text-align: left; }
+.check-measured th, .check-measured td { padding: 12px 0 12px 16px; border-bottom: 1px solid var(--rule); text-align: right; vertical-align: baseline; }
+.check-measured thead th { padding-bottom: 8px; border-bottom-color: var(--rule-strong); font-size: 13px; font-weight: 500; color: var(--muted); }
+.check-measured tr > th:first-child { padding-left: 0; text-align: left; font-weight: 400; }
+.check-measured td { width: 82px; font: 400 27px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+.check-measured strong { font-weight: 600; }
+.check-measured .check-blocked { margin-top: 30px; }
+.check-measured .check-blocked td { width: 123px; white-space: nowrap; }
+.check-measured p.check-note { margin: 0; font-size: 14px; line-height: 1.65; color: var(--muted); }
+#draft-check .text-link { font-size: inherit; }
+#draft-check .code-block { margin: 0 0 24px; font-size: 13px; word-break: normal; overflow-wrap: anywhere; }
+#draft-check .copy-btn { font-size: 12px; }
+
+@media (max-width: 1080px) {
+  .check-demo { grid-template-columns: 290px minmax(0, 1fr); }
+  .check-pair { grid-template-columns: minmax(0, 1fr); }
+  .check-paper { border-left: 0; border-top: 1px solid var(--rule); }
+  .check-texts, .check-measured { grid-template-columns: minmax(0, 1fr); }
+  .check-measured { gap: 36px; }
+}
+@media (max-width: 720px) {
+  .check-demo { grid-template-columns: minmax(0, 1fr); }
+  .check-choices { padding-bottom: 8px; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .check-choices legend { padding: 16px 16px 2px; }
+  .check-group { padding: 10px 16px 4px; }
+  .check-choice { min-height: 44px; padding: 8px 16px 8px 13px; }
+  .check-pair figure, .check-verdict { padding: 18px 16px 20px; }
+  .check-full { padding: 0 16px; }
+  .check-paper blockquote { font-size: 19px; }
+  .check-findings li:first-child p, .check-verdict .check-silent { font-size: 20px; }
+  .check-measured th, .check-measured td { padding-left: 10px; }
+  .check-measured td, .check-measured .check-blocked td { width: auto; font-size: 23px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .check-pair mark { background: linear-gradient(color-mix(in srgb, var(--mark) 17%, transparent) 0 0) 0 / 100% no-repeat; animation: check-marker .35s ease-out; }
+  @keyframes check-marker { from { background-size: 0 100%; } }
+}

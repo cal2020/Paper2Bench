@@ -349,7 +349,7 @@ _PlainLoader.yaml_implicit_resolvers = {
     first: [(tag, pattern) for tag, pattern in pairs if tag.endswith((":null", ":merge"))]
     for first, pairs in yaml.SafeLoader.yaml_implicit_resolvers.items()}
 for _tag, _pattern, _first in (("bool", r"(?:true|True|TRUE|false|False|FALSE)$", "tTfF"), ("int", r"[-+]?(?:0|[1-9][0-9]*)$", "-+0123456789"),
-                               ("float", r"[-+]?(?:0|[1-9][0-9]*)\.(?:0|[0-9]*[1-9])$", "-+0123456789")):
+                               ("float", r"(?:[-+]?(?:0|[1-9][0-9]*)\.(?:0|[0-9]*[1-9])|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$", "-+.0123456789")):
     _PlainLoader.add_implicit_resolver("tag:yaml.org,2002:" + _tag, re.compile(_pattern), list(_first))
 
 

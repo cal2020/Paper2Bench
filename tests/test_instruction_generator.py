@@ -473,3 +473,9 @@ def test_a_json_reply_is_a_config_too(extract):
 def test_a_config_indented_with_tabs_can_be_read(extract):
     reply = REPLY + "models:\n\tapi:\n\t\t- gpt-4o\n"
     assert yaml.safe_load(extract(reply)) == {**yaml.safe_load(REPLY), "models": {"api": ["gpt-4o"]}}
+
+
+@pytest.mark.parametrize("written", ["budget_per_model: .inf", "budget_per_model: 1.5", "note: !!set {a, b}"])
+def test_values_that_are_no_text_are_left_for_the_later_checks(extract, written):
+    """An endless budget must be refused where the config is stored, not turned into a word here."""
+    assert extract(REPLY + written) == REPLY + written

@@ -98,3 +98,25 @@ def test_a_faithful_extraction_is_saved_exactly_as_written(author):
     text = "# Resources\n" + yaml.safe_dump(CONFIG, sort_keys=False).strip()
     author.replies["extract"] = [text]
     assert author.run(task_id="study").config_path.read_text() == text
+
+
+@pytest.mark.parametrize("reply", ["research_question: \"unclosed\ndatasets: [", "Sorry, I cannot do that.",
+                                   yaml.safe_dump({**CONFIG, "datasets": ["Survey"]}),
+                                   yaml.safe_dump({**CONFIG, "constraints": None})])
+def test_an_unusable_extraction_can_be_resumed(author, reply):
+    author.replies["extract"].insert(0, reply)
+    with pytest.raises(ValueError, match="task_config.yaml"):
+        author.run(task_id="study", runtime_config=PROFILE)
+    # The paid reply is kept for the user to look at.
+    assert (author.root / "out/tasks/study/task_config.yaml").read_text() == reply.strip()
+    result = author.resume()
+    assert QUESTION in result.instruction
+    assert author.calls == ["parse", "classify", "extract", "extract", "plan"]
+
+
+def test_invalid_yaml_can_be_resumed_in_a_local_only_run_too(author):
+    author.replies["extract"].insert(0, "research_question: \"unclosed\ndatasets: [")
+    profile = {**PROFILE, "policy": {"data_egress": "local_only"}}
+    with pytest.raises(ValueError, match="task_config.yaml"):
+        author.run(task_id="study", runtime_config=profile, validate_hf_loaders=True)
+    assert QUESTION in author.resume().instruction

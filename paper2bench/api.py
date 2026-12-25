@@ -28,6 +28,7 @@ from contextlib import nullcontext
 
 import yaml
 
+from . import instruction_generator
 from .instruction_generator import extract_yaml_from_pdf, render_instruction
 from .paper_classifier import PAPER_TYPES, classify_paper
 from .plan_generator import build_instruction_gt, generate_supplementary_plan
@@ -162,13 +163,25 @@ def _run(
         paper_type = classification.get("type", "llm_evaluation")
 
     # Stage 2: extract task config YAML (validator runs inside on HF loaders).
+    config_path = tasks_dir / "task_config.yaml"
+
     def validated_extraction():
-        value = extract_yaml_from_pdf(str(pdf_path), research_question=research_question,
-            task_id=task_id, model=model, api_key=api_key, tree_json_path=str(tree_path),
-            paper_type=paper_type, validate_hf_loaders=validate_hf_loaders)
-        data = yaml.safe_load(value)
-        if not isinstance(data, dict):
-            raise ValueError("Extracted YAML requires a mapping before its stage can complete")
+        try:
+            value = extract_yaml_from_pdf(str(pdf_path), research_question=research_question,
+                task_id=task_id, model=model, api_key=api_key, tree_json_path=str(tree_path),
+                paper_type=paper_type, validate_hf_loaders=validate_hf_loaders)
+        except yaml.YAMLError as error:  # A local-only run reads the text inside this call.
+            raise ValueError(f"The model's task_config.yaml is not valid YAML ({error})") from error
+        try:
+            data = yaml.safe_load(value)
+            if not isinstance(data, dict):
+                raise ValueError("it is not a mapping")
+            # Rendering is the next step; a section of the wrong shape must fail here, where a resume asks again.
+            instruction_generator.render_instruction({"research_question": research_question, **data})
+        except (yaml.YAMLError, ValueError, TypeError, AttributeError, KeyError) as error:
+            config_path.write_text(value, encoding="utf-8")
+            raise ValueError(f"The model's task_config.yaml cannot be used ({type(error).__name__}: {error}). "
+                             f"Its text is saved in {config_path}") from error
         # The model copies these from the prompt. The run decides them, so a copy
         # that is missing or changed must not send the agent after another question.
         fixed = {"task_id": task_id, "paper_type": paper_type, "research_question": research_question}
@@ -177,14 +190,8 @@ def _run(
         return value
 
     yaml_content = stage("extract", validated_extraction)
-    config_path = tasks_dir / "task_config.yaml"
     config_path.write_text(yaml_content, encoding="utf-8")
-
     config = yaml.safe_load(yaml_content)
-    if not isinstance(config, dict):
-        raise ValueError(
-            f"Extracted YAML did not parse to a dict; saved raw output to {config_path}"
-        )
 
     # Stage 3: render instruction.txt.
     instruction = stage("render", lambda: render_instruction(

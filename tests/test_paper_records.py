@@ -103,3 +103,32 @@ def test_a_specification_with_nothing_in_it_is_refused(model, reply):
     model(reply)
     with pytest.raises(ValueError, match="specification"):
         paper_spec.extract_paper_spec("paper.pdf")
+
+
+# -- reasoning some local models print before the answer ----------------------------------
+
+THINKING = '<think>\nIs it {"type": "llm_evaluation"}? {"spec": {"claim": ["draft"]}} Does the error halve? "It does."\n</think>\n\n'
+
+
+@pytest.mark.parametrize("before", [THINKING, THINKING.replace("<think>\n", "")])
+def test_printed_reasoning_is_not_part_of_any_answer(model, before):
+    model(before + json.dumps(TYPE))
+    assert paper_classifier.classify_paper("paper.pdf") == TYPE
+    model(before + json.dumps(SPEC))
+    assert paper_spec.extract_paper_spec("paper.pdf") == SPEC
+    model(before + PLAN)
+    assert plan_generator.generate_supplementary_plan("paper.pdf", "Base").strip() == PLAN
+    model(before + "Models agree with users.")
+    assert conclusion_polisher.polish_conclusion("Do they?", "A long conclusion.") == "Models agree with users."
+
+
+def test_reasoning_without_an_answer_is_not_a_plan(model):
+    model("<think>\nThe paper halves the error, so the plan could")
+    with pytest.raises(ValueError, match="plan"):
+        plan_generator.generate_supplementary_plan("paper.pdf", "Base")
+
+
+def test_a_plan_about_think_tags_is_kept_whole(model):
+    plan = "## Experimental Design\n1. Remove text between <think> and </think>.\n2. Score the rest."
+    model(plan)
+    assert plan_generator.generate_supplementary_plan("paper.pdf", "Base") == plan

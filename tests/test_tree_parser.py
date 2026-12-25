@@ -48,6 +48,7 @@ def test_a_rejected_question_is_rewritten_however_the_verdict_is_written(model, 
 @pytest.mark.parametrize("reply", [
     NEUTRAL + "\n\nNote: I removed the finding that larger models score 12% lower.",
     "Here is the rewritten question:\n\n" + NEUTRAL, "Sure! Here is the question:\n" + NEUTRAL + "\nNote: larger models score 12% lower.",
+    "<think>\nDo larger models score 12% lower? Yes.\n</think>\n\n" + NEUTRAL,
     "Rewritten question: " + NEUTRAL, "```\n" + NEUTRAL + "\n```", '"' + NEUTRAL + '"', "**" + NEUTRAL + "**",
     NEUTRAL.replace(" change", "\nchange")])
 def test_only_the_question_is_taken_from_a_rewrite(model, reply):

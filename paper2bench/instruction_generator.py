@@ -11,6 +11,7 @@ import yaml
 
 from .llm import chat
 from .pdf_utils import extract_text_from_pdf
+from .tree_parser import bare_backslashes_doubled, without_reasoning
 
 
 
@@ -254,7 +255,7 @@ def extract_yaml_from_pdf(
         temperature=temperature,
         api_key=api_key,
     )
-    raw_output = response.content
+    raw_output = without_reasoning(response.content)
     print(
         f"Tokens  --  input: {response.input_tokens}  |  "
         f"output: {response.output_tokens}  |  "
@@ -270,6 +271,8 @@ def extract_yaml_from_pdf(
         cleaned = re.sub(r"\n```\s*$", "", cleaned, flags=re.MULTILINE)
     cleaned = cleaned.strip()
 
+    # "$\beta$" in double quotes would lose its first letter to an escape.
+    cleaned = re.sub(r'(?m)^ *(?:- +)*(?:- +|[A-Za-z_][\w-]*:[ \t]+)"[^\n]*"[ \t]*$', lambda m: bare_backslashes_doubled(m.group(0)), cleaned)
     cleaned = _quote_unparseable_scalars(cleaned)
     cleaned = _keep_given_values(cleaned, {
         "task_id": task_id, "paper_type": paper_type, "research_question": research_question})
@@ -294,7 +297,7 @@ def _quote_unparseable_scalars(yaml_text: str) -> str:
     lines, quoted = yaml_text.splitlines(), set()
     while True:
         try:
-            yaml.safe_load("\n".join(lines))
+            _load_plain("\n".join(lines))
             return "\n".join(lines) if quoted else yaml_text
         except yaml.MarkedYAMLError as error:
             number = error.problem_mark.line if error.problem_mark else len(lines)
@@ -318,18 +321,68 @@ def _quoted(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
+class _PlainLoader(yaml.SafeLoader):
+    """YAML without its silent changes: 80:20 is not 4820, 3.10 is not 3.1, `no` is
+    a word, a date is text, and a list written twice does not lose its first half."""
+
+    def construct_mapping(self, node, deep=False):
+        names = [key.value for key, _ in node.value if isinstance(key, yaml.ScalarNode)]
+        restated = names.count("task_id") > 1  # A second version of the whole config replaces the first.
+        kept, places = [], {}
+        for key, value in node.value:
+            name = key.value if isinstance(key, yaml.ScalarNode) else None
+            if name is None or name not in places:
+                places[name] = len(kept)
+                kept.append((key, value))
+                continue
+            self.repeated = [*getattr(self, "repeated", ()), name]
+            earlier = kept[places[name]][1]
+            if isinstance(earlier, yaml.SequenceNode) and isinstance(value, yaml.SequenceNode) and not restated:
+                value = yaml.SequenceNode(value.tag, earlier.value + value.value, value.start_mark, value.end_mark)
+            kept[places[name]] = (key, value)
+        node.value = kept
+        return super().construct_mapping(node, deep=deep)
+
+
+_PlainLoader.yaml_implicit_resolvers = {
+    first: [(tag, pattern) for tag, pattern in pairs if tag.endswith((":null", ":merge"))]
+    for first, pairs in yaml.SafeLoader.yaml_implicit_resolvers.items()}
+for _tag, _pattern, _first in (("bool", r"(?:true|True|TRUE|false|False|FALSE)$", "tTfF"), ("int", r"[-+]?(?:0|[1-9][0-9]*)$", "-+0123456789"),
+                               ("float", r"[-+]?(?:0|[1-9][0-9]*)\.(?:0|[0-9]*[1-9])$", "-+0123456789")):
+    _PlainLoader.add_implicit_resolver("tag:yaml.org,2002:" + _tag, re.compile(_pattern), list(_first))
+
+
+def _load_plain(yaml_text: str, *, report: bool = False):
+    loader = _PlainLoader(yaml_text)
+    try:
+        data = loader.get_single_data()
+    finally:
+        loader.dispose()
+    for name in dict.fromkeys(getattr(loader, "repeated", ())) if report else ():
+        print(f"[warn] The model wrote {name!r} more than once; check the saved configuration")
+    return data
+
+
+def _reads_as(yaml_text: str, config: dict) -> bool:
+    try:
+        return yaml.safe_load(yaml_text) == config
+    except (yaml.YAMLError, ValueError):  # Such as the date 2020-13-45.
+        return False
+
+
 def _keep_given_values(yaml_text: str, given: dict) -> str:
     """Put back the values the caller gave, which the model only has to repeat.
 
     The question is printed in the public instruction and the paper type picks
     its template, so a reworded copy could show the agent a result of the paper
-    or give it the wrong kind of task. A faithful reply is returned unchanged.
+    or give it the wrong kind of task. A faithful reply is returned unchanged,
+    unless YAML would change one of its values (see ``_PlainLoader``).
     """
     try:
-        config = yaml.safe_load(yaml_text)
+        config = _load_plain(yaml_text, report=True)
     except yaml.YAMLError:
         return yaml_text
-    if not isinstance(config, dict) or all(config.get(key) == value for key, value in given.items()):
+    if not isinstance(config, dict) or (all(config.get(key) == value for key, value in given.items()) and _reads_as(yaml_text, config)):
         return yaml_text
     return yaml.safe_dump({**given, **config, **given}, sort_keys=False, allow_unicode=True)
 

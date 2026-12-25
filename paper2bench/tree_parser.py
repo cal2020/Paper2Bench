@@ -134,12 +134,23 @@ _BARE_BACKSLASH = re.compile(
     r"|t(?:heta|au|imes|ext\w*|ilde|o|op|riangle|frac|an|anh)(?![a-z])|u(?![0-9A-Fa-f]{4})|[^\"\\/bfnrtu])")
 
 
+def bare_backslashes_doubled(text: str) -> str:
+    return _BARE_BACKSLASH.sub(r"\1\\\\", text)
+
+
+def without_reasoning(text: str) -> str:
+    """The answer alone, when a local model prints its <think> block before it."""
+    if re.match(r"\s*<think(?:ing)?>", text):
+        return re.split(r"</think(?:ing)?>", text, maxsplit=1)[1] if re.search(r"</think(?:ing)?>", text) else ""
+    return re.sub(r"\A(?:(?!<think).)*?^\s*</think(?:ing)?>[ \t]*$", "", text, count=1, flags=re.DOTALL | re.MULTILINE)
+
+
 def object_with(text: str, key: str) -> Optional[dict]:
     """The first whole JSON object with ``key`` in a model reply, whatever surrounds it.
 
     A reply that was cut off has no such object, so a part is never taken for the whole.
     """
-    text = _BARE_BACKSLASH.sub(r"\1\\\\", text)
+    text = bare_backslashes_doubled(without_reasoning(text))
     decoder, at = json.JSONDecoder(), text.find("{")
     while at != -1:
         try:
@@ -363,7 +374,7 @@ def polish_research_question(
             temperature=0.0,
             api_key=api_key,
         )
-        polished = _question_in(response.content, original)
+        polished = _question_in(without_reasoning(response.content), original)
         if not polished or len(polished) > 600:
             return original
         return polished

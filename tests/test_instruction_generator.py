@@ -83,6 +83,7 @@ def test_words_around_the_fenced_block_are_not_part_of_the_config(extract, befor
     ("'The model's own answers'", "The model's own answers"),
     ("`qm9` as released", "`qm9` as released"),
     ("[CLS] token states", "[CLS] token states"),
+    ("*all* molecules", "*all* molecules"),
     (r'"Energies with a $\lambda$ penalty"', r"Energies with a $\lambda$ penalty")])
 def test_a_description_yaml_cannot_read_is_kept_as_text(extract, written, meant):
     reply = REPLY.replace("description: Small molecules", "description: " + written)
@@ -372,3 +373,57 @@ def test_a_loader_the_hub_did_not_confirm_is_labelled(hub, monkeypatch, loader, 
     text = render_instruction(config)
     assert loader in text
     assert ("- QM9: Molecules  [loader not checked]" in text.splitlines()) is not checked_by_hub
+
+
+# -- values YAML would change without a word ---------------------------------------------
+
+def test_ratios_versions_dates_and_plain_words_reach_the_agent_as_written(extract):
+    from paper2bench.bundles import canonical_json
+    config = yaml.safe_load(extract(REPLY.replace("    - gate\n", """\
+    - Train to test: 80:20
+    - Python: 3.10
+    - Dropout: no
+    - Run number: 007
+    - Learning rate: 1e-3
+    - Width: 64
+""").replace("description: Small molecules", "description: 2020-01-01") + "budget_per_model: 250\n"))
+    text = render_instruction(config).splitlines()
+    for shown in ("Train to test: 80:20", "Python: 3.10", "Dropout: no", "Run number: 007", "Learning rate: 1e-3", "Width: 64"):
+        assert f"  - Component: {shown}" in text
+    assert config["budget_per_model"] == 250
+    assert canonical_json(config)  # A date object cannot be stored with the run.
+
+
+def test_formulas_in_quoted_text_keep_their_letters(extract):
+    reply = REPLY.replace("description: Small molecules", r'description: "Uses $\beta$, $\theta$, $\nu$, $\alpha$, $\eta$ and \"$\frac{1}{2}$\""')
+    [entry] = yaml.safe_load(extract(reply))["datasets"]
+    assert entry["description"] == r'Uses $\beta$, $\theta$, $\nu$, $\alpha$, $\eta$ and "$\frac{1}{2}$"'
+
+
+def test_escapes_a_loader_needs_are_left_alone(extract):
+    reply = REPLY.replace("source: unknown\n", r'source: synthetic' + "\n" + r'    loader: "import re\nprint(\"a\\tb\")\n"' + "\n")
+    assert yaml.safe_load(extract(reply))["datasets"][0]["loader"] == 'import re\nprint("a\\tb")\n'
+
+
+def test_a_field_written_twice_is_reported_and_loses_no_dataset(extract, capsys):
+    config = yaml.safe_load(extract(REPLY + "datasets:\n  - name: MD17\n    source: unknown\n"))
+    assert [entry["name"] for entry in config["datasets"]] == ["QM9", "MD17"]
+    assert "datasets" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("before", ["<think>\nThe paper: is it about width?\n</think>\n\n", "<think>\ntask_id: draft\n```yaml\ntask_id: draft\n```\n</think>\n"])
+def test_reasoning_printed_before_the_config_is_ignored(extract, before):
+    assert yaml.safe_load(extract(before + REPLY)) == yaml.safe_load(REPLY)
+    assert yaml.safe_load(extract(before + "```yaml\n" + REPLY + "```")) == yaml.safe_load(REPLY)
+
+
+def test_a_corrected_second_version_replaces_the_first(extract):
+    second = REPLY.replace("QM9", "MD17").replace("    - gate\n", "    - filter\n")
+    config = yaml.safe_load(extract(f"```yaml\n{REPLY}```\nCorrected:\n```yaml\n{second}```\n"))
+    assert [entry["name"] for entry in config["datasets"]] == ["MD17"]
+    assert config["proposed_method"]["key_components"] == ["filter"]
+
+
+def test_an_impossible_date_is_text(extract):
+    config = yaml.safe_load(extract(REPLY.replace("Small molecules", "2020-13-45")))
+    assert config["datasets"][0]["description"] == "2020-13-45"

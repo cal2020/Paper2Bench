@@ -270,7 +270,10 @@ def _refuse_exposed(name, raw, answers, hidden, place):
         for example, answer in answers.items():
             if value == answer:
                 raise BundleError(f"Example answer {example} is also a public file")
-        leaked = _hidden_in(value, hidden) if isinstance(value, (dict, list)) else None
+        try:
+            leaked = _hidden_in(value, hidden) if isinstance(value, (dict, list)) else None
+        except RecursionError as error:
+            raise BundleError(f"The public {place} is nested too deeply to look for hidden values") from error
         if leaked:
             raise BundleError(f"The hidden reference list {leaked} is also in the public {place}")
 

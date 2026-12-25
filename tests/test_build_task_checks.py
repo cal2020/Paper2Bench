@@ -154,3 +154,9 @@ def test_public_files_without_hidden_values_are_kept(tmp_path):
     files = {"train.csv": "id,label\n" + "".join(f"{n},{value + 1}\n" for n, value in enumerate(LABELS)), "part.json": json.dumps(LABELS[:5]),
              "notes.txt": "Plain words\n" * 8, "helper.py": "LIMIT = 3\n" * 8, "picture.bin.txt": "\x00\x01"}
     assert build(tmp_path, share_right(LABELS), {"answer": LABELS}, {"answer": LABELS[::-1]}, files=files)["readiness"] == "ready"
+
+
+@pytest.mark.parametrize(("name", "content"), [("loop.yaml", "&a [*a]"), ("deep.json", "[" * 900 + "1" + "]" * 900)], ids=["loop", "deep"])
+def test_a_public_file_too_deep_to_search_is_named_and_refused(tmp_path, name, content):
+    with pytest.raises(BundleError, match=f"public file {name} is nested too deeply"):
+        build(tmp_path, share_right(LABELS), {"answer": LABELS}, {"answer": LABELS[::-1]}, files={name: content})

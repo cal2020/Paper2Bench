@@ -196,3 +196,17 @@ def test_a_request_cut_off_while_being_sent_is_not_called_unsent():
         thread.join(timeout=2)
     assert caught.value.code == "transport"
     assert caught.value.outcome_unknown and not caught.value.not_sent
+
+
+@pytest.mark.parametrize("provider,reply", [
+    ("openai", lambda text: {**OPENAI, "choices": [{"message": {"content": text}, "finish_reason": "stop"}]}),
+    ("ollama", lambda text: {**OLLAMA, "message": {"content": text}}),
+    ("anthropic", lambda text: {"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"})])
+def test_half_of_a_character_pair_is_a_malformed_reply(provider, reply):
+    """A server may escape an emoji that was cut in two. No file and no record can hold that half."""
+    with model_server(lambda body: (200, {}, reply("cut \ud83d here"))) as (endpoint, _):
+        with pytest.raises(ProviderError) as caught:
+            ask(provider, endpoint)
+    assert caught.value.code == "malformed_response" and not caught.value.outcome_unknown
+    with model_server(lambda body: (200, {}, reply("whole \U0001f920 pair"))) as (endpoint, _):
+        assert ask(provider, endpoint).content == "whole \U0001f920 pair"

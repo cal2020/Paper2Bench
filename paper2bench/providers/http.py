@@ -430,6 +430,10 @@ class TextHTTPAdapter:
             raise ProviderError("malformed_response", "provider returned an unsupported or missing completion reason")
         if not isinstance(content, str):
             raise ProviderError("malformed_response", "provider output is not text")
+        try:
+            content.encode("utf-8")
+        except UnicodeEncodeError:  # An emoji cut in two, which no file or record can hold.
+            raise ProviderError("malformed_response", "provider output contains half of a surrogate pair") from None
         return ChatResponse(content=content, input_tokens=input_tokens or 0, output_tokens=output_tokens or 0,
                             total_tokens=(input_tokens or 0) + (output_tokens or 0), provider=self.provider,
                             model=ref.model, usage_complete=input_tokens is not None and output_tokens is not None,

@@ -4,7 +4,8 @@ import json
 import pytest
 
 from paper2bench import benchmark_generator as generator
-from paper2bench.llm import ChatResponse
+from paper2bench.llm import ChatResponse, ProviderError
+from paper2bench.runtime_config import BudgetExceeded
 
 CLEAN = json.dumps({"leaked": False, "leakage_type": "none", "evidence": ""})
 SPEC = {"paper": {"title": "Residual learning for images", "authors": ["Kaiming He", "Jian Sun"], "year": 2016},
@@ -57,3 +58,19 @@ def test_an_unusable_leak_judgment_is_not_printed_as_clean(generate, capsys):
     instances = generate({"instances": [variant("a")]}, leak=lambda number, prompt: "I think it is fine")
     assert instances[0]["leakage_check"]["leaked"] is None
     assert "[a] NOT CHECKED (invalid_leakage_judgment)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("error,reason", [
+    (ProviderError("rate_limit", "provider rate limit reached", retryable=True), "rate_limit"),
+    (BudgetExceeded("authoring model budget would be exceeded"), "budget_exhausted"),
+])
+def test_one_failed_leak_check_keeps_every_variant(generate, error, reason):
+    def leak(number, prompt):
+        if number == 2:
+            raise error
+        return CLEAN
+
+    instances = generate({"instances": [variant("a"), variant("b"), variant("c")]}, leak=leak)
+    assert [item["id"] for item in instances] == ["a", "b", "c"]
+    assert [item["leakage_check"]["leaked"] for item in instances] == [False, None, False]
+    assert instances[1]["leakage_check"]["reason"] == reason

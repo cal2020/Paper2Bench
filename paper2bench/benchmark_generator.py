@@ -27,10 +27,11 @@ from pathlib import Path
 from typing import Optional
 
 
-from .llm import chat
+from .llm import ProviderError, chat
 from .pdf_utils import extract_text_from_pdf
 from .instruction_generator import render_instruction
 from .paper_classifier import classify_paper, PAPER_TYPES
+from .runtime_config import BudgetExceeded
 
 
 # ---------------------------------------------------------------------------
@@ -384,12 +385,17 @@ def generate_variants(
             # Nothing to read is not the same as nothing leaked.
             inst["leakage_check"] = _not_checked("no_instruction")
         else:
-            inst["leakage_check"] = _check_leakage(
-                inst["instruction"],
-                inst.get("task_config") or {},
-                paper_digest,
-                model, api_key,
-            )
+            try:
+                inst["leakage_check"] = _check_leakage(
+                    inst["instruction"],
+                    inst.get("task_config") or {},
+                    paper_digest,
+                    model, api_key,
+                )
+            except (ProviderError, BudgetExceeded) as error:
+                # The variants are written and paid for: one refused call leaves
+                # its variant ungraded instead of throwing all of them away.
+                inst["leakage_check"] = _not_checked(error.code)
         check = inst["leakage_check"]
         if check["leaked"] is None:
             status = f"NOT CHECKED ({check['reason']})"

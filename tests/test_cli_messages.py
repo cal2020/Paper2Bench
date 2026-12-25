@@ -556,8 +556,92 @@ def test_doctor_reports_the_calls_that_a_probe_made(place, run, monkeypatch):
     monkeypatch.setattr("paper2bench.certification.certify_runtime", lambda *args, **options: {"status": "failed", "model_calls": 1})
     code, out, _ = run("doctor", "--runtime-config", "runtime.yaml", "--probe", "--role", "author")
     assert code == 1 and json.loads(out)["model_calls"] == 1 and json.loads(out)["model_endpoint_health"] == "failed"
+    assert json.loads(out)["next_steps"]["use_models"]["state"] == "failed"
     code, _, err = run("doctor", "--runtime-config", "runtime.yaml", "--role", "author")
     assert code == 2 and "only used together with --probe" in err
+
+
+ABSENT = """
+import builtins
+real_import = builtins.__import__
+def without(name, *args, **kwargs):
+    if name in {"pymupdf", "fitz"}: raise ModuleNotFoundError("absent", name=name)
+    return real_import(name, *args, **kwargs)
+builtins.__import__ = without
+"""
+REFUSES_EMPTY = """
+import sys, types
+class EmptyFileError(RuntimeError): pass
+def refuse(**options): raise EmptyFileError("nothing to open")
+sys.modules["pymupdf"] = types.SimpleNamespace(open=refuse)
+"""
+OPENS_EMPTY = """
+import contextlib, sys, types
+class Empty(list): needs_pass, page_count = False, 0
+sys.modules["pymupdf"] = types.SimpleNamespace(open=lambda **options: contextlib.nullcontext(Empty()))
+"""
+KEY = "Zq7Xw9Vt3Rk5"
+
+
+@pytest.fixture
+def library(monkeypatch):
+    """Start the real PDF reader with a stand-in for its library, so that the result does not depend on this machine."""
+    from paper2bench import pdf_utils
+    worker = pdf_utils._WORKER
+    return lambda stand_in: monkeypatch.setattr(pdf_utils, "_WORKER", stand_in + worker)
+
+
+def next_steps(shown):
+    code, out, err = shown
+    result = json.loads(out)
+    assert code == 0 and not err and result["status"] == "configuration_valid" and result["model_calls"] == 0
+    assert all(KEY[start:start + 4] not in out for start in range(len(KEY) - 3))
+    assert all(len(sentence) <= 120 for step in result["next_steps"].values() for sentence in step["note"].split(". "))
+    return {name: (step["state"], step["note"]) for name, step in result["next_steps"].items()}
+
+
+def test_doctor_says_what_the_next_steps_still_need(place, run, paid, monkeypatch, library):
+    monkeypatch.setattr(socket, "socket", lambda *args, **options: pytest.fail("doctor uses the network"))
+    monkeypatch.delenv("OPENAI_API_KEY")
+    library(ABSENT)
+    steps = next_steps(run("doctor"))
+    assert steps["read_papers"][0] == "missing" and "pip install pymupdf" in steps["read_papers"][1]
+    default = cli.build_parser().parse_args(["run", "--task-id", "t", "--pdf", "p"]).model
+    assert steps["use_models"][0] == "missing" and f"{default}, needs OPENAI_API_KEY, which is not set" in steps["use_models"][1]
+    assert "--runtime-config" in steps["use_models"][1]
+    assert steps["isolated_runs"][0] == "not_checked" and "--execution" in steps["isolated_runs"][1]
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+    state, note = next_steps(run("doctor"))["use_models"]
+    assert state == "missing" and "ANTHROPIC_API_KEY is set" in note and "--model" in note
+    monkeypatch.setenv("OPENAI_API_KEY", KEY)
+    for stand_in in (REFUSES_EMPTY, OPENS_EMPTY):
+        library(stand_in)
+        steps = next_steps(run("doctor", "--execution"))
+        assert [steps[name][0] for name in ("read_papers", "use_models", "isolated_runs")] == ["ready", "set_up", "ready"]
+        assert "not called" in steps["use_models"][1]
+    assert not paid
+
+
+def test_doctor_names_the_keys_that_a_profile_lacks(place, run, monkeypatch):
+    (place / "runtime.yaml").write_text(json.dumps({
+        "models": {"team": {"provider": "openai", "model": "x", "credential_ref": "TEAM_VARIABLE"}, "other": {"provider": "anthropic", "model": "claude-x"},
+                   "local": {"provider": "ollama", "model": "y"}},
+        "roles": {"author": "team", "judge": "team", "reference": "other", "agent": "local"}}))
+    monkeypatch.delenv("TEAM_VARIABLE", raising=False)
+    state, note = next_steps(run("doctor", "--runtime-config", "runtime.yaml"))["use_models"]
+    assert state == "missing" and "TEAM_VARIABLE is not set. These roles need it: author, judge." in note
+    assert "ANTHROPIC_API_KEY is not set. These roles need it: reference." in note
+    assert "agent" not in note and "OPENAI_API_KEY" not in note  # A local model needs no key, and the profile does not use this one.
+    monkeypatch.setenv("TEAM_VARIABLE", KEY)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+    state, note = next_steps(run("doctor", "--runtime-config", "runtime.yaml"))["use_models"]
+    assert state == "set_up" and "--probe" in note
+
+
+def test_doctor_checks_the_reader_that_papers_go_through(place, run):
+    """No stand-in here. The reader runs apart and does not see every package that this process can import."""
+    loads = any(subprocess.run([sys.executable, "-I", "-c", f"import {name}"], capture_output=True).returncode == 0 for name in ("pymupdf", "fitz"))
+    assert next_steps(run("doctor"))["read_papers"][0] == ("ready" if loads else "missing")
 
 
 def child(tmp_path, code, *, shell=""):

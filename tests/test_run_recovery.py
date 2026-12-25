@@ -1,5 +1,7 @@
 """Runs that are interrupted, inspected, cancelled or retried at an awkward moment."""
 import json
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -11,6 +13,7 @@ from paper2bench import workflow
 from paper2bench.bundles import atomic_json, digest
 from paper2bench.executors import ExecutionResult
 from paper2bench.journal import JournalError, RunJournal
+from paper2bench.runtime_config import runtime_scope
 
 NAME = "p2b-" + "a" * 32
 
@@ -87,3 +90,38 @@ def test_runs_and_children_keep_their_order_after_the_clock_was_set_back(tmp_pat
     second = journal.create({"kind": "execution"}, parent_run=parent)
     assert [row["id"] for row in journal.summaries()] == [parent, first, second]
     assert [row["id"] for row in journal.children(parent)] == [first, second]
+
+
+@pytest.mark.parametrize("terminate, state", [(False, "succeeded"), (True, "cancelled")])
+def test_a_live_run_is_ended_by_its_controller_not_by_an_inspection(tmp_path, task, terminate, state):
+    """Before the container exists, and after it is removed, the backend truthfully reports no such job."""
+    runs, seen = tmp_path / "runs", []
+    worker = Worker(during=lambda run_id: seen.append(
+        workflow.reconcile(run_id, runs_dir=runs, executor=Backend(), terminate=terminate)))
+    report = workflow.execute(task, executor=worker, runs_dir=runs)
+    assert seen[0]["controller_active"] is True and seen[0]["termination_confirmed"] is False
+    assert report["run_state"] == state and report["pass"] is (state == "succeeded")
+    assert only_run(runs)["state"] == state
+    assert reports(runs, report["run_id"]) == [report, report]
+
+
+def test_a_killed_controller_is_recognised_and_its_run_can_be_settled(tmp_path, task):
+    runs = tmp_path / "runs"
+    code = ("import sys, time\n"
+            "sys.path[:0] = sys.argv[1:3]\n"
+            "import test_run_recovery as t\n"
+            "worker = t.Worker(during=lambda run_id: (print(run_id, flush=True), time.sleep(60)))\n"
+            "t.workflow.execute(sys.argv[3], executor=worker, runs_dir=sys.argv[4])\n")
+    here = Path(__file__).resolve()
+    process = subprocess.Popen([sys.executable, "-c", code, str(here.parents[1]), str(here.parent), str(task), str(runs)],
+                               stdout=subprocess.PIPE, text=True)
+    try:
+        run_id = process.stdout.readline().strip()
+        assert workflow.reconcile(run_id, runs_dir=runs, executor=Backend())["state"] == "running"
+    finally:
+        process.kill()
+        process.communicate()
+    settled = workflow.reconcile(run_id, runs_dir=runs, executor=Backend())
+    assert settled["controller_active"] is False and settled["termination_confirmed"] is True
+    assert settled["state"] == "cancelled"
+    assert settled["budget"]["reserved"]["wall_seconds"] == 300  # What it used is unknown.

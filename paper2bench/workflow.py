@@ -1,8 +1,11 @@
 """Durable execution of pinned candidate bundles and protected deterministic scoring."""
 from __future__ import annotations
 
+import os
+import sqlite3
 import threading
 import time
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
@@ -38,6 +41,36 @@ def _check_scorer_protocol(spec):
         raise JournalError("Installed scorer protocol changed or was not pinned; start an explicit fresh run")
 
 
+@contextmanager
+def _controller_lock(run_dir):
+    """Held while a controller works on a run. The system releases it if the process dies."""
+    import fcntl
+    run_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor = os.open(run_dir / "controller.lock", os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        # The journal admits one attempt at a time, so this waits at most for the
+        # controller of the previous attempt to finish writing its files.
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def _controller_active(run_dir):
+    import fcntl
+    try:
+        descriptor = os.open(run_dir / "controller.lock", os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except FileNotFoundError:
+        return False
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(descriptor)
+
+
 def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
             evaluation_profile="execution/v1", image=None, _run_id=None, parent_run=None,
             seed=None, executor_config=None):
@@ -46,6 +79,13 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
     execution/v1 checks job completion only. method_output/v1 uses an installed
     scorer or a declared scoring file. Scientific reproduction is not inferred.
     """
+    with ExitStack() as controller:
+        return _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation_profile, image,
+                        _run_id, parent_run, seed, executor_config)
+
+
+def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation_profile, image,
+             _run_id, parent_run, seed, executor_config):
     from .executors import DockerExecutor, ExecutionRequest
 
     if evaluation_profile in {"reproduction/v1", "transfer/v1"}:
@@ -116,6 +156,7 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
     attempt_dir = run_dir / "attempts" / attempt
     workspace = attempt_dir / "workspace"
     try:
+        controller.enter_context(_controller_lock(run_dir))
         workspace.mkdir(parents=True, mode=0o700)
         for name in manifest["files"]:
             source = safe_file(path.parent, name)
@@ -349,9 +390,11 @@ def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     from .executor_factory import build_executor
     backend = executor or build_executor(selection=run["spec"].get("executor_config"))
     evidence = [backend.reconcile(name, terminate=terminate) for name in sorted(names)]
-    confirmed = all(item.get("cleanup_confirmed") is True for item in evidence)
+    # A live controller has not created its job yet, or is scoring it. It records the end itself.
+    active = _controller_active(journal.root / run_id)
+    confirmed = not active and all(item.get("cleanup_confirmed") is True for item in evidence)
     if confirmed and attempt["state"] in {"submission_intent", "running", "reconciling"}:
         journal.confirm_orphan_termination(run_id, attempt["id"], {"backend_jobs": evidence,
                     "usage_status": "unknown_reservations_retained"})
-    return {"run_id": run_id, "termination_confirmed": confirmed, "backend_jobs": evidence,
+    return {"run_id": run_id, "termination_confirmed": confirmed, "controller_active": active, "backend_jobs": evidence,
             "state": journal.get(run_id)["state"], "budget": journal.get(run_id)["budget"]}

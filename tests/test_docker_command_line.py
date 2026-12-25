@@ -286,3 +286,19 @@ def test_cancel_does_not_confirm_a_job_that_is_still_starting(client, tmp_path, 
     assert executor.execute(ExecutionRequest("pass", workspace(tmp_path))).status == "succeeded"
     assert answers == [False]
     assert executor.cancel()
+
+
+def test_removing_an_older_container_does_not_confirm_a_job_that_is_starting(client, tmp_path, monkeypatch):
+    executor, refuse = DockerExecutor(binary=str(client)), client.parent / "state/refuse_removal"
+    refuse.touch()
+    left = executor.execute(ExecutionRequest("pass", workspace(tmp_path)))
+    assert not left.evidence["cleanup_confirmed"] and not executor.cancel()
+    refuse.unlink()
+    original, answers = executor.preflight, []
+
+    def preflight(**options):
+        answers.append(executor.cancel())
+        return original(**options)
+    monkeypatch.setattr(executor, "preflight", preflight)
+    assert executor.execute(ExecutionRequest("pass", workspace(tmp_path))).status == "succeeded"
+    assert answers == [False] and containers(client) == []

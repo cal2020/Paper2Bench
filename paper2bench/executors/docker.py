@@ -476,9 +476,8 @@ class DockerExecutor:
         self._cancel.set()
         with self._lock:
             name = self._active or self._unconfirmed
-            if name is None:
-                return self._calls == 0
-        return self._remove(name)
+            starting = self._active is None and self._calls > 0
+        return (name is None or self._remove(name)) and not starting
 
     def execute(self, request: ExecutionRequest) -> ExecutionResult:
         with self._lock:

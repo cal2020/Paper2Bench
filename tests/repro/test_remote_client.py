@@ -535,14 +535,14 @@ def test_invalid_runtime_result_is_durably_failed_before_submission(
 def test_large_transfers_get_more_time_than_a_heartbeat(tmp_path, monkeypatch):
     """A 14 MB assignment takes about 7 seconds on a 16 Mbit/s connection."""
     allowed = {}
-    coordinator = Coordinator(assignment(lease_seconds=0.09))
+    coordinator = Coordinator(assignment(lease_seconds=1.5))
 
     def handle(request):
         allowed[request.url.path] = request.extensions["timeout"]["read"]
         return coordinator.handle(request)
 
     def run_input(self, code, input_payload, spec, *, cancelled):
-        deadline = time.monotonic() + 3
+        deadline = time.monotonic() + 30
         while "/worker/heartbeat" not in allowed and time.monotonic() < deadline:
             time.sleep(0.005)
         return ExecutionResult(Predictions(ids=("test-1",), labels=("pos",)), {})

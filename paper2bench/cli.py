@@ -689,8 +689,9 @@ def _explain(error, args):
         frame = traceback.extract_tb(error.__traceback__)[-1]
         text = (f"unexpected {type(error).__name__} in {Path(frame.filename).name} line {frame.lineno}: {error}. "
                 "Set PAPER2BENCH_TRACEBACK=1 and run it again for the details")
-    if not isinstance(error, yaml.YAMLError) and where(error.__cause__) and where(error.__cause__) not in text:
-        text += where(error.__cause__)
+    place = where(error.__cause__, text)
+    if not isinstance(error, yaml.YAMLError) and place not in text:
+        text += place
     return _one_line(text)
 
 

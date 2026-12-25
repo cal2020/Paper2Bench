@@ -98,8 +98,10 @@ def named_fields(option, path, text):
     return data
 
 
-def where(error):
-    """The line, column and reason of a YAML or JSON mistake, as text to add to a message."""
+def where(error, said=""):
+    """The line, column and reason of a YAML or JSON mistake, as text to add to a message, unless ``said`` has them."""
+    if error is not None and str(error) and str(error) in said:
+        return ""
     mark = getattr(error, "problem_mark", None)
     if mark is not None:
         return f" (line {mark.line + 1}, column {mark.column + 1}: {error.problem})"
@@ -118,7 +120,7 @@ def naming(option, path):
     except ValueError as error:
         if str(path) in str(error):
             raise
-        raise ValueError(f"{option} {path}: {error}{where(error.__cause__)}") from error
+        raise ValueError(f"{option} {path}: {error}{where(error.__cause__, str(error))}") from error
     except (AttributeError, KeyError, TypeError) as error:
         raise ValueError(f"{option} {path} has a field in the wrong form: {error}") from error
 

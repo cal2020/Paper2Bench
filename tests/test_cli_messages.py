@@ -175,7 +175,7 @@ def test_a_mistyped_command_suggests_the_right_one(run):
     ("run --task-id t --pdf paper.pdf --research-question q --max-repairs 1", "--max-repairs is only used together with --ground"),
     ("validate --task nope.json", "nope.json does not exist"),
     ("validate --task folder", "folder has no task_manifest.json"),
-    ("validate --task broken.json", "broken.json: Invalid bounded JSON input (line 1, column 7"),
+    ("validate --task broken.json", "broken.json: Invalid bounded JSON input: Expecting value: line 1 column 7"),
     (f"export --task {KNAPSACK} --audience candidate --output folder", "folder already exists"),
     ("execute --task nope.json", "nope.json does not exist"),
     ("index --pdf notes.pdf -o o.json", "notes.pdf is not a PDF"),
@@ -202,7 +202,7 @@ def test_a_mistake_is_one_line_with_exit_code_2_and_leaves_nothing_behind(place,
     before = sorted(place.rglob("*"))
     code, out, err = run(*shlex.split(arguments))
     assert code == 2 and not out and err.count("\n") == 1 and err.startswith("paper2bench ")
-    assert said in err and "Error" not in err
+    assert said in err and "Error" not in err and err.count("Expecting value") <= 1  # The place of a mistake is given once.
     assert sorted(place.rglob("*")) == before and not paid
 
 
@@ -234,7 +234,7 @@ def test_a_field_in_the_wrong_form_names_its_file(place, run):
     assert run(*base)[0] == 1  # Not known to be complete, so the check stays inconclusive.
     (place / "runtime.yaml").write_text("models: {m: {provider: [ollama], model: x}}\nroles: {author: m}\n")
     code, _, err = run("doctor", "--runtime-config", "runtime.yaml")
-    assert code == 2 and "--runtime-config runtime.yaml has a field in the wrong form" in err
+    assert code == 2 and "--runtime-config runtime.yaml: provider must be openai" in err
 
 
 def test_a_pdf_that_cannot_be_read_says_why(place, run, monkeypatch):

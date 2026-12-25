@@ -6,8 +6,10 @@ import json
 import math
 import os
 import re
+import shutil
 import stat
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 MAX_JSON_BYTES = 2 * 1024 * 1024
@@ -345,6 +347,17 @@ def _candidate_projection(task):
     return root, manifest, projected, payloads
 
 
+@contextmanager
+def _new_folder(path):
+    """Create ``path`` and remove it again when filling it fails: a partial one would block the next try."""
+    path.mkdir(parents=True, mode=0o700)
+    try:
+        yield
+    except BaseException:
+        shutil.rmtree(path, ignore_errors=True)
+        raise
+
+
 def export_bundle(task, output, *, audience="candidate"):
     if audience not in {"candidate", "curator"}:
         raise BundleError("Export audience must be candidate or curator")
@@ -378,14 +391,14 @@ def export_bundle(task, output, *, audience="candidate"):
                 raise BundleError("Scientific protocol is invalid for the source task") from error
         rebound = dict(data, task_manifest_sha256=projected_identity,
                        export_source_task_manifest_sha256=source_identity)
-        output.mkdir(parents=True, mode=0o700)
-        atomic_json(output / "curator_manifest.json", rebound)
+        with _new_folder(output):
+            atomic_json(output / "curator_manifest.json", rebound)
         return output / "curator_manifest.json"
-    output.mkdir(parents=True, mode=0o700)
-    for name, raw in payloads.items():
-        dest = output / name
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(raw)
-    atomic_json(output / "task_manifest.json", projected)
-    validate_task(output / "task_manifest.json")
+    with _new_folder(output):
+        for name, raw in payloads.items():
+            dest = output / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(raw)
+        atomic_json(output / "task_manifest.json", projected)
+        validate_task(output / "task_manifest.json")
     return output / "task_manifest.json"

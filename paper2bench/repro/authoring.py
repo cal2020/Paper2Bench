@@ -174,8 +174,9 @@ class _DraftResponse(BaseModel):
 
     title: str = Field(min_length=1, max_length=500)
     evidence: tuple[EvidenceAnchor, ...] = Field(min_length=1, max_length=100)
-    assumptions: tuple[str, ...] = Field(default=(), max_length=100)
-    unresolved: tuple[str, ...] = Field(default=(), max_length=100)
+    # No defaults: a reply that omits these has not said that nothing is open.
+    assumptions: tuple[str, ...] = Field(max_length=100)
+    unresolved: tuple[str, ...] = Field(max_length=100)
     claim: ClaimSpec | OptimizationClaim
     implementation: str = Field(min_length=1, max_length=MAX_IMPLEMENTATION_BYTES)
 
@@ -385,13 +386,20 @@ def draft_experiment(
     except (SyntaxError, ValueError, RecursionError) as exc:
         raise AuthoringError("Generated implementation is not syntactically valid Python") from exc
 
+    # The claim settings decide the verdict, so a default must be visible to the reviewer.
+    defaulted = tuple(
+        f"The draft did not state claim.{name}; the default {getattr(draft.claim, name)} is used."
+        for name in ("tolerance", "confidence", "min_test_examples")
+        if name not in draft.claim.model_fields_set
+    )
+
     # Validate evidence before publishing any candidate code artifact.
     spec = ExperimentSpec(
         title=draft.title,
         source_sha256=source_sha256,
         dataset_sha256=dataset_sha256,
         evidence=draft.evidence,
-        assumptions=draft.assumptions,
+        assumptions=draft.assumptions + defaulted,
         unresolved=draft.unresolved,
         claim=draft.claim,
         workload=WorkloadSpec(kind="python", implementation_sha256="0" * 64, image=image),

@@ -190,19 +190,22 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
         journal.reserve(run_id, reservation, {"wall_seconds": attempt_limits["timeout_seconds"],
                                               "cpu_seconds": attempt_limits["timeout_seconds"] * limits["cpus"]})
     except JournalError as error:
-        journal.finish(run_id, attempt, "blocked", {"reason": "budget_exhausted"})
+        journal.finish(run_id, attempt, "blocked", lambda state: {
+            "reason": "cancelled" if state == "cancelled" else "budget_exhausted"})
         raise error
     stop = threading.Event()
     owned_by_scientific_parent = bool(parent_run and journal.get(parent_run)["spec"].get("kind") == "scientific")
 
     def monitor_cancel():
         while not stop.wait(0.2):
-            if owned_by_scientific_parent and journal.get(parent_run)["state"] in {"cancellation_requested", "cancelled"}:
-                journal.request_cancel(run_id)
-            if journal.get(run_id)["state"] == "cancellation_requested":
-                executor.cancel()
-                # Keep observing until execute returns: an early cancel may occur
-                # before the backend has created its container.
+            # Keep observing until execute returns: an early cancel may occur
+            # before the backend has created its container, and a busy journal
+            # or backend can fail once.
+            with suppress(Exception):
+                if owned_by_scientific_parent and journal.get(parent_run)["state"] in {"cancellation_requested", "cancelled"}:
+                    journal.request_cancel(run_id)
+                if journal.get(run_id)["state"] == "cancellation_requested":
+                    executor.cancel()
 
     monitor = threading.Thread(target=monitor_cancel, daemon=True)
     if hasattr(executor, "lifecycle_callback"):

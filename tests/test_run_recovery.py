@@ -158,3 +158,39 @@ def test_no_report_is_written_for_an_attempt_that_ended_another_way(tmp_path, ta
     run = only_run(runs)
     assert run["state"] == "cancelled" and run["attempts"][0]["result"] == {"note": "ended by hand"}
     assert reports(runs, run["id"]) == []
+
+
+def test_a_failed_cancel_is_tried_again(tmp_path, task):
+    runs, stopped = tmp_path / "runs", threading.Event()
+
+    class Unsteady(Worker):
+        cancels = 0
+
+        def cancel(self):
+            self.cancels += 1
+            if self.cancels == 1:
+                raise RuntimeError("The backend did not answer")
+            stopped.set()
+            return True
+
+    def during(run_id):
+        RunJournal(runs).request_cancel(run_id)
+        assert stopped.wait(5), "The job was never told to stop"
+
+    report = workflow.execute(task, executor=Unsteady("cancelled", during=during), runs_dir=runs)
+    assert report["run_state"] == "cancelled"
+
+
+def test_a_cancel_between_two_steps_is_recorded_as_a_cancel(tmp_path, task, monkeypatch):
+    reserve, worker = RunJournal.reserve, Worker()
+
+    def cancelled_first(self, run_id, *args):
+        self.request_cancel(run_id)
+        return reserve(self, run_id, *args)
+
+    monkeypatch.setattr(RunJournal, "reserve", cancelled_first)
+    with pytest.raises(JournalError, match="no longer accepts"):
+        workflow.execute(task, executor=worker, runs_dir=tmp_path / "runs")
+    run = only_run(tmp_path / "runs")
+    assert worker.calls == 0 and run["state"] == "cancelled"
+    assert run["attempts"][0]["result"] == {"reason": "cancelled"}

@@ -111,9 +111,8 @@ def ingest_source(
         try:
             parsed = parse_pdf(raw, image, max_chars=MAX_SOURCE_CHARS, max_pages=MAX_PDF_PAGES)
         except (ParserFailure, ParserUnavailable) as exc:
-            raise SourceError(
-                "Isolated PDF extraction failed; inspect parser availability and document limits"
-            ) from exc
+            # Parser messages are fixed strings without document or stderr text.
+            raise SourceError(f"Isolated PDF extraction failed: {exc}") from exc
         text = _normalize_text(parsed["text"])
         page_count = parsed["page_count"]
         warnings = parsed["warnings"]

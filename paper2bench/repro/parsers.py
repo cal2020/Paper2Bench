@@ -86,7 +86,13 @@ try:
         parts.append(part)
     if not nonempty:
         fail('no_text')
-    text = unicodedata.normalize('NFC', ''.join(parts).removeprefix('\ufeff').replace('\r\n', '\n').replace('\r', '\n'))
+    text = ''.join(parts)
+    try:
+        # A font may map one symbol to two UTF-16 halves; read them as one character.
+        text = text.encode('utf-16-le', 'surrogatepass').decode('utf-16-le')
+    except UnicodeDecodeError:
+        fail('invalid_text')
+    text = unicodedata.normalize('NFC', text.removeprefix('\ufeff').replace('\r\n', '\n').replace('\r', '\n'))
     if len(text) > payload['max_chars']:
         fail('text_limit')
     if '\x00' in text:
@@ -251,6 +257,10 @@ def _decode_result(output: bytes, max_chars: int, max_pages: int) -> dict:
                 raise ParserFailure("Encrypted PDFs are unsupported; provide extracted text")
             if code == "no_text":
                 raise ParserFailure("PDF has no extractable text; provide OCR text explicitly")
+            if code == "invalid_text":
+                raise ParserFailure(
+                    "PDF text contains unreadable characters; provide extracted text"
+                )
             raise ParserFailure("PDF could not be parsed")
         if set(result) != {"ok", "text", "page_count", "warnings"}:
             raise ValueError("invalid fields")

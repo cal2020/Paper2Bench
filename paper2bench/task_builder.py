@@ -215,10 +215,11 @@ def _hidden_in(value, hidden):
     """The name of a hidden list that public data contains, as a list or as one column of its rows."""
     rows = list(value.values()) if isinstance(value, dict) else value
     columns = [rows]
-    if rows and all(isinstance(row, dict) for row in rows):
-        columns += [[row.get(key) for row in rows] for key in rows[0]]
-    elif rows and all(isinstance(row, list) for row in rows):
-        columns += map(list, zip(*rows))
+    if rows and any(len(items) == len(rows) for items in hidden.values()):  # Only then can a column be a hidden list.
+        if all(isinstance(row, dict) for row in rows):
+            columns += [[row.get(key) for row in rows] for key in rows[0]]
+        elif all(isinstance(row, list) for row in rows):
+            columns += map(list, zip(*rows))
     for name, items in hidden.items():
         if items in columns:
             return name

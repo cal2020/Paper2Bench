@@ -195,7 +195,7 @@ def validate_task(manifest_path, *, require_executable=False):
         raw = read_artifact(manifest_path.parent, name)
         total += len(raw)
         if total > MAX_BUNDLE_BYTES or digest(raw) != expected:
-            raise BundleError("Bundle exceeds bounds or file digest mismatch")
+            raise BundleError(f"Bundle exceeds bounds or file digest mismatch: {name}")
         if any(x.lower() in {"curator", "evaluator", "curator_manifest.json", "metadata.json", "instances.json", "instruction_gt.txt"}
                for x in PurePosixPath(name).parts):
             raise BundleError("Curator artifact cannot be a candidate file")

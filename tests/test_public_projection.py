@@ -62,3 +62,10 @@ def test_a_public_file_can_never_be_scored_as_the_submission(tmp_path, name):
     assert validate_task(root)["readiness"] == "ready"
     with pytest.raises(BundleError, match="new relative JSON artifact"):
         validate_task(root, require_executable=True)
+
+
+def test_a_changed_file_is_named(tmp_path):
+    root = bundle(tmp_path)
+    (root / "input.json").write_text("{}")
+    with pytest.raises(BundleError, match="file digest mismatch: input.json"):
+        validate_task(root)

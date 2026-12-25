@@ -1159,6 +1159,20 @@ _LOCATOR = re.compile(
     r"[A-Z](?:\.[0-9]{1,3}){0,3}(?![A-Za-z]))", re.I)
 
 
+# What follows a label in "Figs. 3a, b and 4" or "Sections 3.1 to 3.4": panel letters, a joining word, the next label.
+_PANEL = r"\(?[a-z]\)?(?![A-Za-z0-9])"
+_NEXT_LABEL = re.compile(rf"\)?(?:\s?{_PANEL}(?:\s*(?:,|and\s|&|-|to\s)\s*{_PANEL})*)?\s*(?:(?:,\s*(?:and\s+)?|and\s+|&\s*)|(?P<range>-\s*|to\s+|through\s+))"
+                         r"\(?(?P<label>[A-Z]?[0-9]{1,3}(?:\.[0-9]{1,3}){0,3})(?=[a-z]?(?![\w%]))\)?")
+
+
+def _between(first, last):
+    """Labels inside a range: 2 for "1 to 3", 3.2 and 3.3 for "3.1 to 3.4"."""
+    low, high = (re.fullmatch(r"(.*?)([0-9]+)", label) for label in (first, last))
+    if not low or not high or low[1] != high[1] or int(high[2]) - int(low[2]) > 50:
+        return []
+    return [f"{low[1]}{number}" for number in range(int(low[2]) + 1, int(high[2]))]
+
+
 def _label(kind, raw):
     raw = raw.strip(".")
     if raw.upper() in _ROMAN and raw.isupper() and kind in {"figure", "table", "section", "algorithm"}:
@@ -1178,12 +1192,13 @@ def locators(text):
         result.append(Locator(kind, _label(kind, raw), match.start(), match.end(), text[match.start():match.end()]))
         position = match.end()
         while match.group("kind").lower().endswith("s") or match.group("kind") == "§":
-            more = re.match(r"(?:\([a-z]\))?\s*(?:,\s*(?:and\s+)?|and\s+|&\s*|-\s*)\(?([0-9]{1,3}(?:\.[0-9]{1,3}){0,3})\)?(?![\w%])",
-                            clean[position:position + 24])
+            more = _NEXT_LABEL.match(clean[position:position + 40])
             if not more:
                 break
-            result.append(Locator(kind, _label(kind, more.group(1)), position + more.start(1), position + more.end(1),
-                                  text[position + more.start(1):position + more.end(1)]))
+            label, start, end = _label(kind, more["label"]), position + more.start("label"), position + more.end("label")
+            if more["range"]:           # The labels in between are not written anywhere, so they have no text.
+                result.extend(Locator(kind, inside, start, start, "") for inside in _between(result[-1].label, label))
+            result.append(Locator(kind, label, start, end, text[start:end]))
             position += more.end()
     return result
 

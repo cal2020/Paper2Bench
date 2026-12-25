@@ -408,6 +408,25 @@ def test_a_value_written_another_way_is_read_and_a_wrong_one_is_still_flagged(ri
         assert bool(found) == expected, (plan, [item["message"] for item in found])
 
 
+@pytest.mark.parametrize(("text", "labels"), [
+    ("Figures 1 to 3", "1 2 3"), ("Figs. 1-3", "1 2 3"), ("Figs. 1–3", "1 2 3"), ("Figures 1 through 4", "1 2 3 4"), ("Tables 2 and 4", "2 4"),
+    ("Sections 3.1 to 3.4", "3.1 3.2 3.3 3.4"), ("Figures S1 to S3", "S1 S2 S3"), ("Eqs. (1)-(3)", "1 2 3"), ("Tables 1, 3-5 and 7", "1 3 4 5 7"),
+    ("Fig. 3a and b", "3"), ("Figs. 3a, b and 4c", "3 4"), ("Figs. 3a-c and 5", "3 5"), ("Figure 1 to scale", "1"), ("Figure 2 shows 3 runs", "2"),
+    ("Tables 2, 30% of the rows", "2"), ("Sections 2 to 3.4", "2 3.4"), ("Figures 5 to 2", "2 5"), ("Figures 1 to 900", "1 900")])
+def test_references_given_as_a_range(text, labels):
+    assert sorted({item.label for item in locators(text)}) == labels.split(), text
+
+
+def test_a_figure_inside_a_range_exists_and_one_outside_does_not():
+    paper = index_text("Methods\nFigures 1 to 3 describe the design. Figure 4 gives the rates. Sections 3.1 to 3.4 list the settings.")
+
+    def check(plan):
+        return [item["message"] for item in flagged(audit_draft(paper, [], config={"task_id": "t", "research_question": "q"}, plan=plan))]
+    assert not check("- Follow the design in Figure 2 and Section 3.3.\n") and not check("- Follow Figs. 1-4.\n")
+    assert check("- Follow the design in Figure 9.\n") == ["The paper has no figure 9, only figure 1, 2, 3, 4."]
+    assert len(check("- Follow the design in Figures 3 to 6 and Section 3.5.\n")) == 3
+
+
 def test_shares_given_in_words():
     for text, value in (("half of them are reads", "0.5"), ("half reads and half updates", "0.5"), ("a tenth of the tokens", "0.1"),
                         ("an even split of reads and updates", "0.5"), ("divided equally among four arms", "0.25"), ("split evenly between the 5 sites", "0.2")):

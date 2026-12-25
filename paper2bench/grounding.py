@@ -898,6 +898,8 @@ class _Audit:
         """A capitalized word in running text, away from headings and sentence starts."""
         if token.kind != "word" or len(token.text) < 4 or not token.text[0].isupper() or not token.text[1:].islower():
             return False
+        if any(pointer.start <= token.start < pointer.end for pointer in line.pointers):
+            return False                    # "Figs. 1-4" is a reference, and Figs is not a name.
         if token.text in _TOOLS or re.match(r"\s*(?:#|\||[-*]\s*\*\*|[0-9]+[.)]\s*\*\*|\*\*)", line.text) and ":" not in line.text[:token.start]:
             return False
         before = line.text[:token.start].rstrip()

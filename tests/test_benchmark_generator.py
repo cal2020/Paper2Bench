@@ -128,3 +128,16 @@ def test_other_ways_to_write_the_authors_still_find_the_self_citation(generate, 
     listed = ["He et al. (2016)", "Zhou and Kim (2016)"]
     instances = generate({"instances": [variant("a", references=listed)]}, spec=spec)
     assert instances[0]["task_config"]["references"] == ["Zhou and Kim (2016)"]
+
+
+@pytest.mark.parametrize("claims", [[f"Claim number {n}." for n in range(1, 8)], "Claim number 7."])
+def test_the_leak_check_sees_every_claim_of_the_paper(generate, claims):
+    spec = {"paper": SPEC["paper"], "spec": {"claim": claims}}
+    leaky = variant("a", research_question="Why is it that Claim number 7.")
+
+    def leak(number, prompt):
+        digest = prompt.split("VARIANT TASK_CONFIG:")[0]
+        found = "Claim number 7." in digest
+        return json.dumps({"leaked": found, "leakage_type": "direct_answer" if found else "none", "evidence": ""})
+
+    assert generate({"instances": [leaky]}, spec=spec, leak=leak)[0]["leakage_check"]["leaked"] is True

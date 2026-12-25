@@ -479,7 +479,10 @@ def _build_paper_digest(spec: dict) -> str:
     authors = ", ".join(str(a) for a in _author_names(paper.get("authors"))) or "(unknown)"
     year = paper.get("year") or "(unknown)"
     claims = spec_body.get("claim") or []
-    claim_lines = "\n".join(f"  - {c}" for c in claims[:5]) if claims else "  (none)"
+    if isinstance(claims, str):
+        claims = [claims]
+    # All of them: the judge can only recognise a leaked claim that it is shown.
+    claim_lines = "\n".join(f"  - {c}" for c in claims) if claims else "  (none)"
     return (
         f"Title: {title}\n"
         f"Authors: {authors}\n"

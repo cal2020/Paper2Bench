@@ -68,7 +68,7 @@ def read_verification_data(root):
             continue
         relative = path.relative_to(root)
         if any(part.startswith(".") or part.lower() in _RESTRICTED_NAMES for part in relative.parts):
-            raise GenerationCheckpointError("Restricted verification data path")
+            raise GenerationCheckpointError(f"Restricted verification data path: {relative.as_posix()}")
         if len(files) >= MAX_DATA_FILES:
             raise GenerationCheckpointError("Verification data file count exceeds its bound")
         raw = read_artifact(root, relative.as_posix(), limit=max(1, MAX_DATA_BYTES - total))
@@ -152,6 +152,7 @@ class GenerationCheckpoint:
         self._save()  # Dispatch intent is durable first.
         try:
             result = operation()
+            raw = canonical_json({"value": result})  # A result that cannot be saved is a known failure too.
         except BaseException as error:
             # A provider error says itself whether the call may have gone through: a rate
             # limit did not, a timeout may have. Otherwise only our own checks are certain.
@@ -161,8 +162,6 @@ class GenerationCheckpoint:
             self.state["state"] = "reconciling" if unknown else "failed"
             self._save()
             raise
-        record = {"value": result}
-        raw = canonical_json(record)
         if len(raw) > MAX_STAGE_BYTES:
             self.state["stages"][name]["state"] = "unknown"
             self._save()

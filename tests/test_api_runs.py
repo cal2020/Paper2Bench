@@ -227,3 +227,21 @@ def test_a_resumed_run_asks_for_an_executor_it_cannot_build(author, monkeypatch)
     with pytest.raises(ValueError, match="caller-supplied executor"):
         author.resume()
     assert author.resume(executor=Executor()).verify_metrics == {"pass": False}
+
+
+def test_a_stage_whose_result_cannot_be_saved_can_be_resumed(author, monkeypatch):
+    # Half of a surrogate pair, as models return for a cut mathematical letter.
+    trees = [{"root": "\ud835"}, {"root": "question"}]
+    monkeypatch.setattr(api, "parse_paper_to_tree", lambda *a, **k: author.answer("parse", trees.pop(0)))
+    with pytest.raises(ValueError):
+        author.run(task_id="study", runtime_config=PROFILE)
+    assert QUESTION in author.resume().instruction
+
+
+def test_a_file_that_may_not_be_staged_is_named(author):
+    data = author.root / "out/tasks/study/data"
+    data.mkdir(parents=True)
+    (data / ".DS_Store").write_bytes(b"finder")
+    with pytest.raises(ValueError, match=r"\.DS_Store"):
+        author.run(task_id="study", verify=True, executor=Executor())
+    assert author.calls == []

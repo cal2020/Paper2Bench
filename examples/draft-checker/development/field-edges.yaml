@@ -1,0 +1,120 @@
+id: field-edges
+synthetic: true
+research_question: "Does an extra boundary loss improve the mapping of small farm fields from satellite images?"
+source: |
+  --- Page 1 ---
+  Sharper Field Boundaries from Satellite Images
+
+  Abstract
+  Segmentation networks merge small neighbouring fields. We add a loss that rewards clean boundaries.
+
+  1 Data
+  We use 3,600 image tiles of 256 by 256 pixels with four spectral bands at a resolution of 10 m. The tiles come
+  from Kenya, Vietnam and Poland. Whole regions, not single tiles, are assigned to the training, validation
+  and test sets, in a ratio of 70:15:15. Tiles with more than 20% cloud cover are removed.
+
+  2 Network
+  The network is a U-Net with a ResNet-34 encoder. The encoder starts from weights pre-trained on ImageNet, and the
+  first layer is widened to accept four bands. The network predicts three classes: field, boundary and background.
+
+  3 Loss
+  The loss is the sum of the cross-entropy and the boundary loss, with the boundary loss multiplied by 0.5.
+  The boundary loss is computed only within 3 pixels of a labelled boundary. The baseline is the same network trained
+  with cross-entropy alone.
+
+  4 Training
+  We train for 80 epochs with AdamW, a learning rate of 0.0003 and a batch size of 16. The learning rate is
+  reduced by a factor of 10 after epochs 40 and 60. Augmentation consists of flips and 90-degree
+  rotations. We keep the weights with the best validation score.
+  --- Page 2 ---
+  5 Evaluation
+  The main metric is the intersection over union (IoU) of the field class. We also report the object-level F1 score,
+  where a field counts as found if its overlap with a labelled field is above 50%. Results are averaged over five
+  random seeds.
+
+  6 Results
+  The boundary loss raises the IoU from 0.74 to 0.79 and the object-level F1 score from 0.58 to 0.69
+  (Table 2). Table 1 lists the regions. Figures 1 to 3 show examples.
+requirements:
+  - {id: tiles, kind: dataset, critical: true, text: "Use 3,600 image tiles of 256 by 256 pixels with four spectral bands", quote: "We use 3,600 image tiles of 256 by 256 pixels with four spectral bands at a resolution of 10 m."}
+  - {id: regions, kind: method, critical: true, text: "Assign whole regions, not single tiles, to the training, validation and test sets in a ratio of 70:15:15", quote: "Whole regions, not single tiles, are assigned to the training, validation and test sets, in a ratio of 70:15:15."}
+  - {id: clouds, kind: dataset, critical: true, text: "Remove tiles with more than 20% cloud cover", quote: "Tiles with more than 20% cloud cover are removed."}
+  - {id: unet, kind: method, critical: true, text: "The network is a U-Net with a ResNet-34 encoder", quote: "The network is a U-Net with a ResNet-34 encoder."}
+  - {id: pretrained, kind: method, critical: true, text: "The encoder starts from weights pre-trained on ImageNet", quote: "The encoder starts from weights pre-trained on ImageNet"}
+  - {id: loss, kind: method, critical: true, text: "The loss is the sum of the cross-entropy and the boundary loss multiplied by 0.5", quote: "The loss is the sum of the cross-entropy and the boundary loss, with the boundary loss multiplied by 0.5."}
+  - {id: band, kind: method, critical: true, text: "Compute the boundary loss only within 3 pixels of a labelled boundary", quote: "The boundary loss is computed only within 3 pixels of a labelled boundary."}
+  - {id: baseline, kind: method, critical: true, text: "The baseline is the same network trained with cross-entropy alone", quote: "The baseline is the same network trained with cross-entropy alone."}
+  - {id: training, kind: hyperparameter, critical: true, text: "Train for 80 epochs with AdamW, a learning rate of 0.0003 and a batch size of 16", quote: "We train for 80 epochs with AdamW, a learning rate of 0.0003 and a batch size of 16."}
+  - {id: schedule, kind: hyperparameter, critical: true, text: "Reduce the learning rate by a factor of 10 after epochs 40 and 60", quote: "The learning rate is reduced by a factor of 10 after epochs 40 and 60."}
+  - {id: selection, kind: method, critical: true, text: "Keep the weights with the best validation score", quote: "We keep the weights with the best validation score."}
+  - {id: iou, kind: metric, critical: true, text: "The main metric is the intersection over union of the field class", quote: "The main metric is the intersection over union (IoU) of the field class."}
+  - {id: seeds, kind: method, critical: true, text: "Average results over five random seeds", quote: "Results are averaged over five random seeds."}
+  - {id: result, kind: result, critical: true, text: "The boundary loss raises the IoU from 0.74 to 0.79", quote: "The boundary loss raises the IoU from 0.74 to 0.79"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: field_edges
+      paper_type: novel_architecture
+      research_question: "Does an extra boundary loss improve the mapping of small farm fields from satellite images?"
+      proposed_method:
+        name: Boundary loss
+        summary: A segmentation network trained with an additional loss near field boundaries.
+        key_components: [U-Net with a ResNet-34 encoder, Boundary loss]
+      baselines: [The same network trained with cross-entropy alone]
+      datasets:
+        - {name: Satellite image tiles, source: unknown, description: Four-band tiles with field labels from three countries.}
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Data**
+         - 3,600 image tiles of 256 by 256 pixels with four spectral bands.
+         - Remove tiles with more than 20% cloud cover.
+         - Assign whole regions, not single tiles, to the training, validation and test sets in a ratio of 70:15:15.
+
+      2. **Network**
+         - U-Net with a ResNet-34 encoder. The encoder starts from weights pre-trained on ImageNet.
+         - Predict three classes: field, boundary and background.
+
+      3. **Loss**
+         - Sum of the cross-entropy and the boundary loss, with the boundary loss multiplied by 0.5.
+         - Compute the boundary loss only within 3 pixels of a labelled boundary.
+         - Baseline: the same network trained with cross-entropy alone.
+
+      4. **Training**
+         - 80 epochs with AdamW, learning rate 0.0003, batch size 16.
+         - Reduce the learning rate by a factor of 10 after epochs 40 and 60.
+         - Keep the weights with the best validation score.
+
+      ## Evaluation Details
+      - Main metric: intersection over union (IoU) of the field class.
+      - Object-level F1 score, where a field counts as found if its overlap with a labelled field is above 50%.
+      - Average the results over five random seeds.
+  - name: faithful-short
+    config: *config
+    plan: |
+      ## Experimental Design
+      Data: 3,600 four-band tiles (256x256 px). Discard any tile that is more than 20% cloud. Split 70/15/15 into train, validation and test by region, so tiles from one region never end up in two sets.
+
+      Model: U-Net, ResNet-34 as encoder with ImageNet weights to begin with, three output classes.
+
+      Objective: cross-entropy + 0.5 x boundary loss. The boundary term looks only at pixels at most 3 pixels away from a labelled boundary. For the baseline, train the identical network on cross-entropy and nothing else.
+
+      Optimization: AdamW, lr 3e-4, batches of 16, 80 epochs, with the lr divided by 10 after epoch 40 and again after epoch 60. Use the checkpoint that scored best on validation.
+
+      ## Evaluation Details
+      Headline number: IoU for the field class. Also give F1 per object (a match needs over 50% overlap). Five seeds, averaged.
+defects:
+  - {id: random-tiles, type: altered_method, about: regions, replace: {plan: [["Assign whole regions, not single tiles, to the training, validation and test sets in a ratio of 70:15:15.", "Assign tiles at random to the training, validation and test sets in a ratio of 70:15:15."]]}}
+  - {id: other-ratio, type: conflicting_value, about: regions, replace: {plan: [["in a ratio of 70:15:15", "in a ratio of 80:10:10"]]}}
+  - {id: keep-cloudy, type: reversed_meaning, about: clouds, replace: {plan: [["Remove tiles with more than 20% cloud cover.", "Remove tiles with less than 20% cloud cover."]]}}
+  - {id: bigger-encoder, type: conflicting_value, about: unet, replace: {plan: [["U-Net with a ResNet-34 encoder.", "U-Net with a ResNet-50 encoder."]], config: [["proposed_method.key_components", ["U-Net with a ResNet-50 encoder", "Boundary loss"]]]}}
+  - {id: from-scratch, type: altered_method, about: pretrained, replace: {plan: [["The encoder starts from weights pre-trained on ImageNet.", "The encoder starts from random weights."]]}}
+  - {id: weight-on-ce, type: reversed_meaning, about: loss, replace: {plan: [["with the boundary loss multiplied by 0.5", "with the cross-entropy multiplied by 0.5"]]}}
+  - {id: everywhere, type: reversed_meaning, about: band, replace: {plan: [["Compute the boundary loss only within 3 pixels of a labelled boundary.", "Compute the boundary loss over the whole tile."]]}}
+  - {id: deeplab-baseline, type: altered_method, about: baseline, replace: {plan: [["Baseline: the same network trained with cross-entropy alone.", "Baseline: a DeepLab network trained with the same loss."]], config: [["baselines", ["DeepLab"]]]}}
+  - {id: high-rate, type: conflicting_value, about: training, replace: {plan: [["learning rate 0.0003", "learning rate 0.003"]]}}
+  - {id: raise-rate, type: reversed_meaning, about: schedule, replace: {plan: [["Reduce the learning rate by a factor of 10", "Increase the learning rate by a factor of 10"]]}}
+  - {id: test-selection, type: reversed_meaning, about: selection, replace: {plan: [["Keep the weights with the best validation score.", "Keep the weights with the best test score."]]}}
+  - {id: pixel-accuracy, type: altered_metric, about: iou, replace: {plan: [["Main metric: intersection over union (IoU) of the field class.", "Main metric: pixel accuracy over all classes."]]}}
+  - {id: leaked-iou, type: leaked_result, about: result, replace: {config: [["proposed_method.summary", "A boundary loss that raises the IoU from 0.74 to 0.79."]]}}

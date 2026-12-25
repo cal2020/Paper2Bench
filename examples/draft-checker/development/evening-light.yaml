@@ -1,0 +1,107 @@
+id: evening-light
+synthetic: true
+research_question: "Does dim evening light help people fall asleep faster than bright evening light?"
+source: |
+  --- Page 1 ---
+  Dim the Lamps: Evening Light and Falling Asleep
+
+  Abstract
+  A small laboratory study of how the brightness of evening light changes the time needed to fall asleep.
+
+  1 Participants
+  Twenty-four healthy adults aged 20 to 35 took part. Shift workers and people who had crossed a time
+  zone in the past month could not take part. Participants kept a fixed bedtime for one week before
+  the first night and drank no caffeine after noon.
+
+  2 Design
+  Every participant spent two nights in the laboratory, one with dim light and one with bright light, in
+  random order and one week apart. In the dim condition the room was lit with 8 lux and in the bright condition
+  with 300 lux, measured at the eye. The light was on for four hours and ended at bedtime. Participants
+  read printed books; screens were not allowed.
+
+  3 Measurements
+  Sleep was recorded with polysomnography (PSG) and scored in 30-second epochs by a technician who did
+  not know the condition. Sleep latency is the time from lights-off to the first epoch of any sleep
+  stage. Saliva samples for melatonin were taken every 30 minutes until bedtime.
+  --- Page 2 ---
+  4 Statistics
+  Latency was log-transformed and analyzed with a linear mixed model with condition and night order as fixed
+  effects and participant as a random effect. Two nights with failed recordings were treated as missing and not
+  replaced. The significance level is 0.05, two-sided.
+
+  5 Results
+  Sleep latency was 11 minutes after dim light and 19 minutes after bright light (Figure 2). Figure 1 shows the
+  protocol and Table 1 describes the participants. Table 2 gives melatonin levels.
+requirements:
+  - {id: people, kind: dataset, critical: true, text: "Enroll twenty-four healthy adults aged 20 to 35", quote: "Twenty-four healthy adults aged 20 to 35 took part."}
+  - {id: excluded, kind: constraint, critical: true, text: "Exclude shift workers and people who crossed a time zone in the past month", quote: "Shift workers and people who had crossed a time zone in the past month could not take part."}
+  - {id: routine, kind: method, critical: true, text: "Participants keep a fixed bedtime for one week before the first night and drink no caffeine after noon", quote: "Participants kept a fixed bedtime for one week before the first night and drank no caffeine after noon."}
+  - {id: crossover, kind: method, critical: true, text: "Every participant spends one night with dim and one with bright light, in random order and one week apart", quote: "Every participant spent two nights in the laboratory, one with dim light and one with bright light, in random order and one week apart."}
+  - {id: brightness, kind: hyperparameter, critical: true, text: "The dim condition uses 8 lux and the bright condition 300 lux, measured at the eye", quote: "In the dim condition the room was lit with 8 lux and in the bright condition with 300 lux, measured at the eye."}
+  - {id: exposure, kind: method, critical: true, text: "The light is on for four hours and ends at bedtime", quote: "The light was on for four hours and ended at bedtime."}
+  - {id: screens, kind: constraint, critical: true, text: "Screens are not allowed", quote: "screens were not allowed."}
+  - {id: scoring, kind: method, critical: true, text: "Score polysomnography in 30-second epochs by a technician who does not know the condition", quote: "Sleep was recorded with polysomnography (PSG) and scored in 30-second epochs by a technician who did not know the condition."}
+  - {id: latency, kind: metric, critical: true, text: "Sleep latency is the time from lights-off to the first epoch of any sleep stage", quote: "Sleep latency is the time from lights-off to the first epoch of any sleep stage."}
+  - {id: saliva, kind: method, critical: true, text: "Take saliva samples for melatonin every 30 minutes until bedtime", quote: "Saliva samples for melatonin were taken every 30 minutes until bedtime."}
+  - {id: model, kind: method, critical: true, text: "Analyze log-transformed latency with a linear mixed model with condition and night order as fixed effects and participant as a random effect", quote: "Latency was log-transformed and analyzed with a linear mixed model with condition and night order as fixed effects and participant as a random effect."}
+  - {id: missing, kind: constraint, critical: true, text: "Treat nights with failed recordings as missing and do not replace them", quote: "Two nights with failed recordings were treated as missing and not replaced."}
+  - {id: result, kind: result, critical: true, text: "Sleep latency was 11 minutes after dim light and 19 minutes after bright light", quote: "Sleep latency was 11 minutes after dim light and 19 minutes after bright light"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: evening_light
+      paper_type: empirical_study
+      research_question: "Does dim evening light help people fall asleep faster than bright evening light?"
+      study_type: randomized crossover
+      data_sources:
+        - {name: Laboratory nights, source: unknown, description: Two recorded nights per participant with the light condition and the night order.}
+      analytical_tools: [Polysomnography, Linear mixed model]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Participants**
+         - Twenty-four healthy adults aged 20 to 35.
+         - Exclude shift workers and people who crossed a time zone in the past month.
+         - Participants keep a fixed bedtime for one week before the first night and drink no caffeine after noon.
+
+      2. **Nights**
+         - Every participant spends one night with dim light and one with bright light, in random order and one week apart.
+         - Dim condition: 8 lux. Bright condition: 300 lux. Both are measured at the eye.
+         - The light is on for four hours and ends at bedtime. Screens are not allowed.
+
+      3. **Recording**
+         - Polysomnography (PSG), scored in 30-second epochs by a technician who does not know the condition.
+         - Saliva samples for melatonin every 30 minutes until bedtime.
+
+      ## Evaluation Details
+      - Sleep latency: the time from lights-off to the first epoch of any sleep stage.
+      - Log-transform the latency and fit a linear mixed model with condition and night order as fixed effects and participant as a random effect.
+      - Treat nights with failed recordings as missing. Do not replace them.
+      - Test at the two-sided 0.05 level.
+  - name: faithful-plain-words
+    config: *config
+    plan: |
+      ## Experimental Design
+      Recruit 24 healthy people between 20 and 35. Nobody who works shifts or changed time zones within the last month is eligible. In the week before night one they go to bed at a set time, and caffeine is off limits after midday.
+
+      It is a crossover. Each person sleeps in the lab twice, a week apart: once after an evening at 8 lux (dim), once after an evening at 300 lux (bright), with light levels taken at eye height and the order drawn at random. The lamps stay on for the four hours leading up to bedtime. Books on paper are fine, screens are not.
+
+      Record PSG. The technician who scores the 30-second epochs is blind to the condition. Collect saliva every half hour up to bedtime for melatonin.
+
+      ## Evaluation Details
+      Latency runs from switching the lights off until the first epoch in any stage of sleep. Take its logarithm and fit a mixed model: condition and order of nights are fixed, participant is random. If a recording failed, that night stays missing. Two-sided tests, alpha = 0.05.
+defects:
+  - {id: older-people, type: conflicting_value, about: people, replace: {plan: [["aged 20 to 35", "aged 20 to 55"]]}}
+  - {id: include-shift, type: reversed_meaning, about: excluded, replace: {plan: [["Exclude shift workers and people who crossed a time zone in the past month.", "Recruit shift workers and people who crossed a time zone in the past month."]]}}
+  - {id: caffeine-before, type: reversed_meaning, about: routine, replace: {plan: [["drink no caffeine after noon", "drink no caffeine before noon"]]}}
+  - {id: parallel-groups, type: altered_method, about: crossover, replace: {plan: [["Every participant spends one night with dim light and one with bright light, in random order and one week apart.", "Assign half of the participants to dim light and the other half to bright light."]]}}
+  - {id: swapped-lux, type: reversed_meaning, about: brightness, replace: {plan: [["Dim condition: 8 lux. Bright condition: 300 lux.", "Dim condition: 300 lux. Bright condition: 8 lux."]]}}
+  - {id: brighter, type: conflicting_value, about: brightness, replace: {plan: [["Bright condition: 300 lux", "Bright condition: 3,000 lux"]]}}
+  - {id: short-exposure, type: conflicting_value, about: exposure, replace: {plan: [["The light is on for four hours", "The light is on for two hours"]]}}
+  - {id: screens-fine, type: reversed_meaning, about: screens, replace: {plan: [["Screens are not allowed.", "Screens are allowed."]]}}
+  - {id: knows-condition, type: reversed_meaning, about: scoring, replace: {plan: [["by a technician who does not know the condition", "by the technician who set the light condition"]]}}
+  - {id: deep-sleep, type: altered_metric, about: latency, replace: {plan: [["to the first epoch of any sleep stage", "to the first epoch of deep sleep"]]}}
+  - {id: raw-latency, type: altered_method, about: model, replace: {plan: [["Log-transform the latency and fit a linear mixed model", "Fit a linear mixed model to the untransformed latency"]]}}
+  - {id: impute, type: altered_method, about: missing, replace: {plan: [["Treat nights with failed recordings as missing. Do not replace them.", "Replace nights with failed recordings by the mean of the condition."]]}}
+  - {id: missing-saliva, type: omitted, about: saliva, replace: {plan: [["   - Saliva samples for melatonin every 30 minutes until bedtime.\n", ""]]}}

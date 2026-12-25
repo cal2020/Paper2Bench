@@ -1,0 +1,109 @@
+id: printed-fatigue
+synthetic: true
+research_question: "Does annealing extend the fatigue life of 3D-printed polymer parts?"
+source: |
+  --- Page 1 ---
+  Annealing and the Fatigue Life of Printed Polymer Bars
+
+  Summary
+  Printed polymer parts crack early under repeated load. We test whether heating them after printing helps.
+
+  1. Specimens
+  Dog-bone specimens were printed from polylactic acid (PLA) with a layer height of 0.2 mm and a nozzle temperature
+  of 210 °C. The infill was 100%. Half of the specimens were printed flat and half upright. All specimens were
+  stored for 48 hours at 50% relative humidity before any test.
+
+  2. Annealing
+  Annealed specimens were heated to 90 °C for 60 minutes in an oven and cooled inside the closed oven.
+  Control specimens were not heated. Specimens that warped by more than 0.5 mm were rejected.
+
+  3. Fatigue tests
+  Specimens were loaded in tension at a frequency of 5 Hz with a load ratio of 0.1. We used four stress levels
+  between 15 and 30 MPa and tested six specimens per stress level and group. A test ended when the specimen broke or after
+  one million cycles. The surface temperature was monitored, and tests in which it rose by more than 5 °C
+  were repeated at a lower frequency.
+  --- Page 2 ---
+  4. Analysis
+  Fatigue life is the number of cycles to failure. We fit Basquin's law to the logarithm of life against the
+  logarithm of stress for each group. Specimens that survived one million cycles are treated as censored, not as
+  failures. Groups are compared with a likelihood-ratio test.
+
+  5. Results
+  At 20 MPa annealing raises the median life from 61,000 to 148,000 cycles (Table 2). Figure 1 shows the specimen,
+  Figure 2 the stress-life curves. Table 1 lists the print settings.
+requirements:
+  - {id: printing, kind: hyperparameter, critical: true, text: "Print PLA specimens with a layer height of 0.2 mm and a nozzle temperature of 210 °C", quote: "Dog-bone specimens were printed from polylactic acid (PLA) with a layer height of 0.2 mm and a nozzle temperature of 210 °C."}
+  - {id: orientation, kind: method, critical: true, text: "Print half of the specimens flat and half upright", quote: "Half of the specimens were printed flat and half upright."}
+  - {id: storage, kind: method, critical: true, text: "Store all specimens for 48 hours at 50% relative humidity before testing", quote: "All specimens were stored for 48 hours at 50% relative humidity before any test."}
+  - {id: annealing, kind: method, critical: true, text: "Heat annealed specimens to 90 °C for 60 minutes and cool them inside the closed oven", quote: "Annealed specimens were heated to 90 °C for 60 minutes in an oven and cooled inside the closed oven."}
+  - {id: control, kind: method, critical: true, text: "Control specimens are not heated", quote: "Control specimens were not heated."}
+  - {id: warped, kind: dataset, critical: true, text: "Reject specimens that warped by more than 0.5 mm", quote: "Specimens that warped by more than 0.5 mm were rejected."}
+  - {id: loading, kind: hyperparameter, critical: true, text: "Load in tension at 5 Hz with a load ratio of 0.1", quote: "Specimens were loaded in tension at a frequency of 5 Hz with a load ratio of 0.1."}
+  - {id: levels, kind: method, critical: true, text: "Use four stress levels between 15 and 30 MPa with six specimens per stress level and group", quote: "We used four stress levels between 15 and 30 MPa and tested six specimens per stress level and group."}
+  - {id: ending, kind: method, critical: true, text: "End a test when the specimen breaks or after one million cycles", quote: "A test ended when the specimen broke or after one million cycles."}
+  - {id: heating, kind: constraint, critical: true, text: "Repeat tests in which the surface temperature rises by more than 5 °C at a lower frequency", quote: "tests in which it rose by more than 5 °C were repeated at a lower frequency."}
+  - {id: life, kind: metric, critical: true, text: "Fatigue life is the number of cycles to failure", quote: "Fatigue life is the number of cycles to failure."}
+  - {id: basquin, kind: method, critical: true, text: "Fit Basquin's law to the logarithm of life against the logarithm of stress for each group", quote: "We fit Basquin's law to the logarithm of life against the logarithm of stress for each group."}
+  - {id: censored, kind: method, critical: true, text: "Treat specimens that survive one million cycles as censored, not as failures", quote: "Specimens that survived one million cycles are treated as censored, not as failures."}
+  - {id: result, kind: result, critical: true, text: "At 20 MPa annealing raises the median life from 61,000 to 148,000 cycles", quote: "At 20 MPa annealing raises the median life from 61,000 to 148,000 cycles"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: printed_fatigue
+      paper_type: empirical_study
+      research_question: "Does annealing extend the fatigue life of 3D-printed polymer parts?"
+      study_type: controlled laboratory experiment
+      data_sources:
+        - {name: Fatigue tests, source: unknown, description: Stress level and cycles for each printed specimen.}
+      analytical_tools: [Basquin's law, Likelihood-ratio test]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Specimens**
+         - Print PLA dog-bone specimens with a layer height of 0.2 mm and a nozzle temperature of 210 °C.
+         - Print half of them flat and half upright.
+         - Store all specimens for 48 hours at 50% relative humidity before testing.
+
+      2. **Annealing**
+         - Heat the annealed specimens to 90 °C for 60 minutes. Cool them inside the closed oven.
+         - Do not heat the control specimens.
+         - Reject specimens that warped by more than 0.5 mm.
+
+      3. **Fatigue tests**
+         - Load in tension at 5 Hz with a load ratio of 0.1.
+         - Use four stress levels between 15 and 30 MPa, with six specimens per stress level and group.
+         - End a test when the specimen breaks or after one million cycles.
+         - If the surface temperature rises by more than 5 °C, repeat the test at a lower frequency.
+
+      ## Evaluation Details
+      - Fatigue life: the number of cycles to failure.
+      - Fit Basquin's law to the logarithm of life against the logarithm of stress for each group.
+      - Treat specimens that survive one million cycles as censored, not as failures.
+      - Compare the groups with a likelihood-ratio test.
+  - name: faithful-workshop
+    config: *config
+    plan: |
+      ## Experimental Design
+      Make the bars from PLA (nozzle at 210 °C, 0.2 mm layers), equal numbers lying flat and standing upright. Let every bar sit at 50% relative humidity for 48 hours first.
+
+      One group goes into the oven: an hour at 90 °C, then slow cooling with the door shut. The other group never sees heat. Any bar bent out of shape by over 0.5 mm is scrapped.
+
+      Cycle the bars in tension, 5 times per second, load ratio 0.1. There are four stress levels from 15 up to 30 MPa and, for each level and group, six bars. Stop at fracture or at 1,000,000 cycles, whichever comes first. Watch the surface temperature; a run that warms up by more than 5 °C is done again with slower cycling.
+
+      ## Evaluation Details
+      Count cycles until failure. For both groups fit Basquin's law on log-log axes (life against stress). Bars that make it to a million cycles count as censored observations. Decide between the groups with a likelihood-ratio test.
+defects:
+  - {id: thick-layers, type: conflicting_value, about: printing, replace: {plan: [["layer height of 0.2 mm", "layer height of 0.4 mm"]]}}
+  - {id: all-flat, type: altered_method, about: orientation, replace: {plan: [["Print half of them flat and half upright.", "Print all of them flat."]]}}
+  - {id: no-storage, type: omitted, about: storage, replace: {plan: [["   - Store all specimens for 48 hours at 50% relative humidity before testing.\n", ""]]}}
+  - {id: hours-not-minutes, type: reversed_meaning, about: annealing, replace: {plan: [["to 90 °C for 60 minutes", "to 90 °C for 60 hours"]]}}
+  - {id: cool-in-air, type: altered_method, about: annealing, replace: {plan: [["Cool them inside the closed oven.", "Cool them in ambient air."]]}}
+  - {id: heat-control, type: reversed_meaning, about: control, replace: {plan: [["Do not heat the control specimens.", "Heat the control specimens as well."]]}}
+  - {id: keep-warped, type: reversed_meaning, about: warped, replace: {plan: [["Reject specimens that warped by more than 0.5 mm.", "Keep specimens that warped by more than 0.5 mm."]]}}
+  - {id: compression, type: altered_method, about: loading, replace: {plan: [["Load in tension at 5 Hz", "Load in compression at 5 Hz"]]}}
+  - {id: high-stress, type: conflicting_value, about: levels, replace: {plan: [["between 15 and 30 MPa", "between 15 and 45 MPa"]]}}
+  - {id: early-stop, type: conflicting_value, about: ending, replace: {plan: [["breaks or after one million cycles", "breaks or after 100,000 cycles"]]}}
+  - {id: higher-frequency, type: reversed_meaning, about: heating, replace: {plan: [["repeat the test at a lower frequency", "repeat the test at a higher frequency"]]}}
+  - {id: stiffness, type: altered_metric, about: life, replace: {plan: [["Fatigue life: the number of cycles to failure.", "Fatigue strength: the remaining stiffness after the test."]]}}
+  - {id: count-as-failure, type: reversed_meaning, about: censored, replace: {plan: [["as censored, not as failures", "as failures at one million cycles"]]}}

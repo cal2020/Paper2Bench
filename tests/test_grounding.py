@@ -308,7 +308,7 @@ def _script(name):
 def test_development_measurement_is_reproducible():
     recorded = json.loads((ROOT / "docs/results/draft-checker/development.json").read_text())
     assert _script("measure_draft_checker").measure(ROOT / "examples/draft-checker/development") == recorded
-    assert recorded["papers"] == 20 and recorded["synthetic"] is True
+    assert recorded["papers"] == 24 and recorded["synthetic"] is True
 
 
 def test_report_does_not_depend_on_pythons_hash_seed():
@@ -328,7 +328,7 @@ def test_value_change_measurement_is_reproducible():
 
 
 def test_holdout_rounds_are_kept_as_first_run_records():
-    for number, detected in ((1, 30), (2, 34), (3, 42), (4, 35)):
+    for number, detected in ((1, 30), (2, 34), (3, 42), (4, 35), (5, 32)):
         record = json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text())
         assert record["round"] == number and record["planted_mistakes"]["detected"] == detected
         assert "First and only run" in record["note"] and len(record["checker_commit"]) == 7

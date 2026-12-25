@@ -706,6 +706,24 @@ def test_doctor_checks_the_reader_that_papers_go_through(place, run):
     assert next_steps(run("doctor"))["read_papers"][0] == ("ready" if loads else "missing")
 
 
+@pytest.mark.parametrize("missing", ["image", "engine"])
+def test_a_missing_worker_image_is_named_with_the_command_that_gets_it(run, place, monkeypatch, missing):
+    from paper2bench.executors import docker
+
+    def answer(command, **options):
+        words = " ".join(command)
+        good = "context inspect" in words or ("docker info" in words and missing == "image")
+        text = b"unix:///var/run/docker.sock" if "context" in words else b"linux" if good else b""
+        return subprocess.CompletedProcess(command, 0 if good else 1, stdout=text, stderr=b"")
+
+    monkeypatch.setattr(docker.shutil, "which", lambda name: name)
+    monkeypatch.setattr(docker, "_command", answer)
+    code, out, err = run("doctor", "--execution")
+    assert code == 2 and not out and ("start Docker" in err) == (missing == "engine")
+    if missing == "image":
+        assert "The image python:3.11-slim is not on this machine; run: docker pull python:3.11-slim" in err
+
+
 def child(tmp_path, code, *, shell=""):
     script = tmp_path / "child.py"
     script.write_text("import sys, time\nfrom paper2bench import cli, cli_runtime\n" + code)

@@ -688,7 +688,7 @@ def _explain(error, args):
             "text_limit": "it holds more text than the limit"}.get(rejected[1], f"it is damaged or not a real PDF ({rejected[1]})")
     elif re.match(r"No text (?:could be )?extracted", text):
         text = f"{paper} holds no text; a scanned paper needs text recognition (OCR) first"
-    elif isinstance(error, ExecutionUnavailable):
+    elif isinstance(error, ExecutionUnavailable) and "docker pull" not in text:  # Docker runs; the image is missing.
         text += "; start Docker, then check with: paper2bench doctor --execution"
     elif isinstance(error, ProviderError) and error.code in {"unavailable_model", "authentication"} and not error.not_sent:
         names = [getattr(args, name) for name in ("model", "agent_model", "eval_model") if getattr(args, name, None)]

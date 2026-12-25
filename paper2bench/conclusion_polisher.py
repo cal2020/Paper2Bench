@@ -66,7 +66,9 @@ def polish_conclusion(
             temperature=0.0,
             api_key=api_key,
         )
-        polished = response.content.strip().strip('"').strip()
+        polished = response.content.strip()
+        if polished[:1] == polished[-1:] == '"' and polished.count('"') == 2:  # Around the whole answer, not a word of it.
+            polished = polished[1:-1].strip()
         if not polished or len(polished) > 1500:
             return raw_conclusion
         return polished

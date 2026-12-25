@@ -23,6 +23,7 @@ from typing import Optional
 
 from .llm import chat
 from .pdf_utils import extract_text_from_pdf
+from .tree_parser import object_with
 
 
 # ---------------------------------------------------------------------------
@@ -139,6 +140,15 @@ def extract_paper_spec(
 
 def _parse_json(text: str) -> dict:
     """Best-effort JSON extraction from LLM output."""
+    found = object_with(text, "spec")
+    if found is None:
+        found = _parse_loose_json(text)
+    if not isinstance(found, dict):
+        raise ValueError("No valid JSON found in the model response")
+    return found
+
+
+def _parse_loose_json(text: str):
     # Strip markdown fences if present
     m = re.search(r"```(?:json)?\s*\n(.*?)```", text, re.DOTALL)
     if m:

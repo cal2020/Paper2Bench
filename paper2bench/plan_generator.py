@@ -3,6 +3,7 @@
 import json
 import argparse
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -120,13 +121,18 @@ def generate_supplementary_plan(
         temperature=temperature,
         api_key=api_key,
     )
-    supplement = response.content
+    # Some models put the whole document in one fence, with or without an opening line.
+    wrapped = (re.fullmatch(r"(?:[^\n`#]*\n\s*)?```(?:markdown|md)[ \t]*\r?\n(.*?)\r?\n?```\s*", response.content, re.DOTALL | re.IGNORECASE)
+               or re.fullmatch(r"\s*```[ \t]*\r?\n(#.*?)\r?\n?```\s*", response.content, re.DOTALL))
+    supplement = wrapped.group(1) if wrapped else response.content
     print(
         f"Tokens  --  input: {response.input_tokens}  |  "
         f"output: {response.output_tokens}  |  "
         f"total: {response.total_tokens}  |  provider: {response.provider}"
     )
 
+    if not re.search(r"\w", supplement):
+        raise ValueError("The model returned an empty reference plan")
     return supplement
 
 

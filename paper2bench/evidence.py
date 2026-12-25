@@ -11,9 +11,11 @@ import json
 import os
 import re
 import stat
+import unicodedata
 from pathlib import Path
 
 from .bundles import canonical_json, read_json
+from .source_facts import GREEK, cuts_number, lex, same_length_text, same_value, whole_numbers
 
 MAX_TEXT_CHARS = 8 * 1024 * 1024
 MAX_INDEX_BYTES = 48 * 1024 * 1024
@@ -323,6 +325,119 @@ def span_text(index, span):
     return page["text"][span["start"]:span["end"]]
 
 
+_JOINERS = frozenset("-\u00ad\u2010\u2011")
+_MARKUP = frozenset("_{}$\\^`*")
+
+
+def _fold(text, *, compact=False):
+    """Fold case, ligatures, spacing and line-break hyphens, keeping source offsets.
+
+    ``compact`` also drops spacing and TeX markup and spells out Greek letters, so
+    "$\\beta_1 = 0.9$" can be found in extracted text that reads "β 1 = 0.9".
+    """
+    characters, offsets, position, length = [], [], 0, len(text)
+    while position < length:
+        character = text[position]
+        if character in _JOINERS:
+            following = position + 1
+            while following < length and text[following].isspace():
+                following += 1
+            broken = following == position + 1 or "\n" in text[position + 1:following]
+            if characters and characters[-1].isalpha() and following < length and text[following].isalpha() and broken:
+                position = following
+                continue
+        if compact and character in GREEK:
+            expanded = GREEK[character]
+        elif compact and character in _MARKUP:
+            expanded = ""
+        else:
+            expanded = same_length_text(unicodedata.normalize("NFKC", character)).casefold()
+        for output in expanded:
+            if output.isspace():
+                if compact or not characters or characters[-1] == " ":
+                    continue
+                output = " "
+            characters.append(output)
+            offsets.append(position)
+        position += 1
+    if characters and characters[-1] == " ":
+        characters.pop()
+        offsets.pop()
+    return "".join(characters), offsets
+
+
+def locate_quote(index, quote, visible, *, span_id=None):
+    """Find model-quoted text in the excerpts it was shown; return exact citations.
+
+    Models quote text well but cannot count characters, and they repair words that
+    PDF extraction split. The controller therefore finds the quote itself and
+    returns the exact source characters, never the model's spelling. ``visible``
+    lists (span ID, start, end) ranges. A quote found only after widening to whole
+    words and numbers cites the widened source text.
+    """
+    if not _unicode_text(quote) or not quote.strip() or len(quote) > 4000:
+        raise EvidenceError("Citation requires a bounded nonempty quote")
+    pieces = [piece.strip() for piece in re.split(r"\s*(?:\[\s*)?(?:\.{3,}|…)(?:\s*\])?\s*", quote.strip()) if piece.strip()]
+    if not pieces or len(pieces) > 8:
+        raise EvidenceError("Citation quote has no usable text")
+    if len(pieces) > 1 and any(len(piece) < 12 for piece in pieces):
+        raise EvidenceError("Elided citation fragments are too short to locate")
+    spans = {span["id"]: span for span in index["spans"]}
+    ordered = sorted(visible, key=lambda item: item[0] != span_id)  # Stable: cited span first.
+    citations, method = [], "exact"
+    for piece in pieces:
+        found = None
+        for level in ("exact", "normalized", "compact"):
+            for identity, left, right in ordered:
+                span = spans.get(identity)
+                if span is None:
+                    continue
+                full = span_text(index, span)
+                excerpt = full[left:right]
+                if level == "exact":
+                    at = excerpt.find(piece)
+                    located = (at, at + len(piece)) if at >= 0 else None
+                else:
+                    hay, offsets = _fold(excerpt, compact=level == "compact")
+                    needle, _ = _fold(piece.strip("\"'\u201c\u201d\u2018\u2019 "), compact=level == "compact")
+                    if len(needle) < (8 if level == "compact" else 3):
+                        continue
+                    at = hay.find(needle)
+                    located = (offsets[at], offsets[at + len(needle) - 1] + 1) if at >= 0 else None
+                if located is None:
+                    continue
+                start, end = located[0] + left, located[1] + left
+                while start > 0 and full[start - 1].isalnum() and full[start].isalnum():
+                    start -= 1
+                while end < len(full) and full[end - 1].isalnum() and full[end].isalnum():
+                    end += 1
+                start, end = whole_numbers(full, start, end)
+                if start < left or end > right:
+                    continue  # The model saw only part of this word or number.
+                found = {"span_id": identity, "quote": full[start:end], "start": start, "end": end}
+                method = level if level != "exact" and method != "compact" else method
+                break
+            if found:
+                break
+        if found is None:
+            raise EvidenceError("Citation quote does not appear in the supplied source text")
+        if len(found["quote"]) > 4000:
+            raise EvidenceError("Located citation exceeds the quote bound")
+        if found not in citations:
+            citations.append(found)
+    return citations, method
+
+
+def unquoted_numbers(text, quotes):
+    """Numbers a requirement claims that none of its own quotes contain."""
+    quoted = [token for quote in quotes for token in lex(quote).tokens if token.kind == "number"]
+    missing = []
+    for token in lex(text).tokens:
+        if token.kind == "number" and not any(same_value(token, other) for other in quoted):
+            missing.append(token.text)
+    return list(dict.fromkeys(missing))
+
+
 def validate_requirements(requirements, index, *, max_requirements=512):
     """Validate exact source citations; never infer entailment from a quote match."""
     validate_index(index)
@@ -373,6 +488,8 @@ def validate_requirements(requirements, index, *, max_requirements=512):
                 if start < 0 or text.find(quote, start + 1) >= 0:
                     raise EvidenceError("Citation quote is absent or ambiguous; exact offsets are required")
                 end = start + len(quote)
+            if cuts_number(text, start, end):
+                raise EvidenceError("Citation quote stops partway through a number in the source")
             if citation.get("source_sha256", index["source"]["sha256"]) != index["source"]["sha256"]:
                 raise EvidenceError("Citation refers to a different source")
             key = (span["id"], start, end)
@@ -388,6 +505,8 @@ def validate_requirements(requirements, index, *, max_requirements=512):
             raise EvidenceError("A conflict needs two distinct evidence ranges")
         validated.append({"id": ident, "kind": item["kind"], "text": item["text"], "status": item["status"],
                           "critical": item.get("critical", False), "reason": reason, "evidence": normalized,
+                          "unquoted_numbers": (unquoted_numbers(item["text"], [entry["quote"] for entry in normalized])
+                                               if normalized else []),
                           "evidence_validation": "quote_presence_not_entailment"})
         seen.add(ident)
     return validated

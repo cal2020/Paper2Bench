@@ -7,6 +7,7 @@ from paper2bench import workflow
 from paper2bench.bundles import atomic_json, read_json
 from paper2bench.executors import ExecutionResult
 from paper2bench.journal import JournalError, RunJournal
+from paper2bench.runtime_config import runtime_scope
 from paper2bench.scientific_runs import execute_scientific, resume_scientific
 from test_scientific_runs import Worker, make_task, parent_records
 
@@ -104,3 +105,15 @@ def test_large_whole_results_are_compared_digit_by_digit(tmp_path, answer, passe
     task, curator = declared_task(tmp_path, "sum(found)", 2**53 + 1)
     report = execute_scientific(task, evaluation_bundle=curator, executor=Answers([answer] * 3), runs_dir=tmp_path / "runs")
     assert report["pass"] is passes and report["seeds"][0]["metric"]["value"] == sum(answer)
+
+
+def test_a_run_cut_short_after_a_failed_seed_gives_one_verdict(tmp_path):
+    task, curator = make_task(tmp_path)
+    config = {"models": {"local": {"provider": "ollama", "model": "unused", "hosting": "local_server"}}, "roles": {"author": "local"},
+              "budgets": {"experiments": {"wall_seconds": 10, "cpu_seconds": 10}}}
+    worker = Worker(fail_seed=0)
+    with runtime_scope(config):
+        report = execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=tmp_path / "runs")
+    assert worker.calls == [0] and report["run_state"] == "blocked"
+    assert report["verdict"] == report["scientific_reproduction"] == "inconclusive" and not report["pass"]
+    assert report["seeds"][0]["execution"] == "fail"  # What did happen stays visible.

@@ -502,7 +502,8 @@ def execute_scientific(task, *, evaluation_bundle, runs_dir="./runs", executor=N
             scientific["orchestration_reason"] = blocked_reason
         state = "reconciling" if unknown else "blocked" if blocked_reason and blocked_reason != "cancellation_requested" else "succeeded"
         if blocked_reason:
-            scientific.update({"pass": False, "scientific_reproduction": "inconclusive" if evaluation_profile == "reproduction/v1" else "not_assessed",
+            scientific.update({"pass": False, "verdict": "inconclusive",
+                               "scientific_reproduction": "inconclusive" if evaluation_profile == "reproduction/v1" else "not_assessed",
                                "transfer_verdict": "inconclusive" if evaluation_profile == "transfer/v1" else "not_assessed"})
 
         def committed(final_state):

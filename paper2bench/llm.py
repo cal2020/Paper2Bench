@@ -67,10 +67,11 @@ def chat(model: str, messages: list[dict], *, max_tokens: int = 4096, temperatur
     reservation = context.ledger.reserve(selected_role, input_estimate, max_tokens) if context else None
     try:
         response = adapter.generate(ref, messages, max_tokens=max_tokens, temperature=temperature, api_key=key)
-    except Exception:
+    except Exception as error:
         if reservation:
             # Possibly dispatched/billed calls retain conservative reservations.
-            context.ledger.settle(reservation, None, None)
+            used = 0 if isinstance(error, ProviderError) and error.not_sent else None
+            context.ledger.settle(reservation, used, used)
         raise
     if reservation:
         context.ledger.settle(reservation, response.metadata.get("input_tokens_measured"), response.metadata.get("output_tokens_measured"))

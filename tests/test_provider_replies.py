@@ -1,7 +1,10 @@
 """Calling a model by name alone, and answers that are not what they seem."""
 import contextlib
 import json
+import socket
+import struct
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -129,3 +132,67 @@ def test_a_refusal_passes_on_the_wait_the_provider_asks_for(status, header, hint
             ask("anthropic", endpoint)
     assert (hint in str(caught.value)) if hint else ("wait" not in str(caught.value))
     assert "secret" not in str(caught.value) and len(received) == 1
+
+
+def _budgeted(endpoint, **binding):
+    return {"models": {"m": {"provider": "ollama", "model": "m", "endpoint": endpoint, **binding}}, "roles": {"author": "m"},
+            "budgets": {"authoring": {"requests": 2, "input_tokens": 1000, "output_tokens": 1000}}}
+
+
+def test_a_model_server_that_is_not_running_is_named_and_costs_no_tokens():
+    with socket.create_server(("127.0.0.1", 0)) as closed:
+        endpoint = f"http://127.0.0.1:{closed.getsockname()[1]}"
+    with runtime_scope(_budgeted(endpoint)) as context, pytest.raises(ProviderError) as caught:
+        chat("ignored", QUESTION, max_tokens=10)
+    assert endpoint in str(caught.value) and "nothing was sent" in str(caught.value)
+    assert caught.value.code == "unavailable_model" and not caught.value.outcome_unknown
+    used = context.ledger.snapshot()["usage"]["authoring"]
+    assert used == {"requests": 1, "input_tokens": 0, "output_tokens": 0, "usage_unknown_requests": 0}
+
+
+def test_a_connection_lost_after_sending_still_counts_as_possibly_billed():
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        def hang_up():
+            connection, _ = listener.accept()
+            with connection:
+                connection.recv(65536)
+        thread = threading.Thread(target=hang_up, daemon=True)
+        thread.start()
+        with runtime_scope(_budgeted(f"http://127.0.0.1:{listener.getsockname()[1]}")) as context, pytest.raises(ProviderError) as caught:
+            chat("ignored", QUESTION, max_tokens=10)
+        thread.join(timeout=2)
+    assert caught.value.code == "transport" and caught.value.outcome_unknown
+    assert context.ledger.snapshot()["usage"]["authoring"]["usage_unknown_requests"] == 1
+
+
+def test_a_server_that_never_accepts_does_not_use_up_a_long_limit(monkeypatch):
+    from paper2bench.providers import http
+    monkeypatch.setattr(http, "_CONNECT_SECONDS", 0.3)
+    with contextlib.ExitStack() as cleanup:
+        full = cleanup.enter_context(socket.create_server(("127.0.0.1", 0), backlog=0))
+        for _ in range(4):  # Fill the queue, so the next connection waits.
+            waiting = cleanup.enter_context(socket.socket())
+            waiting.setblocking(False)
+            waiting.connect_ex(full.getsockname())
+        started = time.monotonic()
+        with runtime_scope(_budgeted(f"http://127.0.0.1:{full.getsockname()[1]}", timeout_seconds=30)), pytest.raises(ProviderError) as caught:
+            chat("ignored", QUESTION, max_tokens=10)
+        assert time.monotonic() - started < 5
+    assert caught.value.code == "unavailable_model" and not caught.value.outcome_unknown
+
+
+def test_a_request_cut_off_while_being_sent_is_not_called_unsent():
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        def reset():
+            connection, _ = listener.accept()
+            connection.recv(1000)
+            connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            connection.close()  # A reset in the middle of the request.
+        thread = threading.Thread(target=reset, daemon=True)
+        thread.start()
+        ref = ModelRef.from_dict({"provider": "ollama", "model": "m", "endpoint": f"http://127.0.0.1:{listener.getsockname()[1]}"})
+        with pytest.raises(ProviderError) as caught:
+            get_adapter("ollama").generate(ref, [{"role": "user", "content": "x" * 20_000_000}], max_tokens=10, temperature=0)
+        thread.join(timeout=2)
+    assert caught.value.code == "transport"
+    assert caught.value.outcome_unknown and not caught.value.not_sent

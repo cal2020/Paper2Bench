@@ -19,6 +19,7 @@ class _NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
+_CONNECT_SECONDS = 10  # An answer may take minutes; reaching the server may not.
 _MAX_TRANSPORT_WORKERS = 4
 _TRANSPORT_SLOTS = threading.BoundedSemaphore(_MAX_TRANSPORT_WORKERS)
 
@@ -35,6 +36,7 @@ class _DeadlineState:
         self.deadline = deadline
         self.loopback_only = loopback_only
         self.cancelled = threading.Event()
+        self.connected = False
         self.lock = threading.Lock()
         self.connections = []
         self.sockets = []
@@ -42,6 +44,9 @@ class _DeadlineState:
     def check(self):
         if self.cancelled.is_set() or time.monotonic() >= self.deadline:
             raise TimeoutError("absolute provider deadline")
+
+    def connect_limit(self):
+        return max(0.001, min(_CONNECT_SECONDS, self.deadline - time.monotonic()))
 
     def register_socket(self, sock):
         if sock is not None:
@@ -66,7 +71,7 @@ class _DeadlineState:
             sock = socket.socket(family, kind, protocol)
             self.register_socket(sock)
             try:
-                sock.settimeout(max(0.001, self.deadline - time.monotonic()))
+                sock.settimeout(self.connect_limit())
                 if source_address:
                     sock.bind(source_address)
                 sock.connect(target)
@@ -89,6 +94,7 @@ class _DeadlineState:
 
             def connect():
                 self.check()
+                connection.timeout = self.connect_limit()
                 original_connect()
                 self.register_socket(connection.sock)
                 # A late DNS resolution must not send even request headers.
@@ -97,6 +103,7 @@ class _DeadlineState:
                 except TimeoutError:
                     self.abort()
                     raise
+                self.connected = True
 
             def send(data):
                 self.check()
@@ -267,6 +274,9 @@ def _perform_post(ref: ModelRef, url: str, payload: dict, headers: dict, state: 
     except (TimeoutError, socket.timeout):
         raise ProviderError("timeout", "provider request timed out; completion and billing may be unknown", outcome_unknown=True) from None
     except error.URLError as exc:
+        if not state.connected:
+            raise ProviderError("unavailable_model", f"could not connect to {ref.endpoint}; nothing was sent. Check that "
+                                "the model server is running and that its address is right", not_sent=True) from None
         timeout = isinstance(exc.reason, (TimeoutError, socket.timeout))
         raise ProviderError("timeout" if timeout else "transport", "provider connection failed; completion and billing may be unknown", outcome_unknown=True) from None
     except OSError:

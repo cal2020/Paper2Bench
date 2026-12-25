@@ -23,6 +23,7 @@ from typing import Optional
 
 from .llm import chat
 from .pdf_utils import extract_text_from_pdf
+from .tree_parser import object_with
 
 
 
@@ -101,6 +102,9 @@ def classify_paper(
 
 
 def _parse_json(text: str) -> dict:
+    found = object_with(text, "type")
+    if found is not None:
+        return found
     m = re.search(r"```(?:json)?\s*\n(.*?)```", text, re.DOTALL)
     if m:
         text = m.group(1)

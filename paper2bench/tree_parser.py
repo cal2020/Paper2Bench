@@ -127,16 +127,58 @@ Strictly output the tree in the following JSON format:
 """
 
 
+# A formula copied into JSON without doubling its backslashes: the parser refuses \mathcal,
+# and \beta or \theta silently become a control character and some letters.
+# "\nu" can also be a new line that starts with u, so short ones count only where a formula could be.
+_BARE_BACKSLASH = re.compile(
+    r"(?<!\\)((?:\\\\)*)\\(?=[bfr][A-Za-z]|n(?:abla|otin|onumber)(?![a-z])|t(?:heta|au|imes|ext\w*|ilde|riangle|frac|anh)(?![a-z])"
+    r"|u(?![0-9A-Fa-f]{4})|[^\"\\/bfnrtu])"
+    r"|(?<=[$ {(_^=,+*/|&\[-])\\(?=n(?:u|eq|eg|ot)(?![a-z])|t(?:o|op|an)(?![a-z]))")
+
+
+def bare_backslashes_doubled(text: str) -> str:
+    return _BARE_BACKSLASH.sub(lambda match: (match.group(1) or "") + r"\\", text)
+
+
+def without_reasoning(text: str) -> str:
+    """The answer alone, when a local model prints its <think> block before it."""
+    if re.match(r"\s*<think(?:ing)?>", text):
+        return re.split(r"</think(?:ing)?>", text, maxsplit=1)[1] if re.search(r"</think(?:ing)?>", text) else ""
+    return re.sub(r"\A(?:(?!<think).)*?^\s*</think(?:ing)?>[ \t]*$", "", text, count=1, flags=re.DOTALL | re.MULTILINE)
+
+
+def object_with(text: str, key: str) -> Optional[dict]:
+    """The first whole JSON object with ``key`` in a model reply, whatever surrounds it.
+
+    A reply that was cut off has no such object, so a part is never taken for the whole.
+    """
+    text = bare_backslashes_doubled(without_reasoning(text))
+    decoder, at = json.JSONDecoder(), text.find("{")
+    while at != -1:
+        try:
+            value, end = decoder.raw_decode(text, at)
+        except (ValueError, RecursionError):
+            value, end = None, at + 1
+        if isinstance(value, dict) and key in value:
+            return value
+        at = text.find("{", end)
+    return None
+
+
 def extract_json_from_response(text: str) -> dict:
-    """Pull the first JSON object out of a model response, handling markdown fences."""
+    """Pull the tree out of a model response, handling markdown fences and other words."""
+    tree = object_with(text, "problem_tree")
+    if tree is not None:
+        return tree
     match = re.search(r"```(?:json)?\s*\n(.*?)\n```", text, re.DOTALL)
+    start, end = text.find("{"), text.rfind("}")
     if match:
-        return json.loads(match.group(1))
-    start = text.find("{")
-    end = text.rfind("}")
-    if start != -1 and end != -1:
-        return json.loads(text[start : end + 1])
-    raise ValueError("No valid JSON found in the model response")
+        tree = json.loads(match.group(1))
+    elif start != -1 and end != -1:
+        tree = json.loads(text[start : end + 1])
+    if not isinstance(tree, dict):
+        raise ValueError("No valid JSON found in the model response")
+    return tree
 
 
 def parse_paper_to_tree(
@@ -252,6 +294,42 @@ If the RQ passes all four criteria, set valid=true and issues=[].
 """
 
 
+_QUESTION_MARK = re.compile("[?\uff1f\u061f]")
+_PREAMBLE = re.compile(r"(?:(?:sure|certainly|of course)\W+)?(?:here\b|(?:the )?(?:rewritten|polished|revised|improved)\b)[^:?]{0,80}:\s*", re.IGNORECASE)
+
+
+_NOTE = re.compile(r"(?<=[?\uff1f\u061f])[\s\"*]*\(?\s*(?:notes?|changes?|explanation|rationale|i(?: have|'ve)? (?:removed|rewrote|rewritten|changed|"
+                   r"replaced|dropped|avoided|kept|made)|this (?:version|rewrite|wording|question))\b.*", re.IGNORECASE | re.DOTALL)
+
+
+def _question_in(reply: str, original: str) -> str:
+    """The question alone, without the words a model puts around it; empty if there is none.
+
+    A note such as "I removed the finding that ..." would otherwise be printed
+    in the public task, and the finding with it.
+    """
+    paragraphs = [[line.strip() for line in part.splitlines() if line.strip()]
+                  for part in re.split(r"\n\s*\n", re.sub(r"(?m)^\s*```.*$", "", reply))]
+    paragraphs = [part for part in paragraphs if part]
+    asked = next((part for part in paragraphs if any(map(_QUESTION_MARK.search, part))), None)
+    if asked:
+        last = max(number for number, line in enumerate(asked) if _QUESTION_MARK.search(line))
+        text = " ".join(asked[: last + 1])
+    elif len(paragraphs) == 1 and not _QUESTION_MARK.search(original):
+        text = " ".join(paragraphs[0])
+    else:
+        return ""
+    text = _NOTE.sub("", text)
+    preamble = _PREAMBLE.match(text)
+    if preamble:
+        text = text[preamble.end():]
+    if text.startswith("**"):
+        text = text.replace("**", "")
+    if len(text) > 1 and text[0] + text[-1] in {'""', "\u201c\u201d"}:
+        text = text[1:-1]
+    return text.strip()
+
+
 def polish_research_question(
     rq_node: dict,
     model: str = "gpt-4o",
@@ -265,7 +343,7 @@ def polish_research_question(
     are no leaves or the LLM call fails."""
     original = rq_node.get("node") or rq_node.get("description") or ""
     leaves = [c for c in (rq_node.get("children") or [])
-              if isinstance(c, dict) and c.get("type") == "leaf"]
+              if isinstance(c, dict) and c.get("type") != "research_question"]
     if not leaves or not original.strip():
         return original
 
@@ -303,7 +381,7 @@ def polish_research_question(
             temperature=0.0,
             api_key=api_key,
         )
-        polished = response.content.strip().strip('"').strip()
+        polished = _question_in(without_reasoning(response.content), original)
         if not polished or len(polished) > 600:
             return original
         return polished
@@ -319,7 +397,8 @@ def detect_rq_quality(
 ) -> dict:
     """LLM-judge the RQ on self-containment + methodology/finding neutrality.
     Returns ``{"valid": bool, "issues": [str, ...]}``. On any error returns
-    ``{"valid": True, "issues": []}`` so callers fall through gracefully."""
+    ``{"valid": True, "issues": [], "reviewed": False}`` so callers fall
+    through gracefully but can tell that nobody judged the question."""
     try:
         response = chat(
             model=model,
@@ -331,19 +410,18 @@ def detect_rq_quality(
             temperature=0.0,
             api_key=api_key,
         )
-        raw = response.content.strip()
-        raw = re.sub(r"^```(?:json)?\s*\n", "", raw, flags=re.MULTILINE)
-        raw = re.sub(r"\n```\s*$", "", raw, flags=re.MULTILINE).strip()
-        verdict = json.loads(raw)
-        if not isinstance(verdict, dict):
-            return {"valid": True, "issues": []}
-        verdict.setdefault("valid", True)
+        verdict = object_with(response.content, "valid") or object_with(response.content, "issues")
+        if verdict is None:
+            raise ValueError("no verdict in the reply")
         issues = verdict.get("issues") or []
-        verdict["issues"] = issues if isinstance(issues, list) else []
+        issues = [str(issue) for issue in (issues if isinstance(issues, list) else [issues]) if issue]
+        # Only a clear yes keeps the wording; "false" as text is not one.
+        valid = verdict.get("valid", not issues)
+        verdict.update(valid=valid is True or str(valid).strip().lower() == "true", issues=issues)
         return verdict
     except Exception as e:
         print(f"[detect-rq] failed for {rq_text[:60]!r}: {e}")
-        return {"valid": True, "issues": []}
+        return {"valid": True, "issues": [], "reviewed": False}
 
 
 def polish_until_valid(
@@ -362,7 +440,7 @@ def polish_until_valid(
         verdict = detect_rq_quality(current, model=model, api_key=api_key)
         if verdict.get("valid"):
             return {"text": current, "iterations": iterations,
-                    "final_issues": []}
+                    "final_issues": [] if verdict.get("reviewed", True) else ["it was not reviewed"]}
         last_issues = verdict.get("issues") or []
         if iterations >= max_iters:
             break
@@ -377,7 +455,7 @@ def polish_until_valid(
             break
         current = polished
     return {"text": current, "iterations": iterations,
-            "final_issues": last_issues}
+            "final_issues": last_issues or ["it was rejected without a reason"]}
 
 
 def extract_rqs_from_tree(
@@ -399,10 +477,11 @@ def extract_rqs_from_tree(
 
     Each subtree is a full tree dict with the same ``paper`` metadata but with
     ``problem_tree.children`` containing only the single RQ and its leaves.
+    ``open_issues`` lists what the judge still rejected after the last rewrite.
     """
-    problem_tree = tree.get("problem_tree", {})
-    children = problem_tree.get("children", [])
-    if not children:
+    problem_tree = tree.get("problem_tree") if isinstance(tree, dict) else None
+    children = problem_tree.get("children") if isinstance(problem_tree, dict) else None
+    if not isinstance(children, list):
         return []
 
     paper_meta = tree.get("paper", {})
@@ -410,6 +489,16 @@ def extract_rqs_from_tree(
 
     rqs = []
     for i, rq_node in enumerate(children):
+        open_issues = []
+        if not rq_node:
+            continue
+        if not isinstance(rq_node, dict):
+            rq_node = {"node": rq_node}
+        # The question may be missing, or stand in the description only.
+        question = next((str(value).strip() for value in (rq_node.get("node"), rq_node.get("description")) if value and str(value).strip()),
+                        f"RQ{i + 1}")
+        if question != rq_node.get("node"):
+            rq_node = {**rq_node, "node": question}
         if polish:
             result = polish_until_valid(
                 rq_node, model=polish_model, max_iters=max_polish_iters,
@@ -417,9 +506,11 @@ def extract_rqs_from_tree(
             polished = result["text"]
             if polished and polished != rq_node.get("node"):
                 rq_node = {**rq_node, "node": polished}
+            open_issues = result["final_issues"]
+            if open_issues:
+                print(f"[warn] Review this question before use, {polished[:70]!r}: {'; '.join(open_issues)}")
 
-        # Derive a short RQ label from the node text (e.g. "RQ1: Does X …")
-        rq_text = rq_node.get("node", rq_node.get("description", f"RQ{i + 1}"))
+        rq_text = rq_node["node"]
 
         subtree = {
             "paper": paper_meta,
@@ -428,7 +519,7 @@ def extract_rqs_from_tree(
                 "children": [rq_node],
             },
         }
-        rqs.append({"index": i, "rq_text": rq_text, "subtree": subtree})
+        rqs.append({"index": i, "rq_text": rq_text, "subtree": subtree, "open_issues": open_issues})
 
     return rqs
 

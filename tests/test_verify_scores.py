@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 import paper2bench.verify as verify
+from paper2bench.llm import ProviderError
 
 
 def judge(monkeypatch, *, candidate, reference, supported):
@@ -98,3 +99,29 @@ def test_a_conclusion_beside_marker_printing_code_is_read_from_the_text(monkeypa
         monkeypatch, tmp_path, '```python\nprint("FINAL CONCLUSION: draft")\n```\nFINAL CONCLUSION: Accuracy was 0.9.')
     assert len(worker.codes) == 1
     assert result.conclusion == "Accuracy was 0.9."
+
+
+def verify_with_failing_reference(monkeypatch, tmp_path, error, mode):
+    def reference(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(verify, "extract_ground_truth_conclusion", reference)
+    monkeypatch.setattr(verify, "chat", lambda **kwargs: SimpleNamespace(
+        content="```python\nprint(1)\n```\nFINAL CONCLUSION: Accuracy was 0.9."))
+    instruction = tmp_path / "instruction_gt.txt"
+    instruction.write_text("Measure the accuracy.")
+    return verify.verify_instruction_gt(str(instruction), "paper.pdf", executor=Worker(), eval_mode=mode,
+                                        run_dir=str(tmp_path / "run"))
+
+
+@pytest.mark.parametrize("mode,score", [("claim_f1", "f1"), ("llm_judge", "score")])
+@pytest.mark.parametrize("error", [verify.EvaluationError("Model output is truncated or filtered"),
+                                   ProviderError("rate_limit", "provider rate limit reached", retryable=True)])
+def test_a_failed_reference_call_keeps_the_finished_agent_run(monkeypatch, tmp_path, error, mode, score):
+    report = verify_with_failing_reference(monkeypatch, tmp_path, error, mode)
+    assert (report["evaluation_status"], report["pass"], report[score]) == ("error", False, None)
+    assert report["error"]["type"] == type(error).__name__
+    assert report["execution_verified"] is True and len(report["execution_evidence"]) == 1
+    saved = json.loads((tmp_path / "run/evaluation_report.json").read_text())
+    assert saved["reference_status"] == "unavailable"
+    assert json.loads((tmp_path / "run/agent_run.json").read_text())["conclusion"] == "Accuracy was 0.9."

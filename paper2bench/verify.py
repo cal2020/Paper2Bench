@@ -640,10 +640,17 @@ def verify_instruction_gt(
     )
     # Stage/validate candidate inputs before reference calls. The reference is
     # never sent to the candidate and need not be extracted for a failed agent.
-    gt = ground_truth if ground_truth is not None else (
-        extract_ground_truth_conclusion(pdf_path, model=eval_model, api_key=api_key)
-        if agent.conclusion else "")
-    if eval_mode == "claim_f1":
+    reference_error = None
+    try:
+        gt = ground_truth if ground_truth is not None else (
+            extract_ground_truth_conclusion(pdf_path, model=eval_model, api_key=api_key)
+            if agent.conclusion else "")
+    except Exception as error:
+        # Like a failed judge: no score, but the finished agent run is still reported.
+        reference_error = error
+    if reference_error is not None:
+        metrics = _evaluation_error(eval_mode, reference_error)
+    elif eval_mode == "claim_f1":
         metrics = evaluate_conclusion(agent.conclusion, gt, model=eval_model, api_key=api_key)
     else:
         metrics = evaluate_conclusion_llm_judge(agent.conclusion, gt, research_question,
@@ -657,7 +664,8 @@ def verify_instruction_gt(
         "agent_run_path": str(Path(agent.run_dir) / "agent_run.json"),
         "execution_lifecycle_path": str(Path(agent.run_dir) / "execution_lifecycle.json"),
         "scientific_verdict": "not_assessed",
-        "reference_status": "caller_supplied" if ground_truth is not None else "model_extracted_unvalidated",
+        "reference_status": ("caller_supplied" if ground_truth is not None else
+                             "unavailable" if reference_error is not None else "model_extracted_unvalidated"),
     })
     _write_json(Path(agent.run_dir) / "evaluation_report.json", metrics)
     return metrics

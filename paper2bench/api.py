@@ -228,6 +228,9 @@ def _run(
         extras["grounding"] = grounded_authoring.summary(grounded, files)
     instruction_gt = build_instruction_gt(instruction, supplement)
     instruction_gt_path = tasks_dir / "instruction_gt.txt"
+    # A verdict left by an earlier run of this task is about the draft replaced here.
+    # Its own copy stays with that agent run as evaluation_report.json.
+    (tasks_dir / "verify_results.json").unlink(missing_ok=True)
     instruction_gt_path.write_text(instruction_gt, encoding="utf-8")
 
     # Stage 5 (optional): verify by running an agent against instruction_gt.

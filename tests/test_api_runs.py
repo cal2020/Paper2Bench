@@ -136,3 +136,14 @@ def test_a_template_with_every_placeholder_and_escaped_braces_works(author):
     path = author.root / "template.txt"
     path.write_text('{research_question} {models_section} {datasets_section} {budget_per_model:,} {constraints_section} {{"value": 1}}')
     assert author.run(template=path).instruction.endswith('1,000 - Do NOT use web search {"value": 1}')
+
+
+def test_a_new_draft_does_not_keep_the_verdict_of_the_old_one(author, monkeypatch):
+    monkeypatch.setattr(verify, "verify_instruction_gt", lambda *a, **k: {"pass": True, "f1": 95.0})
+    first = author.run(task_id="study", verify=True, executor=Executor())
+    verdict = first.instruction_gt_path.parent / "verify_results.json"
+    assert json.loads(verdict.read_text())["pass"] is True
+    author.replies["plan"] = ["Another plan"]
+    second = author.run(task_id="study")
+    assert "Another plan" in second.instruction_gt_path.read_text()
+    assert second.verify_metrics is None and not verdict.exists()

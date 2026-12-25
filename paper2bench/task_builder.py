@@ -25,11 +25,32 @@ DEFAULT_LIMITS = {"timeout_seconds": 60, "memory_bytes": 268435456, "cpus": 1, "
                   "workspace_bytes": 16777216, "output_limit_bytes": 16384}
 
 
+def _read_yaml(text):
+    """Safe YAML, except that a field given twice is refused; YAML would silently keep only the last one."""
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        def compose_mapping_node(self, anchor):
+            node, seen = super().compose_mapping_node(anchor), set()
+            for key, _ in node.value:
+                if isinstance(key, yaml.ScalarNode) and key.value != "<<":
+                    if key.value in seen:
+                        raise yaml.composer.ComposerError(None, None, f"{key.value!r} is given twice", key.start_mark)
+                    seen.add(key.value)
+            return node
+
+    def refuse_date(loader, node):
+        raise yaml.constructor.ConstructorError(None, None, "put dates in quotes", node.start_mark)
+
+    Loader.add_constructor("tag:yaml.org,2002:timestamp", refuse_date)
+    return yaml.load(text, Loader=Loader)
+
+
 def load_description(path):
     """Read a bounded YAML description; JSON is accepted because it is YAML."""
     import yaml
     try:
-        data = yaml.safe_load(_read_regular_file(path, MAX_JSON_BYTES).decode("utf-8"))
+        data = _read_yaml(_read_regular_file(path, MAX_JSON_BYTES).decode("utf-8"))
         canonical_json(data)  # Refuses dates, sets and other values JSON cannot carry.
     except (yaml.YAMLError, UnicodeDecodeError, TypeError, ValueError, RecursionError) as error:
         raise BundleError(f"Task description is not readable: {str(error)[:300]}") from error

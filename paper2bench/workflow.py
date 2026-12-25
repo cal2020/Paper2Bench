@@ -498,9 +498,12 @@ def _reconcile_authoring(run_id, runs_dir, count_as_used):
         after = "'paper2bench resume' then continues with the finished stages."
     if working and active is not False:
         advice = "The program of this run may still be working. Wait until it has ended, or stop it."
-    elif requests or unknown:
-        advice = ("Nobody knows the outcome of these requests, and each may have been billed. Check the usage page of your provider. "
+    elif requests:
+        advice = ("It is not known what these requests used, and each may have been billed. Check the usage page of your provider. "
                   "--count-as-used counts them as used in full. " + after)
+    elif unknown:
+        advice = ("Every request has been counted, but a stage was cut off before its result was saved. "
+                  "--count-as-used lets that stage run again, and it may be billed again. " + after)
     else:
         advice = "No model request of this run has an unknown outcome."
         if run["state"] == "failed":

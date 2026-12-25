@@ -176,6 +176,34 @@ def test_a_stop_between_the_two_steps_can_be_repeated(tmp_path, monkeypatch):
     assert only_run(tmp_path)["state"] == "succeeded"
 
 
+def test_a_stage_cut_off_after_its_requests_were_counted_can_run_again(tmp_path, monkeypatch):
+    """No request is open here, yet 'resume' refuses until a person decides about the stage."""
+    use_stages(monkeypatch)
+    provider, plan = Provider(stage=None), api.generate_supplementary_plan
+    cut_off = [RuntimeError("synthetic")]
+
+    def interrupted(*args, **options):
+        value = plan(*args, **options)
+        if cut_off:
+            raise cut_off.pop()
+        return value
+
+    monkeypatch.setattr(api, "generate_supplementary_plan", interrupted)
+    with model_server(provider) as (endpoint, _):
+        with pytest.raises(RuntimeError):
+            start(tmp_path, endpoint)
+        run, runs = only_run(tmp_path), tmp_path / "runs"
+        assert run["state"] == "failed" and run["budget"]["reserved"] == {}
+        with pytest.raises(ValueError, match="reconcile it"):
+            workflow.resume(run["id"], runs_dir=runs)
+        shown = workflow.reconcile(run["id"], runs_dir=runs)
+        assert shown["unknown_requests"] == [] and shown["stages"]["plan"] == "unknown" and "may be billed again" in shown["next"]
+        workflow.reconcile(run["id"], runs_dir=runs, count_as_used=True)
+        assert only_run(tmp_path)["budget"] == run["budget"]
+        workflow.resume(run["id"], runs_dir=runs)
+    assert provider.asked == {"parse": 1, "classify": 1, "extract": 1, "plan": 2} and only_run(tmp_path)["state"] == "succeeded"
+
+
 def test_a_changed_program_is_said_before_anything_is_counted(tmp_path, monkeypatch):
     use_stages(monkeypatch)
     with model_server(Provider()) as (endpoint, _), pytest.raises(ProviderError):

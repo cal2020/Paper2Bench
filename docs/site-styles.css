@@ -13,7 +13,6 @@
   --accent-bg: rgba(167, 73, 37, 0.10);
   --accent-soft: #f7e3d4;
   --on-accent: #fffaf2;
-  --paper-ams-color: #23766c;
   color-scheme: light;
 
   --display: 'Fraunces', 'Newsreader', Georgia, serif;
@@ -37,7 +36,6 @@
   --accent-bg: rgba(232, 129, 75, 0.14);
   --accent-soft: #3a2418;
   --on-accent: #1d1916;
-  --paper-ams-color: #72c8b7;
   color-scheme: dark;
 }
 
@@ -57,7 +55,6 @@
     --accent-bg: rgba(232, 129, 75, 0.14);
     --accent-soft: #3a2418;
     --on-accent: #1d1916;
-    --paper-ams-color: #72c8b7;
     color-scheme: dark;
   }
 }

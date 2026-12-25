@@ -263,7 +263,7 @@ test('a saved theme is on the first paint, before the page program arrives', asy
 test('both ways into the dark theme use the same colours', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await openHome(page);
-  const names = ['--bg', '--surface', '--surface-2', '--rule', '--rule-strong', '--fg', '--muted', '--faint', '--accent', '--accent-bg', '--accent-soft', '--on-accent', '--paper-ams-color'];
+  const names = ['--bg', '--surface', '--surface-2', '--rule', '--rule-strong', '--fg', '--muted', '--faint', '--accent', '--accent-bg', '--accent-soft', '--on-accent'];
   const [chosen, system] = await page.evaluate(list => {
     const root = document.documentElement;
     const read = () => list.map(name => name + ' ' + getComputedStyle(root).getPropertyValue(name).trim());

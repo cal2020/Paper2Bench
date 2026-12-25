@@ -167,9 +167,12 @@ def main(argv: list[str] | None = None) -> int:
             client = WorkerClient(
                 args.url, args.worker_id, args.token_env, args.spool, images, args.memory_mb
             )
+            previous = None
             while True:
                 outcome = client.run_once()
-                _print(outcome)
+                if outcome != previous:  # An idle worker looks again every second.
+                    _print(outcome)
+                previous = outcome
                 if args.once:
                     return 2 if outcome["state"] in {"error", "fenced", "pending_submission"} else 0
                 time.sleep(args.poll)
@@ -265,11 +268,16 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "worker":
             if not 0.1 <= args.poll <= 5:
                 raise ValueError("worker polling interval must be between 0.1 and 5 seconds")
+            name = uuid.uuid4().hex
             try:
                 while True:
                     for run in engine.runs.list_runs():
                         if run["state"] in {"queued", "running"}:
-                            _print(engine.execute(run["run_id"]))
+                            outcome = engine.execute(run["run_id"], worker=name)
+                            # Runs held by a remote or another worker come by on every
+                            # look at the queue. Print only the attempts made here.
+                            if outcome["worker"] == name and outcome["attempt"] > run["attempt"]:
+                                _print(outcome)
                     if args.once:
                         break
                     time.sleep(args.poll)

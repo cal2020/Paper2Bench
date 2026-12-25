@@ -7,7 +7,10 @@ import json
 import pytest
 
 from paper2bench.repro.cli import main
-from paper2bench.repro.demo import PAPER
+from paper2bench.repro.demo import PAPER, create_demo
+from paper2bench.repro.engine import Engine
+
+from .test_remote import submit as submit_remote
 
 
 def last_error(capsys):
@@ -58,3 +61,68 @@ def test_first_commands_still_create_the_state(tmp_path, capsys):
     assert main(["--state", str(state), "ingest", str(source)]) == 0
     assert main(["--state", str(state), "runs"]) == 0
     assert capsys.readouterr().out.endswith("[]\n")
+
+
+# Workers run for days. They print what they did, not every look at the queue.
+
+
+def printed(text):
+    decoder, values, text = json.JSONDecoder(), [], text.strip()
+    while text:
+        value, end = decoder.raw_decode(text)
+        values.append(value)
+        text = text[end:].lstrip()
+    return values
+
+
+def stop_after(monkeypatch, polls):
+    waits = []
+
+    def sleep(_):
+        waits.append(1)
+        if len(waits) == polls:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr("paper2bench.repro._cli.time.sleep", sleep)
+
+
+def test_worker_does_not_print_runs_that_belong_to_other_workers(tmp_path, monkeypatch, capsys):
+    engine = Engine(tmp_path / "state")
+    remote = submit_remote(engine, "remote")
+    elsewhere = engine.submit(create_demo(engine), "running-elsewhere")
+    engine.runs.claim(elsewhere["run_id"], "another-worker", 3600)
+    mine = engine.submit(create_demo(engine), "mine")
+    stop_after(monkeypatch, 5)
+    assert main(["--state", str(engine.root), "worker"]) == 130
+    values = printed(capsys.readouterr().out)
+    assert [(value["run_id"], value["state"]) for value in values] == [
+        (mine["run_id"], "completed")
+    ]
+    assert engine.runs.get_run(remote["run_id"])["state"] == "queued"
+
+
+def test_idle_remote_worker_prints_only_when_something_changes(tmp_path, monkeypatch, capsys):
+    outcomes = [
+        {"state": "idle"},
+        {"state": "idle"},
+        {"state": "error", "error": "remote_outcome_unknown"},
+        {"state": "error", "error": "remote_outcome_unknown"},
+        {"state": "completed", "run_id": "1" * 32, "run_state": "completed"},
+        {"state": "completed", "run_id": "2" * 32, "run_state": "completed"},
+        {"state": "idle"},
+        {"state": "idle"},
+    ]
+    pending = iter(outcomes)
+    monkeypatch.setenv("P2B_WORKER_TOKEN", "worker-secret")
+    monkeypatch.setattr(
+        "paper2bench.repro._cli.DockerRunner.resolve_image", lambda self, reference: reference
+    )
+    monkeypatch.setattr(
+        "paper2bench.repro.remote_client.WorkerClient.run_once", lambda self: next(pending)
+    )
+    stop_after(monkeypatch, len(outcomes))
+    arguments = ["remote-worker", "--url", "http://127.0.0.1:1", "--worker-id", "worker-a"]
+    arguments += ["--token-env", "P2B_WORKER_TOKEN", "--spool", str(tmp_path / "spool")]
+    arguments += ["--image", "sha256:" + "a" * 64]
+    assert main(arguments) == 130
+    assert printed(capsys.readouterr().out) == [outcomes[i] for i in (0, 2, 4, 5, 6)]

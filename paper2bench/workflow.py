@@ -232,6 +232,21 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
         monitor.join(timeout=2)
         if hasattr(executor, "lifecycle_callback"):
             executor.lifecycle_callback = previous_callback
+    cleanup_known = outcome.evidence.get("cleanup_confirmed") is True
+
+    @controller.push
+    def record_interruption(kind, error, trace):
+        """The job is over: an error while scoring or recording it must not leave the run active."""
+        if error is None:
+            return
+        elapsed = time.monotonic() - started
+        if cleanup_known:
+            with suppress(JournalError, sqlite3.Error):  # It may be settled already.
+                journal.settle(run_id, reservation, {"wall_seconds": elapsed, "cpu_seconds": elapsed * limits["cpus"]})
+        with suppress(JournalError, sqlite3.Error):  # The attempt may have its final state already.
+            journal.finish(run_id, attempt, "failed" if cleanup_known else "reconciling",
+                           {"reason": "controller_error", "error_type": kind.__name__})
+
     result = asdict(outcome) if is_dataclass(outcome) else dict(outcome)
     atomic_json(attempt_dir / "execution_result.json", result)
     report = {"schema_version": 1, "evaluation_protocol": evaluation_profile,
@@ -258,7 +273,6 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     # A failed experiment is a completed evaluation, not a successful scientific result.
     report["evaluation_status"] = "error" if "evaluation_error" in report else "complete"
     report["pass"] = successful and (evaluation_profile == "execution/v1" or report["method_output"] == "pass")
-    cleanup_known = outcome.evidence.get("cleanup_confirmed") is True
     if cleanup_known:
         elapsed = time.monotonic() - started
         journal.settle(run_id, reservation, {"wall_seconds": elapsed, "cpu_seconds": elapsed * limits["cpus"]})
@@ -268,21 +282,19 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
         state = "reconciling"
         report["pass"] = False
         report["evaluation_status"] = "inconclusive"
-    report["run_state"] = state
-    # Final evidence is durable before the terminal database commit. The committed
-    # report copy also makes missing convenience files recoverable after a crash.
-    atomic_json(attempt_dir / "evaluation_report.json", report)
 
     def committed_result(final_state):
         if final_state == "cancelled":
             report.update({"pass": False, "execution": "inconclusive", "evaluation_status": "cancelled"})
         report["run_state"] = final_state
+        # Final evidence is durable before the terminal database commit, and says what that
+        # commit says. The committed copy makes missing files recoverable after a crash.
+        atomic_json(attempt_dir / "evaluation_report.json", report)
         return {"report": str(attempt_dir / "evaluation_report.json"),
                 "report_data": report, "report_data_sha256": digest(canonical_json(report)),
                 "cleanup_confirmed": cleanup_known}
 
     state = journal.finish(run_id, attempt, state, committed_result)
-    atomic_json(attempt_dir / "evaluation_report.json", report)
     atomic_json(run_dir / "evaluation_report.json", report)
     atomic_json(run_dir / "run_manifest.json", {"schema_version": 1, "run_id": run_id,
                 "attempt_id": attempt, "submission_sha256": task_hash, "state": state, **spec})

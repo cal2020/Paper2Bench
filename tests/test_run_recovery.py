@@ -125,3 +125,36 @@ def test_a_killed_controller_is_recognised_and_its_run_can_be_settled(tmp_path, 
     assert settled["controller_active"] is False and settled["termination_confirmed"] is True
     assert settled["state"] == "cancelled"
     assert settled["budget"]["reserved"]["wall_seconds"] == 300  # What it used is unknown.
+
+
+@pytest.mark.parametrize("error", [OSError(28, "No space left on device"), TypeError("scorer"), KeyboardInterrupt()])
+@pytest.mark.parametrize("cleanup, state", [(True, "failed"), (False, "reconciling")])
+def test_an_error_after_the_job_ended_does_not_leave_the_run_active(tmp_path, task, monkeypatch, error, cleanup, state):
+    runs, write = tmp_path / "runs", workflow.atomic_json
+
+    def broken(path, data):
+        if Path(path).name == "execution_result.json":
+            raise error
+        write(path, data)
+
+    monkeypatch.setattr(workflow, "atomic_json", broken)
+    with pytest.raises(type(error)):
+        workflow.execute(task, executor=Worker(cleanup=cleanup), runs_dir=runs)
+    monkeypatch.undo()
+    run = only_run(runs)
+    assert run["state"] == run["attempts"][0]["state"] == state
+    assert run["attempts"][0]["result"] == {"reason": "controller_error", "error_type": type(error).__name__}
+    assert bool(run["budget"]["reserved"]) is not cleanup
+    if cleanup:
+        assert workflow.resume(run["id"], executor=Worker(), runs_dir=runs)["pass"] is True
+
+
+def test_no_report_is_written_for_an_attempt_that_ended_another_way(tmp_path, task):
+    runs = tmp_path / "runs"
+    worker = Worker(during=lambda run_id: RunJournal(runs).confirm_orphan_termination(
+        run_id, only_run(runs)["attempts"][-1]["id"], {"note": "ended by hand"}))
+    with pytest.raises(JournalError, match="already finalized"):
+        workflow.execute(task, executor=worker, runs_dir=runs)
+    run = only_run(runs)
+    assert run["state"] == "cancelled" and run["attempts"][0]["result"] == {"note": "ended by hand"}
+    assert reports(runs, run["id"]) == []

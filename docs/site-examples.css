@@ -407,7 +407,7 @@
   .walk-part { break-inside: auto; }
   .walk-tree-rqs ul > li, .walk-file, .walk-paper, .diff-line { break-inside: avoid; }
   .diff { display: block; overflow: visible; }
-  .diff[data-view] .diff-col { display: block; }
+  .diff[data-view] .diff-col.diff-col { display: block; } /* both texts, whichever one a narrow screen had chosen */
   .diff .diff-body, .diff:not(.all) .diff-body { max-height: none; overflow: visible; }
   .diff:not(.all) .diff-body::after { display: none; }
 }

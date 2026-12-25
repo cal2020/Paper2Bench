@@ -42,7 +42,7 @@ function FullDiff({ paper: paperProp }) {
     const body = addedRef.current;
     const line = [...body.querySelectorAll('[data-section]')].find(el => el.dataset.section === target.name);
     if (!line) return;
-    if (body.scrollHeight > body.clientHeight + 1) body.scrollTo({ top: line.offsetTop - body.offsetTop });
+    if (body.scrollHeight > body.clientHeight + 1) body.scrollTo({ top: line.offsetTop - 12 });
     else line.scrollIntoView({ block: 'start' });
   }, [target]);
 

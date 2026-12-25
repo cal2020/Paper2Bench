@@ -731,7 +731,7 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
         if not isinstance(sug, dict):
             continue
         url = sug.get("url")
-        kind = sug.get("kind") or "website"
+        kind = _text(sug.get("kind")).lower() or "website"
         if not url or not isinstance(url, str) or not url.startswith(("http://", "https://")):
             continue
         if "google.com/search" in url or "bing.com/search" in url:
@@ -880,7 +880,7 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
             datasets_lines.append(f"- {name}: {desc}  [loader unverified -- locate the data yourself]")
         elif source == "external":
             url = ds.get("url", "")
-            kind = ds.get("url_kind", "website")
+            kind = _text(ds.get("url_kind")) or "website"
             label = {"github": "GitHub repo", "paper": "Paper page",
                      "website": "Project page"}.get(kind, "Source")
             datasets_lines.append(f"- {name}: {desc}")

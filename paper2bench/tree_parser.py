@@ -448,7 +448,7 @@ def polish_until_valid(
             break
         current = polished
     return {"text": current, "iterations": iterations,
-            "final_issues": last_issues}
+            "final_issues": last_issues or ["it was rejected without a reason"]}
 
 
 def extract_rqs_from_tree(

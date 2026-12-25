@@ -135,3 +135,10 @@ def test_a_question_nobody_reviewed_is_not_reported_as_clean(model, capsys, repl
     assert task["rq_text"] == SPOILER and task["open_issues"] == ["it was not reviewed"]
     assert "not reviewed" in capsys.readouterr().out
     assert detect_rq_quality(SPOILER)["valid"] is True  # Documented: callers go on.
+
+
+def test_a_question_rejected_without_a_reason_is_still_reported(model, capsys):
+    model('{"valid": false, "issues": []}')
+    [task] = extract_rqs_from_tree(tree(SPOILER))  # No experiments below it, so it cannot be rewritten.
+    assert task["rq_text"] == SPOILER and task["open_issues"] == ["it was rejected without a reason"]
+    assert "rejected" in capsys.readouterr().out

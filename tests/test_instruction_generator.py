@@ -333,6 +333,13 @@ def test_the_clone_command_names_the_repository(monkeypatch, url):
     assert "# git clone https://github.com/owner/qm9.git\n" in entry["loader"]
 
 
+@pytest.mark.parametrize("kind", ["GitHub", ["github"]])
+def test_the_kind_of_link_is_read_however_it_is_written(monkeypatch, kind):
+    entry = linked(monkeypatch, "https://github.com/owner/qm9", kind=kind)
+    assert entry["url_kind"] == "github" and "git clone" in entry["loader"]
+    assert "  GitHub repo: https://github.com/owner/qm9" in lines("paper_type: llm_evaluation", datasets=[dict(entry, url_kind=[entry["url_kind"]])])
+
+
 def test_a_page_that_is_no_repository_gets_no_clone_command(monkeypatch):
     entry = linked(monkeypatch, "https://example.org/qm9", kind="github")
     assert "git clone" not in entry["loader"] and entry["url_kind"] == "website"

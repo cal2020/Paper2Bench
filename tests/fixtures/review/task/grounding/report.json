@@ -1,0 +1,544 @@
+{
+ "schema_version": 1,
+ "protocol": "draft-grounding/v1",
+ "status": "findings",
+ "inconclusive_because": [],
+ "index_sha256": "0d68d13efbe8ae995e1eeff01f7635a866ca18e86209613a02067f41ab8fe2ad",
+ "source_sha256": "55b2192e46de3b6053fca92fc63fb02e379e5960c1b8885330ea9093765869d4",
+ "requirements_sha256": "174165bd42494e68b7196ef8e03413600a8f55ffc6c82acdd880bee409b6c92b",
+ "draft_sha256": {
+  "config": "3c7f2909edd2d957183ed82b7ce9002c9ec447cb337b056c5ad1d902a5c44677",
+  "plan": "7f0d6622ada1d74c21d232e7bbabc5c2db673b21d6b6708357c543749947af67",
+  "instruction": "6ae8c7d9307595821ae64c62d78770d3edcaef59b0f0dad0a3cd93db812a5b02"
+ },
+ "summary": {
+  "errors": 7,
+  "warnings": 1,
+  "notes": 1,
+  "statements_supported": 10,
+  "critical_requirements": 10,
+  "critical_requirements_reflected": 7,
+  "source_settings_not_cited": 0
+ },
+ "findings": [
+  {
+   "code": "conflicting_value",
+   "severity": "error",
+   "artifact": "plan",
+   "location": "line 4",
+   "line": 4,
+   "text": "- Keep a count-min sketch with 8 hash functions.",
+   "message": "The paper gives 4 for this setting, not 8.",
+   "subject": "funct=8",
+   "requirement": null,
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "page": 1,
+     "quote": "The sketch uses 4 hash functions and\nis halved after every 10 million requests.",
+     "start": 266,
+     "end": 345
+    }
+   ],
+   "repairable": true,
+   "id": "F1",
+   "fingerprint": "7b8099f99af67aa3"
+  },
+  {
+   "code": "unknown_reference",
+   "severity": "error",
+   "artifact": "plan",
+   "location": "line 17",
+   "line": 17,
+   "text": "- **Correspondence**: Figure 9, Table 2.",
+   "message": "The paper has no figure 9. It has 1, 4.",
+   "subject": "figure 9",
+   "requirement": null,
+   "evidence": [],
+   "repairable": true,
+   "id": "F2",
+   "fingerprint": "f0c7ac04e1ddd76a"
+  },
+  {
+   "code": "unsupported_name",
+   "severity": "error",
+   "artifact": "config",
+   "location": "baselines[3]",
+   "line": null,
+   "text": "TinyLFU",
+   "message": "The paper does not mention TinyLFU.",
+   "subject": "TinyLFU",
+   "requirement": null,
+   "evidence": [],
+   "repairable": true,
+   "id": "F3",
+   "fingerprint": "c653dba992eaa0d8"
+  },
+  {
+   "code": "reversed_meaning",
+   "severity": "error",
+   "artifact": "plan",
+   "location": "line 5",
+   "line": 5,
+   "text": "- Admit a new object only if its estimated count is lower than the estimated count of the object it would evict.",
+   "message": "The paper says \"exceeds\"; the draft says \"lower than\". REQ-1: Admit a new object only if its estimated count exceeds that of the object it would evict",
+   "subject": "admissionThe paper says \"exceeds\"; the draft says \"lower than\".",
+   "requirement": "REQ-1",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "page": 1,
+     "quote": "A new object enters the cache only if its\nestimated count exceeds that of the object it would evict.",
+     "start": 165,
+     "end": 265
+    }
+   ],
+   "repairable": true,
+   "id": "F4",
+   "fingerprint": "3ddb5c7bafca2041"
+  },
+  {
+   "code": "incomplete_requirement",
+   "severity": "error",
+   "artifact": "plan",
+   "location": "line 4",
+   "line": 4,
+   "text": "- Keep a count-min sketch with 8 hash functions.",
+   "message": "The draft only partly reflects REQ-2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests It is missing 4.",
+   "subject": "sketch",
+   "requirement": "REQ-2",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "page": 1,
+     "quote": "The sketch uses 4 hash functions and\nis halved after every 10 million requests.",
+     "start": 266,
+     "end": 345
+    }
+   ],
+   "repairable": true,
+   "id": "F5",
+   "fingerprint": "903b7cf91dd60d1a"
+  },
+  {
+   "code": "incomplete_requirement",
+   "severity": "error",
+   "artifact": "plan",
+   "location": "line 16",
+   "line": 16,
+   "text": "- 5 runs per configuration; report the mean.",
+   "message": "The draft only partly reflects REQ-9: Run every configuration 5 times and report the median It is missing median.",
+   "subject": "repeats",
+   "requirement": "REQ-9",
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "page": 2,
+     "quote": "Every configuration\nis run 5 times and we report the median.",
+     "start": 184,
+     "end": 244
+    }
+   ],
+   "repairable": true,
+   "id": "F6",
+   "fingerprint": "4e62db537206d56e"
+  },
+  {
+   "code": "result_leak",
+   "severity": "error",
+   "artifact": "instruction",
+   "location": "line 31",
+   "line": null,
+   "text": "The method reaches 49.3% on W1.",
+   "message": "Text the tested agent can read gives away a result: FilterCache raises the hit rate on W1 from 41.7% to 49.3%",
+   "subject": "gain",
+   "requirement": "REQ-12",
+   "evidence": [
+    {
+     "span_id": "span-7aa300b1523a25eb32783f92",
+     "page": 2,
+     "quote": "FilterCache raises the hit rate on W1 from 41.7% to 49.3%",
+     "start": 10,
+     "end": 67
+    }
+   ],
+   "repairable": true,
+   "id": "F7",
+   "fingerprint": "4613d09c1cf9a207"
+  },
+  {
+   "code": "value_out_of_context",
+   "severity": "warning",
+   "artifact": "plan",
+   "location": "line 16",
+   "line": 16,
+   "text": "- 5 runs per configuration; report the mean.",
+   "message": "5 appears in the paper, but not about this.",
+   "subject": "- 5 runs per co",
+   "requirement": null,
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "page": 2,
+     "quote": "Every configuration\nis run 5 times and we report the median.",
+     "start": 184,
+     "end": 244
+    }
+   ],
+   "repairable": true,
+   "id": "F8",
+   "fingerprint": "6309f92ef5e24eea"
+  },
+  {
+   "code": "omitted_requirement",
+   "severity": "info",
+   "artifact": "plan",
+   "location": "REQ-11",
+   "line": null,
+   "text": "Measure 99th percentile latency in microseconds",
+   "message": "The draft does not reflect REQ-11: Measure 99th percentile latency in microseconds",
+   "subject": "latency",
+   "requirement": "REQ-11",
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "page": 2,
+     "quote": "the 99th percentile latency in microseconds",
+     "start": 370,
+     "end": 413
+    }
+   ],
+   "repairable": true,
+   "id": "F9",
+   "fingerprint": "6ae0fa6d3cffdc13"
+  }
+ ],
+ "support": [
+  {
+   "artifact": "plan",
+   "location": "line 4",
+   "subject": "10 million",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "page": 1,
+     "quote": "The sketch uses 4 hash functions and\nis halved after every 10 million requests.",
+     "start": 266,
+     "end": 345
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "location": "line 9",
+   "subject": "58 million",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "page": 1,
+     "quote": "WORKLOADS\nWe replay two production traces, W1 with 58 million requests and W2 with 112 million requests, and\na synthetic trace whose keys follow a Zipf distribution with skew 0.9.",
+     "start": 406,
+     "end": 585
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "location": "line 9",
+   "subject": "112 million",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "page": 1,
+     "quote": "WORKLOADS\nWe replay two production traces, W1 with 58 million requests and W2 with 112 million requests, and\na synthetic trace whose keys follow a Zipf distribution with skew 0.9.",
+     "start": 406,
+     "end": 585
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "location": "line 10",
+   "subject": "0.9",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "page": 1,
+     "quote": "WORKLOADS\nWe replay two production traces, W1 with 58 million requests and W2 with 112 million requests, and\na synthetic trace whose keys follow a Zipf distribution with skew 0.9.",
+     "start": 406,
+     "end": 585
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "location": "line 11",
+   "subject": "20",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "page": 1,
+     "quote": "The first 20% of each trace\nwarms the cache and is not measured.",
+     "start": 586,
+     "end": 650
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "location": "line 15",
+   "subject": "1",
+   "verdict": "stated_nearby",
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "page": 2,
+     "quote": "SETUP\nThe cache holds 1% of the distinct objects unless stated otherwise.",
+     "start": 2,
+     "end": 75
+    }
+   ]
+  },
+  {
+   "artifact": "config",
+   "location": "proposed_method.name",
+   "subject": "FilterCache",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "page": 1,
+     "quote": "DESIGN\nFilterCache keeps a count-min sketch of recent requests.",
+     "start": 101,
+     "end": 164
+    }
+   ]
+  },
+  {
+   "artifact": "config",
+   "location": "baselines[0]",
+   "subject": "LRU",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "page": 1,
+     "quote": "Eviction itself follows least recently used (LRU) order.",
+     "start": 346,
+     "end": 402
+    }
+   ]
+  },
+  {
+   "artifact": "config",
+   "location": "baselines[1]",
+   "subject": "FIFO",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "page": 2,
+     "quote": "We compare against plain LRU, FIFO and ARC.",
+     "start": 140,
+     "end": 183
+    }
+   ]
+  },
+  {
+   "artifact": "config",
+   "location": "baselines[2]",
+   "subject": "ARC",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "page": 2,
+     "quote": "We compare against plain LRU, FIFO and ARC.",
+     "start": 140,
+     "end": 183
+    }
+   ]
+  }
+ ],
+ "coverage": [
+  {
+   "requirement": "REQ-1",
+   "id": "admission",
+   "kind": "method",
+   "critical": true,
+   "text": "Admit a new object only if its estimated count exceeds that of the object it would evict",
+   "verdict": "contradicted",
+   "lines": [
+    "plan:line 5"
+   ],
+   "missing": [],
+   "share": 0.905
+  },
+  {
+   "requirement": "REQ-2",
+   "id": "sketch",
+   "kind": "hyperparameter",
+   "critical": true,
+   "text": "The count-min sketch uses 4 hash functions and is halved after every 10 million requests",
+   "verdict": "partial",
+   "lines": [
+    "plan:line 4",
+    "plan:line 4"
+   ],
+   "missing": [
+    "4"
+   ],
+   "share": 1.0
+  },
+  {
+   "requirement": "REQ-3",
+   "id": "eviction",
+   "kind": "method",
+   "critical": true,
+   "text": "Evict in least recently used (LRU) order",
+   "verdict": "covered",
+   "lines": [
+    "plan:line 6",
+    "plan:line 8",
+    "plan:line 9",
+    "plan:line 10",
+    "plan:line 11",
+    "plan:line 13",
+    "plan:line 14"
+   ],
+   "missing": [],
+   "share": 1.0
+  },
+  {
+   "requirement": "REQ-4",
+   "id": "traces",
+   "kind": "dataset",
+   "critical": true,
+   "text": "Replay W1 with 58 million requests and W2 with 112 million requests",
+   "verdict": "covered",
+   "lines": [
+    "plan:line 9"
+   ],
+   "missing": [],
+   "share": 1.0
+  },
+  {
+   "requirement": "REQ-5",
+   "id": "zipf",
+   "kind": "dataset",
+   "critical": true,
+   "text": "Use a synthetic trace with Zipf-distributed keys and skew 0.9",
+   "verdict": "covered",
+   "lines": [
+    "plan:line 10"
+   ],
+   "missing": [],
+   "share": 1.0
+  },
+  {
+   "requirement": "REQ-6",
+   "id": "warmup",
+   "kind": "method",
+   "critical": true,
+   "text": "Use the first 20% of each trace to warm the cache and do not measure it",
+   "verdict": "covered",
+   "lines": [
+    "plan:line 11"
+   ],
+   "missing": [],
+   "share": 1.0
+  },
+  {
+   "requirement": "REQ-7",
+   "id": "size",
+   "kind": "hyperparameter",
+   "critical": true,
+   "text": "The cache holds 1% of the distinct objects",
+   "verdict": "covered",
+   "lines": [
+    "plan:line 15"
+   ],
+   "missing": [],
+   "share": 0.836
+  },
+  {
+   "requirement": "REQ-8",
+   "id": "baselines",
+   "kind": "method",
+   "critical": true,
+   "text": "Compare against plain LRU, FIFO and ARC",
+   "verdict": "covered",
+   "lines": [
+    "plan:line 14"
+   ],
+   "missing": [],
+   "share": 0.775
+  },
+  {
+   "requirement": "REQ-9",
+   "id": "repeats",
+   "kind": "hyperparameter",
+   "critical": true,
+   "text": "Run every configuration 5 times and report the median",
+   "verdict": "partial",
+   "lines": [
+    "plan:line 16"
+   ],
+   "missing": [
+    "median"
+   ],
+   "share": 0.0
+  },
+  {
+   "requirement": "REQ-10",
+   "id": "hit-rate",
+   "kind": "metric",
+   "critical": true,
+   "text": "Hit rate is the fraction of requests served from the cache",
+   "verdict": "covered",
+   "lines": [
+    "plan:line 20"
+   ],
+   "missing": [],
+   "share": 1.0
+  },
+  {
+   "requirement": "REQ-11",
+   "id": "latency",
+   "kind": "metric",
+   "critical": false,
+   "text": "Measure 99th percentile latency in microseconds",
+   "verdict": "omitted",
+   "lines": [
+    "plan:line 11"
+   ],
+   "missing": [
+    "99th"
+   ],
+   "share": 0.093
+  },
+  {
+   "requirement": "REQ-12",
+   "id": "gain",
+   "kind": "result",
+   "critical": true,
+   "text": "FilterCache raises the hit rate on W1 from 41.7% to 49.3%",
+   "verdict": "not_applicable",
+   "lines": [],
+   "missing": []
+  }
+ ],
+ "uncited_source_passages": [],
+ "scientific_verdict": "not_assessed",
+ "limitations": [
+  "Checks compare numbers, names, references and wording; they do not prove that a method is described correctly.",
+  "Only requirements that were extracted from the paper can be checked for omission.",
+  "Text extraction can lose figures, tables, equations and superscripts.",
+  "A clean audit still requires source review before scientific use."
+ ]
+}

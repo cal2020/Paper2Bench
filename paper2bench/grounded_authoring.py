@@ -107,6 +107,21 @@ def reviewed_requirements(path) -> dict:
             "readiness": "needs_review"}
 
 
+def saved_extraction(path) -> dict:
+    """Load requirements for a check. An extraction that was cut short stays incomplete."""
+    extraction, recorded = reviewed_requirements(path), read_json(path, limit=32 * 1024 * 1024)
+    if isinstance(recorded, dict) and recorded.get("status") not in {None, "complete"}:
+        extraction["status"] = recorded["status"]
+    return extraction
+
+
+def split_plan(instruction, combined) -> str:
+    """The plan inside instruction_gt.txt: what follows the public instruction and its divider."""
+    public = instruction.rstrip()
+    plan = combined[len(public):] if combined.startswith(public) else combined
+    return plan.lstrip("\n").removeprefix("---").lstrip("\n")
+
+
 def _author_budget() -> dict:
     """What the active profile has left for the author model; empty without a profile."""
     from .runtime_config import ROLE_POOLS, get_context

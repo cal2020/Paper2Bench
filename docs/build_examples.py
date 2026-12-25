@@ -97,8 +97,9 @@ PAGE_TEMPLATE = """<!doctype html>
   <div class="container">
     <div class="crumb"><a href="../../#examples">← back to examples</a></div>
     <h1>{title}</h1>
-    <div class="authors">{authors} · {domain} · <span style="opacity:0.85">{paper_type}</span></div>
+    <div class="authors">{authors} · {domain} · {paper_type}</div>
     <div class="rq-callout"><strong>Research question:</strong> {research_question}</div>
+    <p class="draft-note"><strong>Illustrative paper draft.</strong> This content comes from the original project and has not been validated as a reproduction of the published paper. Model names, loaders, assumptions and the reference plan require source and curator review. <a href="../../example.html?paper={task_id}">See this draft on the current site</a>.</p>
   </div>
 </header>
 
@@ -156,10 +157,10 @@ PAGE_TEMPLATE = """<!doctype html>
 
 def build(task_id: str) -> None:
     d = EXAMPLES_DIR / task_id
-    tree = json.loads((d / "tree.json").read_text())
-    instruction = (d / "instruction.txt").read_text()
-    instruction_gt = (d / "instruction_gt.txt").read_text()
-    task_config = (d / "task_config.yaml").read_text()
+    tree = json.loads((d / "tree.json").read_text(encoding="utf-8"))
+    instruction = (d / "instruction.txt").read_text(encoding="utf-8")
+    instruction_gt = (d / "instruction_gt.txt").read_text(encoding="utf-8")
+    task_config = (d / "task_config.yaml").read_text(encoding="utf-8")
 
     paper = tree.get("paper", {})
     title = paper.get("title") or task_id
@@ -180,6 +181,7 @@ def build(task_id: str) -> None:
     rq = derive_research_question(task_config, instruction)
 
     html = PAGE_TEMPLATE.format(
+        task_id=escape(task_id),
         title=escape(title),
         authors=escape(author_str),
         domain=escape(meta.get("domain", "")),
@@ -190,7 +192,7 @@ def build(task_id: str) -> None:
         instruction_gt_text=escape(instruction_gt),
         task_config_text=escape(task_config),
     )
-    (d / "index.html").write_text(html)
+    (d / "index.html").write_text(html, encoding="utf-8")
     print(f"  wrote {d.relative_to(ROOT.parent)}/index.html")
 
 

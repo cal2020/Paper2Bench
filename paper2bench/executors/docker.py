@@ -350,6 +350,8 @@ class DockerExecutor:
         self.lifecycle_callback = lifecycle_callback
         self._lock = threading.Lock()
         self._active = None
+        self._unconfirmed = None
+        self._calls = 0
         self._cancel = threading.Event()
         from .gpu import GPURequest
         self.gpu_request = GPURequest.from_dict(gpu_request) if gpu_request is not None else None
@@ -464,19 +466,32 @@ class DockerExecutor:
                     state={key: state.get(key) for key in ("Status", "Running", "Paused", "OOMKilled", "ExitCode")})
 
     def cancel(self) -> bool:
-        """Request cancellation; return true only when Docker confirms removal."""
+        """Request cancellation; return true only when no container can be left.
+
+        After Ctrl-C the interrupted job has already removed its own container,
+        so there may be nothing to do. A call that is still starting, or an
+        earlier removal that failed, is not a confirmation.
+        """
         self._cancel.set()
         with self._lock:
-            name = self._active
-        return bool(name and self._remove(name))
+            name = self._active or self._unconfirmed
+            if name is None:
+                return self._calls == 0
+        return self._remove(name)
 
     def execute(self, request: ExecutionRequest) -> ExecutionResult:
-        if self.gpu_request is None:
-            return self._execute_isolated(request)
-        from .gpu import GPUDeviceLease
-        self.preflight()
-        with GPUDeviceLease(self._gpu_devices):
-            return self._execute_isolated(request)
+        with self._lock:
+            self._calls += 1
+        try:
+            if self.gpu_request is None:
+                return self._execute_isolated(request)
+            from .gpu import GPUDeviceLease
+            self.preflight()
+            with GPUDeviceLease(self._gpu_devices):
+                return self._execute_isolated(request)
+        finally:
+            with self._lock:
+                self._calls -= 1
 
     def _execute_isolated(self, request: ExecutionRequest) -> ExecutionResult:
         started = time.monotonic()
@@ -554,6 +569,7 @@ class DockerExecutor:
                                              if create_attempted else True)
             with self._lock:
                 self._active = None
+                self._unconfirmed = None if metadata["cleanup_confirmed"] else name
             try:
                 self._notify("job_cleanup", {"container_name": name, "container_id": metadata.get("container_id"),
                                              "cleanup_confirmed": metadata["cleanup_confirmed"]})

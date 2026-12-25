@@ -78,3 +78,18 @@ def test_known_hosts_path_with_a_space_stays_one_file(tmp_path, monkeypatch):
     arguments = SSHExecutor(**config)._command()
     value = next(item for item in arguments if item.startswith("UserKnownHostsFile=")).split("=", 1)[1]
     assert shlex.split(value) == [str(config["known_hosts"])]
+
+
+def test_cancel_confirms_only_when_no_remote_job_can_be_left(tmp_path):
+    answers = []
+    executor = LocalTransport(**ssh_config(tmp_path))
+    original = executor.preflight
+
+    def preflight():
+        answers.append(executor.cancel())
+        return original()
+    executor.preflight = preflight
+    assert executor.cancel()  # Nothing was started, so nothing is left.
+    assert executor.execute(ExecutionRequest("unused", workspace(tmp_path))).status == "cancelled"
+    assert answers == [False]
+    assert executor.cancel()

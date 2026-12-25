@@ -291,8 +291,10 @@ class SSHExecutor:
         self._cancel.set()
         with self._lock:
             name = self._active
-        if not name:
-            return False
+            if not name:
+                # The name is kept until its cleanup is confirmed: without one, only
+                # a call that is still starting can leave a job behind.
+                return not self._running
         try:
             return self.reconcile(name, terminate=True).get("cleanup_confirmed") is True
         except ExecutionUnavailable:

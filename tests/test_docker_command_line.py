@@ -49,6 +49,8 @@ elif args[0] == "exec":
     raise SystemExit(subprocess.call([sys.executable, "-I", "-u", "-c", code.replace("/workspace", str(work))], cwd=work))
 elif args[0] == "rm":
     name = args[-1]
+    if (STATE / "refuse_removal").exists():
+        fail("the fixture engine is busy")
     if not (STATE / name).exists():
         fail("No such container: " + name)
     try:
@@ -216,3 +218,42 @@ def test_job_with_an_incomplete_output_archive_is_not_a_success(client, tmp_path
     result = executor.execute(ExecutionRequest(code, folder))
     assert result.status == "execution_error" and result.artifacts == {}, result.to_dict()
     assert (folder / "predictions.json").read_text() == "[]"
+
+
+@pytest.mark.parametrize("removed", [True, False])
+def test_run_record_after_ctrl_c_says_whether_the_container_is_gone(client, tmp_path, monkeypatch, removed):
+    from paper2bench import verify
+    from paper2bench.bundles import read_json
+    from paper2bench.llm import ChatResponse
+
+    executor = DockerExecutor(binary=str(client))
+    original = executor._exec
+
+    def interrupted(name, code, **options):
+        if "<candidate>" in code:
+            if not removed:
+                (client.parent / "state/refuse_removal").touch()
+            raise KeyboardInterrupt
+        return original(name, code, **options)
+    monkeypatch.setattr(executor, "_exec", interrupted)
+    monkeypatch.setattr(verify, "chat", lambda *a, **k: ChatResponse("```python\npass\n```"))
+    (tmp_path / "instruction.txt").write_text("Measure it.")
+    with pytest.raises(KeyboardInterrupt):
+        verify.run_agent_detailed(tmp_path / "instruction.txt", executor=executor, run_dir=tmp_path / "run")
+    assert read_json(tmp_path / "run/execution_lifecycle.json")[-1]["payload"]["cleanup_confirmed"] is removed
+    assert read_json(tmp_path / "run/agent_run.json")["status"] == ("cancelled" if removed else "cancellation_pending")
+    assert containers(client) == ([] if removed else [executor._unconfirmed])
+
+
+def test_cancel_does_not_confirm_a_job_that_is_still_starting(client, tmp_path, monkeypatch):
+    executor = DockerExecutor(binary=str(client))
+    original, answers = executor.preflight, []
+
+    def preflight(**options):
+        answers.append(executor.cancel())
+        return original(**options)
+    assert executor.cancel()  # Nothing was started, so nothing is left.
+    monkeypatch.setattr(executor, "preflight", preflight)
+    assert executor.execute(ExecutionRequest("pass", workspace(tmp_path))).status == "succeeded"
+    assert answers == [False]
+    assert executor.cancel()

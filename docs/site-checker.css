@@ -107,7 +107,7 @@
 .check-measured .check-blocked td { width: 123px; }
 .check-measured p.check-note { margin: 0; font-size: 14px; line-height: 1.65; color: var(--muted); }
 #draft-check .text-link { font-size: inherit; }
-#draft-check .code-block { margin: 0 0 24px; padding: 14px 84px 14px 14px; font-size: 13px; word-break: normal; overflow-wrap: anywhere; }
+#draft-check .code-block { margin: 0 0 24px; font-size: 13px; word-break: normal; overflow-wrap: anywhere; }
 #draft-check .copy-btn { font-size: 12px; }
 
 @media (max-width: 1080px) {

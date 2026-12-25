@@ -445,9 +445,8 @@ def test_what_was_checked_is_in_the_readers_words(show):
     page = show(review())
     for title in ("What the paper requires", "Settings that no requirement cites", "What the repair rounds did", "What this check cannot tell you"):
         page.get_by_role("heading", name=title).click()
-    body = page.locator("#about").inner_text()
     for words in ("Says the opposite (1)", "Only partly (1)", "Left out (1)", "Missing: 4.", "from 6 errors to 4", "2 changes kept, 1 refused", "Text extraction can lose figures."):
-        assert words in body
+        sync_api.expect(page.locator("#about")).to_contain_text(words)          # Built when it is opened, a moment later.
     page.locator("#about blockquote", has_text="is fixed before any request").locator("..").get_by_role("button", name="Page 1").click()
     assert marked(page)[1] == ["The size \U0001d458 is fixed before any request is served by the cache."]
 

@@ -1,0 +1,145 @@
+"""Docker jobs through a scripted command-line client. No Docker engine is used."""
+import sys
+import threading
+import time
+
+import pytest
+
+from paper2bench.executors import DockerExecutor, ExecutionRequest
+
+# Container state is a folder per name, kept beside the script. Candidate code
+# runs as a plain local process, so only harmless fixture code may be passed.
+CLIENT = r'''#!PYTHON
+import pathlib, shutil, subprocess, sys, time
+STATE = pathlib.Path(__file__).resolve().parent / "state"
+def setting(name):
+    path = STATE / name
+    return float(path.read_text()) if path.exists() else 0
+def fail(text):
+    sys.stderr.write("Error response from daemon: " + text + "\n")
+    raise SystemExit(1)
+args = sys.argv[1:]
+if args[:2] == ["context", "inspect"]:
+    print("unix:///fixture.sock")
+elif args[0] == "info":
+    print("linux")
+elif args[:2] == ["image", "inspect"]:
+    print("sha256:" + "a" * 64)
+elif args[0] == "create":
+    # The engine works in its own process: it finishes even if this client is killed.
+    engine = "import pathlib, sys, time; time.sleep(float(sys.argv[2])); pathlib.Path(sys.argv[1]).mkdir(parents=True)"
+    target = STATE / args[args.index("--name") + 1] / "workspace"
+    subprocess.Popen([sys.executable, "-c", engine, str(target), str(setting("create_seconds"))],
+                     start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
+    print("c" * 64)
+elif args[0] == "start":
+    print(args[-1])
+elif args[0] == "inspect":
+    if not (STATE / args[-1]).exists():
+        fail("No such container: " + args[-1])
+    print('{"Running": false, "Status": "created"}')
+elif args[0] == "exec":
+    name, code = args[args.index("/usr/bin/env") - 1], args[-1]
+    if not (STATE / name).exists():
+        fail("No such container: " + name)
+    if "SIGSTOP" in code:
+        raise SystemExit(0)  # Never signal the machine that runs the tests.
+    work = STATE / name / "workspace"
+    raise SystemExit(subprocess.call([sys.executable, "-I", "-u", "-c", code.replace("/workspace", str(work))], cwd=work))
+elif args[0] == "rm":
+    name = args[-1]
+    if not (STATE / name).exists():
+        fail("No such container: " + name)
+    try:
+        (STATE / (name + ".removing")).mkdir()
+    except FileExistsError:
+        fail("removal of container " + name + " is already in progress")
+    time.sleep(setting("remove_seconds"))
+    shutil.rmtree(STATE / name)
+    (STATE / (name + ".removing")).rmdir()
+    print(name)
+else:
+    fail("unsupported fixture command")
+'''
+
+
+@pytest.fixture
+def client(tmp_path):
+    folder = tmp_path / "client"
+    (folder / "state").mkdir(parents=True)
+    script = folder / "docker"
+    script.write_text(CLIENT.replace("PYTHON", sys.executable, 1))
+    script.chmod(0o755)
+    return script
+
+
+def containers(client):
+    return [path.name for path in (client.parent / "state").iterdir() if path.is_dir()]
+
+
+def workspace(tmp_path):
+    path = tmp_path / "workspace"
+    path.mkdir(exist_ok=True)
+    return path
+
+
+def test_cancel_is_confirmed_when_two_removals_of_one_container_overlap(client, tmp_path):
+    """Docker refuses a second removal while the first one is still running."""
+    (client.parent / "state/remove_seconds").write_text("0.5")
+    executor = DockerExecutor(binary=str(client))
+    outcome = {}
+    code = "open('started', 'w').close()\nimport time; time.sleep(30)"
+    job = threading.Thread(target=lambda: outcome.update(result=executor.execute(
+        ExecutionRequest(code, workspace(tmp_path)))))
+    job.start()
+    deadline = time.monotonic() + 20
+    while not list(client.parent.glob("state/p2b-*/workspace/started")) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert executor.cancel()
+    job.join(timeout=20)
+    result = outcome["result"]
+    assert result.status == "cancelled", result.to_dict()
+    assert result.evidence["cleanup_confirmed"] and result.evidence["termination_status"] == "confirmed"
+    assert containers(client) == []
+
+
+@pytest.fixture
+def impatient_create(monkeypatch):
+    """Stop waiting for ``docker create`` after 0.3 s, long before the fixture engine is done."""
+    import paper2bench.executors.docker as module
+    original = module._command
+
+    def command(args, **options):
+        if args[1] == "create":
+            options["timeout"] = 0.3
+        return original(args, **options)
+    monkeypatch.setattr(module, "_command", command)
+
+
+def test_container_that_appears_after_an_unanswered_create_is_removed(client, tmp_path, impatient_create):
+    (client.parent / "state/create_seconds").write_text("1")
+    result = DockerExecutor(binary=str(client)).execute(ExecutionRequest("pass", workspace(tmp_path)))
+    assert result.status == "execution_error" and result.evidence["cleanup_confirmed"], result.to_dict()
+    time.sleep(1.2)
+    assert containers(client) == []
+
+
+def test_unanswered_create_is_not_reported_as_cleaned_up(client, tmp_path, impatient_create):
+    """"No such container" is no proof while the engine may still be creating it."""
+    (client.parent / "state/create_seconds").write_text("2")
+    executor = DockerExecutor(binary=str(client))
+    executor._removal_wait_seconds = 0.2
+    result = executor.execute(ExecutionRequest("pass", workspace(tmp_path)))
+    assert result.status == "execution_error" and not result.evidence["cleanup_confirmed"], result.to_dict()
+    assert result.evidence["termination_status"] == "unknown"
+    time.sleep(2.2)
+    assert containers(client) == [result.evidence["container_name"]]
+    assert executor.reconcile(result.evidence["container_name"], terminate=True)["cleanup_confirmed"]
+
+
+def test_refused_create_is_a_known_outcome(client, tmp_path, monkeypatch):
+    executor = DockerExecutor(binary=str(client))
+    monkeypatch.setattr(executor, "_create_command", lambda *a: [str(client), "refuse"])
+    result = executor.execute(ExecutionRequest("pass", workspace(tmp_path)))
+    assert result.status == "execution_error" and result.evidence["cleanup_confirmed"], result.to_dict()
+    assert "unsupported fixture command" in result.stderr

@@ -330,6 +330,8 @@ with tarfile.open(fileobj=sys.stdout.buffer, mode="w|", format=tarfile.USTAR_FOR
 class DockerExecutor:
     """Single-job-at-a-time disposable Linux executor using a staged Python image."""
 
+    _removal_wait_seconds = 10
+
     def __init__(self, image="python:3.11-slim", binary="docker", lifecycle_callback=None,
                  gpu_request=None):
         self.image, self.binary = image, binary
@@ -397,10 +399,22 @@ class DockerExecutor:
             "python", "-I", "-u", "-c", code,
         ], data=data, timeout=timeout, limit=limit, cancel=cancel)
 
-    def _remove(self, name):
-        cleanup = _command([self.binary, "rm", "--force", name], timeout=10)
-        missing = b"No such container" in cleanup.stderr or b"No such object" in cleanup.stderr
-        return cleanup.returncode == 0 or missing
+    def _remove(self, name, *, may_appear=False):
+        """Return true only when no container with this name is left.
+
+        A cancel and the job's own cleanup can overlap, and Docker refuses the
+        second removal while the first one runs. After an unanswered create
+        (``may_appear``) a missing container proves nothing: the engine may
+        still be creating it. Both cases are asked again before giving up.
+        """
+        deadline = time.monotonic() + self._removal_wait_seconds
+        while True:
+            cleanup = _command([self.binary, "rm", "--force", name], timeout=10)
+            missing = b"No such container" in cleanup.stderr or b"No such object" in cleanup.stderr
+            unsettled = b"is already in progress" in cleanup.stderr or (missing and may_appear)
+            if not unsettled or time.monotonic() >= deadline:
+                return not unsettled and (cleanup.returncode == 0 or missing)
+            time.sleep(0.1)
 
     def _notify(self, event, payload):
         if self.lifecycle_callback is not None:
@@ -469,12 +483,13 @@ class DockerExecutor:
         metadata["seed"] = request.seed
         metadata["seed_scope"] = "python_random_and_PAPER2BENCH_SEED_only" if request.seed is not None else "unset"
         status, error, output, artifacts = "execution_error", "", _CommandResult(None), {}
-        create_attempted = False
+        create_attempted, create_answered = False, False
         try:
             self._notify("job_intent", {"container_name": name, "image_id": metadata["image_id"],
                                         "input_sha256": metadata["input_sha256"]})
             create_attempted = True
             created_result = _command(self._create_command(name, request, metadata["image_id"]), timeout=15)
+            create_answered = not created_result.timed_out
             if created_result.returncode != 0:
                 error = "Container creation failed: " + created_result.stderr.decode(errors="replace")
             else:
@@ -525,7 +540,8 @@ class DockerExecutor:
             status, error = "execution_error", str(exc)
         finally:
             # Even an ambiguous create response may have created the named job.
-            metadata["cleanup_confirmed"] = self._remove(name) if create_attempted else True
+            metadata["cleanup_confirmed"] = (self._remove(name, may_appear=not create_answered)
+                                             if create_attempted else True)
             with self._lock:
                 self._active = None
             try:

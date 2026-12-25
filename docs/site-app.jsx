@@ -267,8 +267,8 @@ function Hero() {
           <div className="install-step">
             <span className="install-step-num" aria-hidden>2</span>
             <div className="install-step-body">
-              <span className="install-step-label">Check that isolated runs work</span>
-              <Copyable cmd="paper2bench doctor --execution" />
+              <span className="install-step-label">Fetch the worker image and check Docker</span>
+              <Copyable cmd="docker pull python:3.11-slim && paper2bench doctor --execution" />
             </div>
           </div>
           <p className="install-note">Needs Python 3.10 or newer. Isolated runs also need Docker. <a className="text-link" href="#install">Full setup ↘</a></p>

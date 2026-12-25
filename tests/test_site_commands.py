@@ -6,6 +6,7 @@ import shlex
 import pytest
 
 from paper2bench import cli
+from paper2bench.executor_factory import build_executor
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -18,12 +19,19 @@ def _commands():
     for name in SOURCES:
         text = (DOCS / name).read_text(encoding="utf-8")
         for quote in "'\"":
-            for line in re.findall(rf"{quote}((?:cd [\w.-]+ && )?(?:paper2bench(?:-repro)?|python) [^{quote}\n]+){quote}", text):
+            for line in re.findall(rf"{quote}((?:(?:cd|docker pull) [\w.:-]+ && )?(?:paper2bench(?:-repro)?|python) [^{quote}\n]+){quote}", text):
                 found += [(name, part) for part in line.split(" && ") if part.startswith(("paper2bench", "python"))]
     return sorted(set(found))
 
 
 COMMANDS = _commands()
+
+
+def test_the_image_is_fetched_before_the_first_check():
+    # The program never downloads an image, so without this the check fails on a new machine.
+    page = (DOCS / "site-app.jsx").read_text(encoding="utf-8")
+    hero = page[page.index("function Hero()"):page.index("function WalkthroughSection()")]
+    assert f'cmd="docker pull {build_executor().image} && paper2bench doctor --execution"' in hero
 
 
 def test_the_commands_are_found():

@@ -298,6 +298,10 @@ _QUESTION_MARK = re.compile("[?\uff1f\u061f]")
 _PREAMBLE = re.compile(r"(?:(?:sure|certainly|of course)\W+)?(?:here\b|(?:the )?(?:rewritten|polished|revised|improved)\b)[^:?]{0,80}:\s*", re.IGNORECASE)
 
 
+_NOTE = re.compile(r"(?<=[?\uff1f\u061f])[\s\"*]*\(?\s*(?:notes?|changes?|explanation|rationale|i(?: have|'ve)? (?:removed|rewrote|rewritten|changed|"
+                   r"replaced|dropped|avoided|kept|made)|this (?:version|rewrite|wording|question))\b.*", re.IGNORECASE | re.DOTALL)
+
+
 def _question_in(reply: str, original: str) -> str:
     """The question alone, without the words a model puts around it; empty if there is none.
 
@@ -315,6 +319,7 @@ def _question_in(reply: str, original: str) -> str:
         text = " ".join(paragraphs[0])
     else:
         return ""
+    text = _NOTE.sub("", text)
     preamble = _PREAMBLE.match(text)
     if preamble:
         text = text[preamble.end():]

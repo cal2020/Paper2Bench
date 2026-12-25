@@ -537,7 +537,7 @@ def limit_of(text, token):
     for name, pattern, trailing in (("upper", _UPPER, "less|fewer|younger|below|lower|under"),
                                     ("lower", _LOWER, "more|older|above|greater|higher|over|longer")):
         found = pattern.search(before)
-        if found and re.search(r"\b(?:no|not|never|none|without|nor)\b[^.;,]{0,28}$", before[:found.start()], re.I):
+        if found and re.search(r"\b(?:no|not|never|none|without|nor|cannot|can['’]t)\b[^.;,]{0,28}$", before[:found.start()], re.I):
             return "lower" if name == "upper" else "upper"     # "no venue with fewer than 5"
         if found or re.match(rf"\s?%?\s*(?:\w+\s+)?or (?:{trailing})\b", after, re.I):
             return name
@@ -555,8 +555,13 @@ _NEGATION = re.compile(rf"\b(?:{_DENIES}|{_REMOVES})\b", re.I)
 
 
 def denies(text):
-    """Whether a passage states a logical "no": "no", "not", "never", "without"."""
-    return bool(_DENIAL.search(_NOT_NEGATION.sub(" ", same_length_text(text))))
+    """Whether a passage states a logical "no": "no", "not", "never", "without".
+
+    A condition is not a prohibition: "halve the rate when the error has not
+    improved" rules nothing out.
+    """
+    main = re.split(r"\b(?:when|if|unless|until|while|because|after|before|once)\b", same_length_text(text), maxsplit=1, flags=re.I)[0]
+    return bool(_DENIAL.search(_NOT_NEGATION.sub(" ", main)))
 
 
 def is_negated(text):

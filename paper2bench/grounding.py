@@ -455,7 +455,12 @@ def _anchors(requirement, view, *, confirmed=True):
             numbers.append(_Wanted(token, names, explicit, unit_of(tokens, position), limit_of(requirement["text"], token)))
     operators = functions(spelled_out)
     words = content_terms(spelled_out) - operators
-    needed = operators | metric_names(tokens) | _defined(tokens, content_terms(tokens), view.acronyms)
+    defined = _defined(tokens, content_terms(tokens), view.acronyms)
+    measures = metric_names(tokens)
+    for short, long in view.acronyms.items():
+        if "term:" + short in defined:
+            measures -= metric_names(lex(long).tokens)      # "QWK" already stands for its kappa.
+    needed = operators | measures | defined
     proper = {norm: text for norm, text in proper_names(tokens, familiar=_FAMILIAR).items()
               if norm not in view.acronyms and not metric_names([token for token in tokens if token.norm == norm])}
     if confirmed:

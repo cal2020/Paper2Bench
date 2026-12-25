@@ -19,6 +19,7 @@ import pytest
 from paper2bench import __version__, api, cli  # api first: it binds the steps that the tests replace.
 from paper2bench.bundles import atomic_json
 from paper2bench.evidence import index_text
+from paper2bench.instruction_generator import render_instruction
 from paper2bench.journal import RunJournal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +121,15 @@ def test_commands_named_in_prose_exist():
             assert name in commands, f"{path.relative_to(ROOT)} names an unknown command: {name}"
             known = {option for action in commands[name]._actions for option in action.option_strings}
             assert set(re.findall(r"(?<!\S)--[a-z-]+", rest)) <= known, f"{path.relative_to(ROOT)}: paper2bench {name}{rest}"
+
+
+def test_the_readme_uses_the_words_of_the_program(run):
+    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    [codes] = re.findall(r"Exit codes: .*", run("--help")[1])
+    assert codes in readme and "`PAPER2BENCH_TRACEBACK=1`" in readme
+    task = {"research_question": "Q", "datasets": [{"name": "D", "loader": "load()", "loader_checked": False}]}
+    [label] = re.findall(r"(?m)^- D: D  (\[.*\])$", render_instruction(task))
+    assert f"labelled `{label}`" in readme
 
 
 # -- help and version ------------------------------------------------------------------------

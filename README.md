@@ -234,6 +234,11 @@ The two workflows are independent — you can use either on its own.
 | `specextract` | Extract 7-component paper specification |
 | `generate` | Generate benchmark variant instances from a paper spec |
 
+`paper2bench --help` lists the other commands, and `paper2bench COMMAND --help` the options of one.
+
+Exit codes: 0 success, 1 the check found problems, 2 wrong use or bad input. Set `PAPER2BENCH_TRACEBACK=1` for the
+full traceback.
+
 ---
 
 ## Usage guide
@@ -319,7 +324,8 @@ Every paper is auto-classified into one of three archetypes; the type drives bot
 All three schemas also include:
 
 - **`references`** — author-year citations get their own field so they aren't mis-extracted as fake synthetic datasets.
-- **HuggingFace loader validation** — any `source: huggingface` loader is checked against the Hub; missing repos are demoted to `source: unknown` (bypass with `--skip-hf-validation`).
+- **HuggingFace loader validation** — any `source: huggingface` loader is checked against the Hub; missing repos are demoted to `source: unknown`. A loader the Hub did not confirm is labelled `[loader not checked]` in
+  the instruction. With `--skip-hf-validation` nothing is looked up, and nothing is labelled.
 
 ### Checking a draft against its paper
 

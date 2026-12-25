@@ -160,6 +160,7 @@ const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 const plural = (count, one, many = one + "s") => `${whole.format(count)} ${count === 1 ? one : many}`;
 function el(tag, attributes, ...children) {
   const node = document.createElement(tag);
+  if (tag === "ul" || tag === "ol") node.setAttribute("role", "list");   /* Safari forgets it when the markers are hidden. */
   for (const [name, value] of Object.entries(attributes || {})) if (value !== null && value !== undefined && value !== false) node.setAttribute(name, value === true ? "" : String(value));
   node.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false && child !== ""));
   return node;
@@ -325,15 +326,6 @@ const offered = (run) => list(run.commands).filter((item) => item.command);
 /* The next step is the first command that does more than show this same run. */
 const stepOf = (run) => { const all = offered(run), step = all.find((item) => !(/^paper2bench status /.test(item.command) && String(item.command).includes(run.id))) || all[0]; return step ? [step] : []; };
 const commandsOf = (run, items) => el("div", { class: "cmds" }, items.map((item) => commandBox(String(item.label || "Run this"), item.command, `run ${short(run.id)}`)));
-function nextStep(run) {
-  const allowed = fact(run, "Attempts allowed"), used = list(run.attempts).length, parent = byId.get(run.parent);
-  const step = stepOf(run)[0], does = (verb) => Boolean(step) && String(step.command).startsWith(`paper2bench ${verb} `) && String(step.command).includes(run.id);
-  if (does("reconcile")) return "The job may still be running, so do this before you start it again.";
-  if (!run.attention || !does("resume")) return "";
-  if (parent && parent.kind === "scientific") return "This is one seed of a larger run. Seeds are not tried again one by one, so look at the larger run.";
-  if (isNumber(allowed) && used >= allowed) return `All ${plural(allowed, "attempt")} are used, so trying again will be refused. Start a new run instead.`;
-  return /try again/i.test(run.attention) ? "" : "Fix the cause, then try again.";
-}
 const errorOf = (run) => { const attempt = lastOf(list(run.attempts)); return attempt && attempt.error_type ? `Reported error: ${spelled(String(attempt.error_type))}.` : ""; };
 
 /* Addresses: #run=ID opens a run, #state=, #kind= and #q= keep the choice across a reload. */
@@ -346,17 +338,22 @@ function address(run) {
 function remember() { try { history.replaceState(null, "", address()); } catch { /* The filter still works, it is only not kept. */ } }
 
 /* The list */
+/* Totals describe the whole record, also when the page holds only a part of it. The headline counts only what is on the page. */
 const totalOf = (name, own) => { const value = doc.totals ? doc.totals[name] : null; return Number.isInteger(value) && value > own ? value : own; };
 function answer() {
-  const total = totalOf("runs", runs.length), needy = totalOf("attention", runs.filter((run) => run.attention).length), active = totalOf("active", runs.filter((run) => run.active).length);
-  if (!total) return "No runs yet";
-  if (!runs.length) return total === 1 ? "The one run is not on this page" : `None of the ${whole.format(total)} runs is on this page`;
-  if (total === 1 && !needy && !active) return { "passed": "Your one run passed", "did-not-pass": "Your one run did not pass", "stopped": "Your one run was stopped" }[keyOf(runs[0])] || "Your one run finished";
-  if (needy) return total === 1 ? "Your one run needs you" : needy === total ? `All ${whole.format(total)} runs need you` : `${whole.format(needy)} of ${whole.format(total)} runs ${needy === 1 ? "needs" : "need"} you`;
-  if (active) return total === 1 ? "Your one run is still working" : `${plural(active, "run")} ${active === 1 ? "is" : "are"} still working`;
-  const finished = Math.max(runs.filter((run) => run.state === "succeeded").length, doc.totals && doc.totals.by_state && doc.totals.by_state.succeeded || 0);
-  if (finished === total) return `All ${whole.format(total)} runs finished`;
-  return "Nothing needs you, and nothing is running";
+  const count = runs.length, all = totalOf("runs", count) === count, needy = runs.filter((run) => run.attention).length, active = runs.filter((run) => run.active).length;
+  if (!count) return all ? "No runs yet" : "No runs are on this page";
+  const one = all ? "Your one run" : "The one run shown", these = all ? `${whole.format(count)} runs` : `${whole.format(count)} runs shown`;
+  if (needy) return count === 1 ? `${one} needs you` : needy === count ? `All ${these} need you` : `${whole.format(needy)} of ${all ? "" : "the "}${these} ${needy === 1 ? "needs" : "need"} you`;
+  if (active) return count === 1 ? `${one} is still working` : `${plural(active, "run")}${all ? "" : " shown"} ${active === 1 ? "is" : "are"} still working`;
+  if (count === 1) return `${one} ${{ "passed": "passed", "did-not-pass": "did not pass", "stopped": "was stopped" }[keyOf(runs[0])] || "finished"}`;
+  if (runs.every((run) => run.state === "succeeded")) return `All ${these} finished`;
+  return all ? "Nothing needs you, and nothing is running" : `None of the ${these} needs you`;
+}
+function partialText() {
+  const count = runs.length, total = totalOf("runs", count), needy = runs.filter((run) => run.attention).length, more = totalOf("attention", needy) - needy;
+  if (total === count) return "";
+  return `Showing ${whole.format(count)} of ${plural(total, "run")}. ${more ? `${whole.format(more)} that ${more === 1 ? "needs" : "need"} you ${more === 1 ? "is" : "are"} not on this page.` : "The others were left out when this page was made."}`;
 }
 function snapshotText() {
   const what = `This is a snapshot${doc.journal ? ` of the folder ${spelled(String(doc.journal))}` : ""}`;
@@ -373,8 +370,7 @@ function head() {
   tally = [...counts.values()].sort((a, b) => place(a.sign.key) - place(b.sign.key));
   $("tally").replaceChildren(...(runs.length > 1 ? tally.map(({ sign, count }) => el("li", null, signalNode(sign, el("b", null, whole.format(count)), ` ${sign.short}`))) : []));
   const total = totalOf("runs", runs.length);
-  $("partial").hidden = total === runs.length;
-  $("partial").textContent = `This page holds ${whole.format(runs.length)} of the ${plural(total, "run")}. The others were left out when it was made.`;
+  $("partial").textContent = partialText(); $("partial").hidden = total === runs.length;
   const still = runs.filter((run) => !run.attention && silence(run) >= 3600);
   $("quiet").hidden = !still.length;
   if (still.length === 1) $("quiet").replaceChildren(el("a", { href: address(still[0].id) }, el("bdi", null, taskName(still[0]))), ` is working, but it had recorded nothing for ${span(silence(still[0]))} when this snapshot was made. It may be stuck.`);
@@ -397,8 +393,7 @@ function needs() {
     el("div", { class: "need-top" }, signalNode(signal(run)), el("div", { class: "when" }, whenNode(run))),
     el("div", null,
       el("h3", null, el("a", { href: address(run.id) }, el("bdi", { class: "name" }, taskName(run))), " ", el("span", { class: "muted" }, el("bdi", null, [fact(run, "Task") ? kindName(run.kind) : "", seedText(run)].filter(Boolean).join(", ")))),
-      el("p", null, el("bdi", null, String(run.attention)), " ", errorOf(run)),
-      nextStep(run) ? el("p", null, nextStep(run)) : null, commandsOf(run, stepOf(run))))));
+      el("p", null, el("bdi", null, String(run.attention))), errorOf(run) ? el("p", { class: "muted small" }, errorOf(run)) : null, commandsOf(run, stepOf(run))))));
   $("needs-more").hidden = needy.length <= NEEDS_SHOWN;
   $("needs-more").replaceChildren(el("a", { class: "back", href: "#state=needs-you" }, `See all ${whole.format(needy.length)} runs that need you`));
 }
@@ -453,8 +448,10 @@ function showRows() {
     board.append(chunk.body);
     if (!index) measure();
   });
+  for (const link of document.querySelectorAll("#needs-list h3 a")) link.setAttribute("href", address(new URLSearchParams(link.hash.slice(1)).get("run")));
   $("filters").hidden = runs.length === 1 && !filtered;
-  $("count-text").textContent = !filtered ? (runs.length === 1 ? "1 run" : `${plural(runs.length, "run")}, newest first`) : shown.length ? `Showing ${whole.format(shown.length)} of ${plural(runs.length, "run")}, newest first` : "No run matches this choice.";
+  const here = plural(runs.length, "run") + (totalOf("runs", runs.length) === runs.length ? "" : " on this page");
+  $("count-text").textContent = !filtered ? (runs.length === 1 ? here : `${here}, newest first`) : shown.length ? `Showing ${whole.format(shown.length)} of ${here}, newest first` : "No run matches this choice.";
   $("clear").hidden = !filtered; $("clear").textContent = runs.length === 1 ? "Show the one run" : `Show all ${whole.format(runs.length)} runs`;
   fill();
 }
@@ -483,10 +480,10 @@ const part = (title, ...children) => { const inside = children.flat().filter(Boo
 const pairs = (items) => el("dl", { class: "pairs" }, items.filter(Boolean).map(([label, ...value]) => el("div", null, el("dt", null, el("bdi", null, label)), el("dd", null, ...value))));
 function verdict(run) {
   const score = run.evaluation, key = keyOf(run), quiet = silence(run);
+  if (run.attention) return String(run.attention);
   if (key === "passed") return "It finished, and its result met the rule of its check.";
   if (key === "did-not-pass") return score.method_output === "inconclusive" || score.evaluation_status === "error" ? "It finished, but its output could not be scored. That is not a pass." : "It finished, but its result did not meet the rule of its check.";
   if (key === "not-scored") return "It finished. No check was recorded for it, so it neither passed nor failed one.";
-  if (run.attention) return String(run.attention);
   if (key === "stopped") return "You asked for this run to stop, and it stopped.";
   if (run.state === "cancellation_requested") return "You asked for this run to stop. It had not confirmed that when this snapshot was made.";
   if (key === "working") return quiet ? `It had recorded nothing for ${span(quiet)} when this snapshot was made. It may be stuck.` : run.state === "pending" ? "It was waiting to start when this snapshot was made." : "It was still working when this snapshot was made.";
@@ -533,17 +530,20 @@ function attempts(run) {
     return el("li", null, el("p", null, el("span", null, `Attempt ${index + 1}: `), signalNode(sign)), el("p", { class: "muted small" }, "Started ", stamp(attempt.created), took && !open ? `, took ${took}` : ""), why ? el("p", null, el("bdi", null, why)) : null);
   })));
 }
+const isSeed = (run, parent) => !parent || (parent.kind === "scientific" && run.kind === "execution");
 function family(run) {
-  const seeds = list(run.evaluation && run.evaluation.seeds), named = new Set(seeds.map((seed) => seed.run)), others = list(run.children).filter((id) => !named.has(id));
+  const seeds = list(run.evaluation && run.evaluation.seeds), named = new Set(seeds.map((seed) => seed.run)), rest = list(run.children).filter((id) => !named.has(id));
+  const more = rest.filter((id) => isSeed(byId.get(id) || { kind: "execution" }, run)), later = rest.filter((id) => !more.includes(id));
   const line = (label, id, status) => {
     const child = byId.get(id), sign = child ? signal(child) : signal({ state: status, evaluation: null });
     if (!child && status === "succeeded") sign.word = "Finished";
     if (!child && status === "not_run") sign.word = "Not run";
     const name = `${label}${id ? `${label ? ", " : ""}run ${short(id)}` : ""}`;
-    return el("li", null, child ? el("a", { href: address(id) }, el("bdi", null, name)) : el("bdi", null, name), signalNode(sign), child && scoreOf(child) ? el("span", { class: "muted small" }, el("bdi", null, scoreOf(child))) : null, id && !child ? el("span", { class: "muted small" }, "Not in this snapshot") : null);
+    return el("li", null, child ? el("a", { href: address(id) }, el("bdi", null, name)) : el("bdi", null, name), child || status ? signalNode(sign) : null, child && scoreOf(child) ? el("span", { class: "muted small" }, el("bdi", null, scoreOf(child))) : null, id && !child ? el("span", { class: "muted small" }, "Not in this snapshot") : null);
   };
-  const rows = [...seeds.map((seed) => line(`Seed ${seed.seed ?? "not recorded"}`, seed.run, seed.status)), ...others.map((id) => { const child = byId.get(id); return line(child && seedText(child) ? `Seed ${fact(child, "Seed")}` : "", id, null); })];
-  return rows.length ? part(seeds.length ? "Seeds" : "Child runs", el("ul", { class: "kids" }, rows)) : null;
+  const known = (id) => { const child = byId.get(id); return line(child && seedText(child) ? `Seed ${fact(child, "Seed")}` : "", id, null); };
+  const rows = [...seeds.map((seed) => line(`Seed ${seed.seed ?? "not recorded"}`, seed.run, seed.status)), ...more.map(known)];
+  return [rows.length ? part("Seeds", el("ul", { class: "kids" }, rows)) : null, later.length ? part("Later runs", el("p", null, "Started from this one."), el("ul", { class: "kids" }, later.map(known))) : null];
 }
 const PLAIN = new Set(["attempt_id", "idempotency_key", "key", "parent_run"]), EVENTS_SHOWN = 100;
 function timeline(run) {
@@ -580,10 +580,10 @@ function runPage(run) {
   const facts = [["Run ID", el("code", null, spelled(String(run.id)))], ["Kind", kindName(run.kind)], ["Created", stamp(run.created)], ["Last change", stamp(run.updated)], lengthOf(run) ? ["How long", `${lengthOf(run)}${run.active ? " so far" : ""}`] : null,
     ...list(run.facts).map((item) => [String(item.label ?? "Not named"), el("bdi", null, item.value === null || item.value === undefined ? "Not recorded" : spelled(String(item.value)))])];
   return [el("div", { class: "title" }, el("h1", { id: "run-title", tabindex: "-1" }, el("bdi", null, taskName(run)), seedText(run) ? `, ${seedText(run)}` : ""), signalNode(sign),
-      el("p", { class: "verdict" }, el("bdi", null, verdict(run)), run.attention && errorOf(run) ? ` ${errorOf(run)}` : "", nextStep(run) ? ` ${nextStep(run)}` : ""),
-      run.parent ? el("p", null, "Part of ", parent ? el("a", { class: "back", href: address(run.parent) }, el("bdi", null, `${taskName(parent)}, run ${short(run.parent)}`)) : el("bdi", null, `run ${short(run.parent)}, which is not in this snapshot`)) : null),
+      el("p", { class: "verdict" }, el("bdi", null, verdict(run))), run.attention && errorOf(run) ? el("p", { class: "muted small" }, errorOf(run)) : null,
+      run.parent ? el("p", null, isSeed(run, parent) ? "Part of " : "Started from ", parent ? el("a", { class: "back", href: address(run.parent) }, el("bdi", null, `${taskName(parent)}, run ${short(run.parent)}`)) : el("bdi", null, `run ${short(run.parent)}, which is not in this snapshot`)) : null),
     commands.length ? part("Commands", commandsOf(run, commands)) : null, result(run),
-    budget(run), attempts(run), family(run), timeline(run), part("Facts", pairs(facts))].filter(Boolean);
+    budget(run), attempts(run), ...family(run), timeline(run), part("Facts", pairs(facts))].filter(Boolean);
 }
 const missing = (id) => [el("div", { class: "title" }, el("h1", { id: "run-title", tabindex: "-1" }, "This run is not in the snapshot"), el("p", { class: "verdict" }, "The address names run ", el("code", null, spelled(id)), ". It may be newer than this page, or in another folder.")),
   part("Next", el("div", { class: "cmds" }, commandBox("Make a new snapshot", renew())))];
@@ -669,12 +669,12 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   <noscript><p>This page needs JavaScript to show the runs. The command <code>paper2bench status --run RUN_ID</code> prints the same record for one run.</p></noscript>
   <div id="list" hidden>
     <div class="lead">
-      <div><h1 id="answer" tabindex="-1">Reading the runs</h1><ul class="tally" id="tally"></ul><p class="quiet" id="partial" hidden></p><p class="quiet" id="quiet" hidden></p></div>
+      <div><h1 id="answer" tabindex="-1">Reading the runs</h1><ul class="tally" id="tally" role="list"></ul><p class="quiet" id="partial" hidden></p><p class="quiet" id="quiet" hidden></p></div>
       <div class="made"><p id="made-when"></p><div id="made-how"></div></div>
     </div>
     <section class="block" id="needs" aria-labelledby="needs-title" hidden>
       <h2 id="needs-title">What needs you</h2>
-      <ol class="needs" id="needs-list"></ol>
+      <ol class="needs" id="needs-list" role="list"></ol>
       <p class="more" id="needs-more" hidden></p>
     </section>
     <section class="block" id="runs" aria-labelledby="runs-title" hidden>

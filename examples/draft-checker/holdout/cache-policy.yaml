@@ -1,0 +1,114 @@
+id: cache-policy
+synthetic: true
+research_question: "Does an admission filter improve the hit rate of a small key-value cache under skewed load?"
+source: |
+  --- Page 1 ---
+  Think Before You Cache: Admission Filters for Small Caches
+
+  ABSTRACT
+  Small caches waste space on objects that are requested once. We add an admission filter.
+
+  1 DESIGN
+  FilterCache keeps a count-min sketch of recent requests. A new object enters the cache only if its
+  estimated count exceeds that of the object it would evict. The sketch uses 4 hash functions and
+  is halved after every 10 million requests. Eviction itself follows least recently used (LRU) order.
+
+  2 WORKLOADS
+  We replay two production traces, W1 with 58 million requests and W2 with 112 million requests, and
+  a synthetic trace whose keys follow a Zipf distribution with skew 0.9. The first 20% of each trace
+  warms the cache and is not measured.
+  --- Page 2 ---
+  3 SETUP
+  The cache holds 1% of the distinct objects unless stated otherwise. Experiments run on a server with
+  32 cores and 128 GB of memory. We compare against plain LRU, FIFO and ARC. Every configuration
+  is run 5 times and we report the median.
+
+  4 METRICS
+  Hit rate is the fraction of requests served from the cache. We also measure throughput in requests
+  per second and the 99th percentile latency in microseconds.
+
+  5 RESULTS
+  FilterCache raises the hit rate on W1 from 41.7% to 49.3% compared with LRU (Figure 4). Throughput
+  drops by 3%. Table 2 lists all traces and Table 1 the server. Figures 1 to 3 describe the design.
+requirements:
+  - {id: admission, kind: method, critical: true, text: "Admit a new object only if its estimated count exceeds that of the object it would evict", quote: "A new object enters the cache only if its\nestimated count exceeds that of the object it would evict."}
+  - {id: sketch, kind: hyperparameter, critical: true, text: "The count-min sketch uses 4 hash functions and is halved after every 10 million requests", quote: "The sketch uses 4 hash functions and\nis halved after every 10 million requests."}
+  - {id: eviction, kind: method, critical: true, text: "Evict in least recently used (LRU) order", quote: "Eviction itself follows least recently used (LRU) order."}
+  - {id: traces, kind: dataset, critical: true, text: "Replay W1 with 58 million requests and W2 with 112 million requests", quote: "W1 with 58 million requests and W2 with 112 million requests"}
+  - {id: zipf, kind: dataset, critical: true, text: "Use a synthetic trace with Zipf-distributed keys and skew 0.9", quote: "a synthetic trace whose keys follow a Zipf distribution with skew 0.9"}
+  - {id: warmup, kind: method, critical: true, text: "Use the first 20% of each trace to warm the cache and do not measure it", quote: "The first 20% of each trace\nwarms the cache and is not measured."}
+  - {id: size, kind: hyperparameter, critical: true, text: "The cache holds 1% of the distinct objects", quote: "The cache holds 1% of the distinct objects unless stated otherwise."}
+  - {id: baselines, kind: method, critical: true, text: "Compare against plain LRU, FIFO and ARC", quote: "We compare against plain LRU, FIFO and ARC."}
+  - {id: repeats, kind: hyperparameter, critical: true, text: "Run every configuration 5 times and report the median", quote: "Every configuration\nis run 5 times and we report the median."}
+  - {id: hit-rate, kind: metric, critical: true, text: "Hit rate is the fraction of requests served from the cache", quote: "Hit rate is the fraction of requests served from the cache."}
+  - {id: latency, kind: metric, critical: false, text: "Measure 99th percentile latency in microseconds", quote: "the 99th percentile latency in microseconds"}
+  - {id: gain, kind: result, critical: true, text: "FilterCache raises the hit rate on W1 from 41.7% to 49.3%", quote: "FilterCache raises the hit rate on W1 from 41.7% to 49.3%"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: cache_policy
+      paper_type: novel_architecture
+      research_question: "Does an admission filter improve the hit rate of a small key-value cache under skewed load?"
+      proposed_method:
+        name: FilterCache
+        summary: A small cache with an admission filter that estimates how often objects are requested.
+        key_components:
+          - Count-min sketch of recent requests
+          - Admission test against the eviction candidate
+          - LRU eviction
+      baselines: [LRU, FIFO, ARC]
+      datasets:
+        - name: Zipf trace
+          source: synthetic
+          description: Requests whose keys follow a skewed Zipf distribution.
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Implement FilterCache**
+         - Keep a count-min sketch with 4 hash functions. Halve all counters after every 10 million requests.
+         - Admit a new object only if its estimated count is higher than the estimated count of the object it would evict.
+         - Evict in least-recently-used order.
+
+      2. **Workloads**
+         - Replay W1 (58 million requests) and W2 (112 million requests).
+         - Generate a synthetic trace with Zipf-distributed keys, skew 0.9.
+         - Use the first 20% of every trace only to warm the cache; do not measure it.
+
+      3. **Comparison**
+         - Baselines: plain LRU, FIFO, ARC.
+         - Cache size: 1% of the distinct objects.
+         - 5 runs per configuration; report the median.
+         - **Correspondence**: Figure 4, Table 2.
+
+      ## Evaluation Details
+      - Hit rate: the fraction of requests served from the cache.
+      - Throughput in requests per second.
+      - 99th percentile latency in microseconds.
+  - name: faithful-dense
+    config: *config
+    plan: |
+      ## Experimental Design
+      **System.** FilterCache = LRU eviction + admission filter. The filter is a count-min sketch (4 hash functions) whose counters are halved every 10M requests. An incoming object is admitted only when its estimated count exceeds the count of the object that would be evicted for it.
+
+      **Traces.** W1: 58M requests. W2: 112M requests. Synthetic: Zipf keys, skew 0.9. The first 20% of a trace is warm-up and is left out of the measurements.
+
+      **Setup.** Cache capacity equals 1% of distinct objects. Compare with LRU, FIFO and ARC. Five runs per configuration, median reported. Hardware in the paper: 32 cores, 128 GB of memory (Table 1).
+
+      ## Evaluation Details
+      Primary: hit rate, i.e. requests served from the cache divided by all requests. Secondary: requests per second, and 99th percentile latency (microseconds).
+defects:
+  - {id: always-admit, type: altered_method, about: admission, replace: {plan: [["Admit a new object only if its estimated count is higher than the estimated count of the object it would evict.", "Admit every new object and update its estimated count."]]}}
+  - {id: inverted-admission, type: reversed_meaning, about: admission, replace: {plan: [["is higher than the estimated count of the object it would evict", "is lower than the estimated count of the object it would evict"]]}}
+  - {id: wrong-hashes, type: conflicting_value, about: sketch, replace: {plan: [["with 4 hash functions", "with 8 hash functions"]]}}
+  - {id: wrong-halving, type: conflicting_value, about: sketch, replace: {plan: [["after every 10 million requests", "after every 1 million requests"]]}}
+  - {id: lfu-eviction, type: altered_method, about: eviction, replace: {plan: [["Evict in least-recently-used order.", "Evict the least frequently used object."]]}}
+  - {id: measure-warmup, type: reversed_meaning, about: warmup, replace: {plan: [["Use the first 20% of every trace only to warm the cache; do not measure it.", "Start with an empty cache and measure the whole trace."]]}}
+  - {id: large-cache, type: conflicting_value, about: size, replace: {plan: [["Cache size: 1% of the distinct objects.", "Cache size: 10% of the distinct objects."]]}}
+  - {id: mean-of-runs, type: altered_metric, about: repeats, replace: {plan: [["5 runs per configuration; report the median.", "5 runs per configuration; report the mean."]]}}
+  - {id: missing-baseline, type: omitted, about: baselines, replace: {plan: [["Baselines: plain LRU, FIFO, ARC.", "Baseline: plain LRU."]], config: [["baselines", ["LRU"]]]}}
+  - {id: byte-hit-rate, type: altered_metric, about: hit-rate, replace: {plan: [["- Hit rate: the fraction of requests served from the cache.", "- Byte hit rate: the share of bytes served from the cache."]]}}
+  - {id: latency-unit, type: reversed_meaning, about: latency, replace: {plan: [["- 99th percentile latency in microseconds.", "- 99th percentile latency in milliseconds."]]}}
+  - {id: invented-figure, type: wrong_reference, replace: {plan: [["**Correspondence**: Figure 4, Table 2.", "**Correspondence**: Figure 9, Table 2."]]}}
+  - {id: invented-baseline, type: fabricated_name, replace: {config: [["baselines", ["LRU", "FIFO", "ARC", "TinyLFU"]]]}}
+  - {id: leaked-hit-rate, type: leaked_result, about: gain, replace: {config: [["proposed_method.summary", "A small cache with an admission filter that raises the hit rate on W1 from 41.7% to 49.3%."]]}}

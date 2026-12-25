@@ -1,0 +1,87 @@
+id: dye-kinetics
+synthetic: true
+research_question: "Does the bleaching of a food dye follow first-order kinetics over the tested temperatures?"
+source: |
+  --- Page 1 ---
+  Bleaching Kinetics of a Food Dye
+
+  Abstract. The loss of color of a food dye in dilute bleach was followed by absorbance.
+
+  1. Experimental
+  1.1. Solutions
+  Dye stock was diluted to 5.0 µM. Sodium hypochlorite was kept in large excess at 2.0 mM so that its
+  concentration stayed constant during a run. The pH was held at 9.2 with borate buffer.
+  1.2. Measurements
+  Absorbance at 630 nm was recorded every 2 s for 10 min in a cuvette with a path length of 1 cm.
+  Runs were carried out at 288, 298, 308 and 318 K with three replicates at each temperature. The
+  first 10 s of each run were discarded because of mixing.
+  --- Page 2 ---
+  1.3. Analysis
+  Absorbance was converted to concentration with the Beer-Lambert law. The pseudo-first-order rate
+  constant k is the negative slope of ln(c) against time, fitted by linear least squares to the data
+  up to 80% conversion. The activation energy follows from the slope of ln(k) against 1/T
+  (Arrhenius plot). Uncertainties are standard errors of the fit.
+
+  2. Results
+  Plots of ln(c) against time were linear at all temperatures (Fig. 1). The activation energy was
+  54.8 kJ/mol (Fig. 2). Table 1 lists the rate constants; k at 298 K was 0.0071 per second.
+requirements:
+  - {id: dye, kind: hyperparameter, critical: true, text: "Dilute the dye to 5.0 µM", quote: "Dye stock was diluted to 5.0 µM."}
+  - {id: excess, kind: method, critical: true, text: "Keep sodium hypochlorite in large excess at 2.0 mM", quote: "Sodium hypochlorite was kept in large excess at 2.0 mM"}
+  - {id: ph, kind: hyperparameter, critical: true, text: "Hold the pH at 9.2 with borate buffer", quote: "The pH was held at 9.2 with borate buffer."}
+  - {id: absorbance, kind: method, critical: true, text: "Record absorbance at 630 nm every 2 s for 10 min", quote: "Absorbance at 630 nm was recorded every 2 s for 10 min"}
+  - {id: temperatures, kind: hyperparameter, critical: true, text: "Run at 288, 298, 308 and 318 K with three replicates at each temperature", quote: "Runs were carried out at 288, 298, 308 and 318 K with three replicates at each temperature."}
+  - {id: mixing, kind: method, critical: true, text: "Discard the first 10 s of each run because of mixing", quote: "The\nfirst 10 s of each run were discarded because of mixing."}
+  - {id: rate, kind: metric, critical: true, text: "The rate constant k is the negative slope of ln(c) against time", quote: "The pseudo-first-order rate\nconstant k is the negative slope of ln(c) against time"}
+  - {id: range, kind: method, critical: true, text: "Fit by linear least squares to the data up to 80% conversion", quote: "fitted by linear least squares to the data\nup to 80% conversion"}
+  - {id: arrhenius, kind: method, critical: true, text: "Get the activation energy from the slope of ln(k) against 1/T", quote: "The activation energy follows from the slope of ln(k) against 1/T"}
+  - {id: energy, kind: result, critical: true, text: "The activation energy was 54.8 kJ/mol", quote: "The activation energy was\n54.8 kJ/mol"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: dye_kinetics
+      paper_type: empirical_study
+      research_question: "Does the bleaching of a food dye follow first-order kinetics over the tested temperatures?"
+      study_type: kinetics analysis
+      data_sources:
+        - name: Absorbance traces of the food dye
+          source: local
+          description: Absorbance against time for each run, with temperature and replicate number.
+      analytical_tools: [linear least squares]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Conditions**
+         - Dye at 5.0 µM; sodium hypochlorite in large excess at 2.0 mM; pH 9.2 (borate buffer).
+         - Temperatures: 288, 298, 308 and 318 K, three replicates each.
+      2. **Recording**
+         - Record absorbance at 630 nm every 2 s for 10 min.
+         - Discard the first 10 s of each run, which are affected by mixing.
+
+      ## Evaluation Details
+      - Convert absorbance to concentration with the Beer-Lambert law (path length 1 cm).
+      - Plot ln(c) against time. The rate constant k is the negative slope, fitted by linear least squares to the data up to 80% conversion.
+      - Plot ln(k) against 1/T; the slope gives the activation energy.
+      - Correspondence: Fig. 1, Fig. 2, Table 1.
+  - name: faithful-paragraph
+    config: *config
+    plan: |
+      ## Experimental Design
+      Prepare the dye at 5.0 µM in borate buffer at pH 9.2 and add sodium hypochlorite in large excess (2.0 mM), which keeps its concentration constant. Follow the reaction for 10 min by measuring absorbance at 630 nm every 2 s. Do this at four temperatures (288, 298, 308, 318 K) with 3 replicates per temperature. Because of mixing, ignore the first 10 s.
+
+      ## Evaluation Details
+      Use the Beer-Lambert law to turn absorbance into concentration c. For each run, regress ln(c) on time by linear least squares, using only data up to 80% conversion; the rate constant k is minus the slope. An Arrhenius plot of ln(k) against 1/T gives the activation energy from its slope.
+defects:
+  - {id: wrong-ph, type: conflicting_value, about: ph, replace: {plan: [["pH 9.2 (borate buffer)", "pH 7.4 (phosphate buffer)"]]}}
+  - {id: dye-unit, type: reversed_meaning, about: dye, replace: {plan: [["Dye at 5.0 µM", "Dye at 5.0 mM"]]}}
+  - {id: wrong-wavelength, type: conflicting_value, about: absorbance, replace: {plan: [["absorbance at 630 nm", "absorbance at 530 nm"]]}}
+  - {id: celsius, type: reversed_meaning, about: temperatures, replace: {plan: [["288, 298, 308 and 318 K", "15, 25, 35 and 45 K"]]}}
+  - {id: keep-mixing, type: reversed_meaning, about: mixing, replace: {plan: [["Discard the first 10 s of each run, which are affected by mixing.", "Keep the first 10 s of each run, including the mixing period."]]}}
+  - {id: lost-negative, type: reversed_meaning, about: rate, replace: {plan: [["The rate constant k is the negative slope,", "The rate constant k is the slope,"]]}}
+  - {id: raw-concentration, type: altered_method, about: rate, replace: {plan: [["Plot ln(c) against time.", "Plot c against time."]]}}
+  - {id: full-range, type: altered_method, about: range, replace: {plan: [["to the data up to 80% conversion", "to all data"]]}}
+  - {id: swapped-axes, type: reversed_meaning, about: arrhenius, replace: {plan: [["Plot ln(k) against 1/T; the slope gives the activation energy.", "Plot k against T; the slope gives the activation energy."]]}}
+  - {id: single-run, type: conflicting_value, about: temperatures, replace: {plan: [["three replicates each", "one replicate each"]]}}
+  - {id: invented-catalyst, type: fabricated_value, replace: {plan: [["pH 9.2 (borate buffer).", "pH 9.2 (borate buffer), with 0.15 M sodium chloride."]]}}
+  - {id: leaked-energy, type: leaked_result, about: energy, replace: {config: [["data_sources.0.description", "Absorbance against time for each run; the activation energy was 54.8 kJ/mol."]]}}

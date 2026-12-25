@@ -1,0 +1,107 @@
+id: recall-spacing
+synthetic: true
+research_question: "Does spacing practice sessions apart improve recall of foreign vocabulary?"
+source: |
+  --- Page 1 ---
+  Spacing Practice for Vocabulary: An Online Experiment
+
+  Abstract
+  We test how the gap between two practice sessions affects later recall of Swahili words.
+
+  1 Introduction
+  Spaced practice often beats massed practice, but the best gap is debated.
+
+  2 Methods
+  2.1 Participants
+  One hundred and sixty adults took part online and were paid 12 dollars. We excluded anyone who
+  reported knowing Swahili. Participants gave informed consent.
+  2.2 Materials
+  The study list had 40 Swahili-English word pairs of medium difficulty taken from published norms.
+  2.3 Design
+  The gap between the two practice sessions was manipulated between participants: 0, 1, 7 or 21 days.
+  The final test always took place 35 days after the second session.
+  2.4 Procedure
+  In each session every pair was shown for 8 seconds, followed by two rounds of cued recall with
+  feedback. In the final test the Swahili word was the cue and the English word had to be typed.
+  No feedback was given in the final test. Pairs appeared in a new random order in every round.
+  --- Page 2 ---
+  2.5 Scoring and analysis
+  Answers were scored as correct if they matched the target or a listed synonym, ignoring case and
+  minor spelling errors. The dependent variable is the proportion of the 40 pairs recalled in the
+  final test. We fitted a logistic mixed-effects model with gap as a fixed effect and random
+  intercepts for participants and items. Participants who missed a session were replaced.
+
+  3 Results
+  Final recall was 38% with no gap, 51% after 1 day, 63% after 7 days and 58% after 21 days.
+  Figure 1 shows the design and Figure 2 the recall curve. Table 1 lists the model estimates.
+requirements:
+  - {id: exclusion, kind: dataset, critical: true, text: "Exclude anyone who reports knowing Swahili", quote: "We excluded anyone who\nreported knowing Swahili."}
+  - {id: materials, kind: dataset, critical: true, text: "Use 40 Swahili-English word pairs of medium difficulty from published norms", quote: "The study list had 40 Swahili-English word pairs of medium difficulty taken from published norms."}
+  - {id: gaps, kind: method, critical: true, text: "Manipulate the gap between the two practice sessions between participants: 0, 1, 7 or 21 days", quote: "The gap between the two practice sessions was manipulated between participants: 0, 1, 7 or 21 days."}
+  - {id: delay, kind: hyperparameter, critical: true, text: "Give the final test 35 days after the second session", quote: "The final test always took place 35 days after the second session."}
+  - {id: exposure, kind: method, critical: true, text: "Show every pair for 8 seconds, followed by two rounds of cued recall with feedback", quote: "every pair was shown for 8 seconds, followed by two rounds of cued recall with\nfeedback"}
+  - {id: direction, kind: method, critical: true, text: "In the final test the Swahili word is the cue and the English word is typed", quote: "In the final test the Swahili word was the cue and the English word had to be typed."}
+  - {id: no-feedback, kind: constraint, critical: true, text: "Give no feedback in the final test", quote: "No feedback was given in the final test."}
+  - {id: order, kind: method, critical: true, text: "Show pairs in a new random order in every round", quote: "Pairs appeared in a new random order in every round."}
+  - {id: scoring, kind: metric, critical: true, text: "Score an answer as correct if it matches the target or a listed synonym, ignoring case and minor spelling errors", quote: "Answers were scored as correct if they matched the target or a listed synonym, ignoring case and\nminor spelling errors."}
+  - {id: model, kind: method, critical: true, text: "Fit a logistic mixed-effects model with gap as a fixed effect and random intercepts for participants and items", quote: "We fitted a logistic mixed-effects model with gap as a fixed effect and random\nintercepts for participants and items."}
+  - {id: finding, kind: result, critical: true, text: "Final recall was 38% with no gap and 63% after 7 days", quote: "Final recall was 38% with no gap, 51% after 1 day, 63% after 7 days"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: recall_spacing
+      paper_type: empirical_study
+      research_question: "Does spacing practice sessions apart improve recall of foreign vocabulary?"
+      study_type: online experiment
+      data_sources:
+        - name: Swahili-English word pairs
+          source: unknown
+          description: Vocabulary pairs of medium difficulty taken from published norms.
+      analytical_tools: [logistic mixed-effects model]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Sample and materials**
+         - Recruit adults online. Exclude anyone who reports knowing Swahili.
+         - Use 40 Swahili-English word pairs of medium difficulty, taken from published norms.
+
+      2. **Manipulation**
+         - The gap between the two practice sessions varies between participants and is 0, 1, 7 or 21 days.
+         - Hold the final test 35 days after the second session for everyone.
+
+      3. **Practice sessions**
+         - Show each pair for 8 seconds, then run two rounds of cued recall with feedback.
+         - Draw a new random order of the pairs in every round.
+
+      4. **Final test**
+         - Present the Swahili word as the cue; participants type the English word. Give no feedback.
+
+      ## Evaluation Details
+      - Count an answer as correct if it matches the target or a listed synonym. Ignore case and minor spelling errors.
+      - Dependent variable: proportion of the 40 pairs recalled in the final test.
+      - Analysis: logistic mixed-effects model with gap as a fixed effect and random intercepts for participants and items (Table 1).
+  - name: faithful-freeform
+    config: *config
+    plan: |
+      ## Experimental Design
+      Participants learn 40 Swahili-English pairs (medium difficulty, from published norms) in two practice sessions. The gap between those sessions is a between-participants factor with four levels: 0, 1, 7 and 21 days. People who already know Swahili may not take part.
+
+      Every session starts with one pass in which each pair stays on screen for 8 seconds. Two rounds of cued recall with feedback follow. Reshuffle the pairs before every round so that the order is random and new each time.
+
+      Thirty-five days after the second session, test all pairs: show the Swahili word as a cue and have the participant type its English translation, without any feedback.
+
+      ## Evaluation Details
+      An answer is correct when it equals the target or one of the listed synonyms; case and small spelling errors are ignored. Model correctness with a logistic mixed-effects regression, gap as fixed effect, random intercepts for participants and for items.
+defects:
+  - {id: wrong-gaps, type: conflicting_value, about: gaps, replace: {plan: [["is 0, 1, 7 or 21 days", "is 0, 2, 5 or 14 days"]]}}
+  - {id: within-subjects, type: altered_method, about: gaps, replace: {plan: [["varies between participants", "varies within participants"]]}}
+  - {id: short-delay, type: conflicting_value, about: delay, replace: {plan: [["Hold the final test 35 days after", "Hold the final test 7 days after"]]}}
+  - {id: feedback-at-test, type: reversed_meaning, about: no-feedback, replace: {plan: [["Give no feedback.", "Give feedback after each answer."]]}}
+  - {id: reversed-cue, type: reversed_meaning, about: direction, replace: {plan: [["Present the Swahili word as the cue; participants type the English word.", "Present the English word as the cue; participants type the Swahili word."]]}}
+  - {id: fixed-order, type: reversed_meaning, about: order, replace: {plan: [["Draw a new random order of the pairs in every round.", "Use the same fixed order of the pairs in every round."]]}}
+  - {id: strict-scoring, type: altered_metric, about: scoring, replace: {plan: [["Count an answer as correct if it matches the target or a listed synonym. Ignore case and minor spelling errors.", "Count an answer as correct only if it matches the target exactly."]]}}
+  - {id: anova, type: altered_method, about: model, replace: {plan: [["logistic mixed-effects model with gap as a fixed effect and random intercepts for participants and items (Table 1)", "one-way ANOVA on participant means (Table 1)"]]}}
+  - {id: include-speakers, type: reversed_meaning, about: exclusion, replace: {plan: [["Exclude anyone who reports knowing Swahili.", "Include people who already know Swahili."]]}}
+  - {id: long-exposure, type: reversed_meaning, about: exposure, replace: {plan: [["for 8 seconds", "for 8 minutes"]]}}
+  - {id: leaked-recall, type: leaked_result, about: finding, replace: {config: [["data_sources.0.description", "Vocabulary pairs. Final recall was 38% with no gap and 63% after 7 days."]]}}

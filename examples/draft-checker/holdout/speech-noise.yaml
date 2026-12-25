@@ -1,0 +1,125 @@
+id: speech-noise
+synthetic: true
+research_question: "Does training with added noise make a small speech recognizer more robust?"
+source: |
+  --- Page 1 ---
+  Noise in Training, Calm in Testing? Robust Speech Recognition on a Budget
+
+  Abstract
+  We study noise augmentation for a compact speech recognizer.
+
+  1 Introduction
+  Recognizers trained on clean speech fail in noisy rooms.
+
+  2 System
+  The acoustic model has eight conformer blocks with 256 units and 4 attention heads, 11 million
+  parameters in total. Inputs are 80 mel filterbank features computed with a 25 ms window and a 10 ms
+  shift. The model is trained with the CTC loss. We use SpecAugment in all conditions.
+
+  3 Data
+  Training uses the 100-hour clean subset of the OpenReads corpus. Noise comes from the RoomTone
+  collection, split into 700 training clips and 230 test clips so that no clip is used for both.
+  --- Page 2 ---
+  4 Augmentation
+  During training, noise is added to an utterance with probability 0.5 at a signal-to-noise ratio drawn
+  uniformly between 5 and 20 dB. The clean baseline sees no added noise.
+
+  5 Training
+  We train for 120 epochs with AdamW, a peak learning rate of 0.001, 5,000 warmup steps and a batch
+  of 64 utterances. The checkpoint with the lowest word error rate on the clean development set is
+  used for testing. No language model is applied.
+
+  6 Evaluation
+  Word error rate (WER) is measured on clean speech and at 0, 5 and 10 dB. Text is lowercased and
+  punctuation is removed before scoring. We report the average over three training seeds.
+
+  7 Results
+  At 5 dB the noise-trained model reaches a WER of 14.6% against 27.9% for the clean baseline
+  (Table 3). On clean speech the two are within 0.3 points. Tables 1 and 2 give details of the data.
+requirements:
+  - {id: architecture, kind: method, critical: true, text: "Use eight conformer blocks with 256 units and 4 attention heads", quote: "eight conformer blocks with 256 units and 4 attention heads"}
+  - {id: features, kind: method, critical: true, text: "Use 80 mel filterbank features with a 25 ms window and a 10 ms shift", quote: "Inputs are 80 mel filterbank features computed with a 25 ms window and a 10 ms\nshift."}
+  - {id: loss, kind: method, critical: true, text: "Train with the CTC loss", quote: "The model is trained with the CTC loss."}
+  - {id: corpus, kind: dataset, critical: true, text: "Train on the 100-hour clean subset of OpenReads", quote: "Training uses the 100-hour clean subset of the OpenReads corpus."}
+  - {id: noise-split, kind: constraint, critical: true, text: "Split RoomTone into 700 training clips and 230 test clips so that no clip is used for both", quote: "split into 700 training clips and 230 test clips so that no clip is used for both"}
+  - {id: augmentation, kind: method, critical: true, text: "Add noise with probability 0.5 at a signal-to-noise ratio drawn uniformly between 5 and 20 dB", quote: "noise is added to an utterance with probability 0.5 at a signal-to-noise ratio drawn\nuniformly between 5 and 20 dB"}
+  - {id: optimizer, kind: hyperparameter, critical: true, text: "Train for 120 epochs with AdamW, peak learning rate 0.001, 5,000 warmup steps and batches of 64", quote: "We train for 120 epochs with AdamW, a peak learning rate of 0.001, 5,000 warmup steps and a batch\nof 64 utterances."}
+  - {id: selection, kind: method, critical: true, text: "Test the checkpoint with the lowest word error rate on the clean development set", quote: "The checkpoint with the lowest word error rate on the clean development set is\nused for testing."}
+  - {id: no-lm, kind: constraint, critical: true, text: "Apply no language model", quote: "No language model is applied."}
+  - {id: wer, kind: metric, critical: true, text: "Measure word error rate (WER) on clean speech and at 0, 5 and 10 dB", quote: "Word error rate (WER) is measured on clean speech and at 0, 5 and 10 dB."}
+  - {id: normalization, kind: metric, critical: true, text: "Lowercase the text and remove punctuation before scoring", quote: "Text is lowercased and\npunctuation is removed before scoring."}
+  - {id: seeds, kind: hyperparameter, critical: true, text: "Report the average over three training seeds", quote: "We report the average over three training seeds."}
+  - {id: gain, kind: result, critical: true, text: "At 5 dB the noise-trained model reaches a WER of 14.6% against 27.9%", quote: "At 5 dB the noise-trained model reaches a WER of 14.6% against 27.9% for the clean baseline"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: speech_noise
+      paper_type: novel_architecture
+      research_question: "Does training with added noise make a small speech recognizer more robust?"
+      proposed_method:
+        name: Noise augmentation
+        summary: Mix recorded noise into training utterances so that a compact recognizer copes better with noisy speech.
+        key_components:
+          - Compact conformer acoustic model
+          - Random noise mixing during training
+      baselines: ["Clean baseline without added noise"]
+      datasets:
+        - name: OpenReads
+          source: unknown
+          description: Clean read speech with transcripts.
+        - name: RoomTone
+          source: unknown
+          description: Noise recordings, split into training and test clips.
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Model**
+         - Eight conformer blocks, 256 units, 4 attention heads.
+         - Input: 80 mel filterbank features, 25 ms window, 10 ms shift.
+         - Loss: CTC. Apply SpecAugment in every condition.
+
+      2. **Data**
+         - Train on the 100-hour clean subset of OpenReads.
+         - Split RoomTone into 700 training clips and 230 test clips. No clip may appear in both.
+
+      3. **Noise condition**
+         - Add noise to an utterance with probability 0.5. Draw the signal-to-noise ratio uniformly between 5 and 20 dB.
+         - The clean baseline gets no added noise.
+
+      4. **Training**
+         - AdamW, peak learning rate 0.001, 5,000 warmup steps, batch of 64 utterances, 120 epochs.
+         - Test the checkpoint with the lowest word error rate on the clean development set.
+         - Do not apply a language model.
+
+      ## Evaluation Details
+      - Word error rate on clean speech and at 0, 5 and 10 dB (Table 3).
+      - Lowercase the text and remove punctuation before scoring.
+      - Average over three training seeds.
+  - name: faithful-summary
+    config: *config
+    plan: |
+      ## Experimental Design
+      Compare two training recipes for the same compact recognizer: clean training, and training with added RoomTone noise. In the noisy recipe each utterance has a 50% chance of being mixed with a noise clip, at an SNR sampled uniformly from 5 to 20 dB. Use the 700 training clips for this and reserve the other 230 clips for testing; the two sets must not overlap.
+
+      Architecture: 8 conformer blocks (256 units, 4 heads) trained with CTC on 80-dimensional mel filterbanks (25 ms windows, 10 ms shift). SpecAugment is on in both recipes. Training data: the 100-hour clean subset of OpenReads.
+
+      Optimisation: 120 epochs of AdamW, batch size 64, 5000 warmup steps, peak learning rate 1e-3. Keep the checkpoint that has the lowest WER on the clean development set. Decode without a language model.
+
+      ## Evaluation Details
+      Report WER for clean speech and for speech at 0, 5 and 10 dB, averaged over 3 seeds. Lowercase everything and strip punctuation first.
+defects:
+  - {id: fewer-blocks, type: conflicting_value, about: architecture, replace: {plan: [["Eight conformer blocks", "Twelve conformer blocks"]]}}
+  - {id: window-shift-swap, type: conflicting_value, about: features, replace: {plan: [["25 ms window, 10 ms shift", "10 ms window, 25 ms shift"]]}}
+  - {id: attention-loss, type: altered_method, about: loss, replace: {plan: [["- Loss: CTC.", "- Loss: cross-entropy with an attention decoder."]]}}
+  - {id: shared-clips, type: reversed_meaning, about: noise-split, replace: {plan: [["No clip may appear in both.", "Clips may appear in both."]]}}
+  - {id: always-noise, type: conflicting_value, about: augmentation, replace: {plan: [["with probability 0.5", "with probability 1.0"]]}}
+  - {id: wrong-snr, type: conflicting_value, about: augmentation, replace: {plan: [["uniformly between 5 and 20 dB", "uniformly between -5 and 10 dB"]]}}
+  - {id: test-selection, type: altered_method, about: selection, replace: {plan: [["on the clean development set", "on the noisy test set"]]}}
+  - {id: with-lm, type: reversed_meaning, about: no-lm, replace: {plan: [["Do not apply a language model.", "Rescore the output with a language model."]]}}
+  - {id: accuracy-metric, type: altered_metric, about: wer, replace: {plan: [["- Word error rate on clean speech", "- Sentence accuracy on clean speech"]]}}
+  - {id: raw-text, type: omitted, about: normalization, replace: {plan: [["- Lowercase the text and remove punctuation before scoring.\n", ""]]}}
+  - {id: best-seed, type: altered_metric, about: seeds, replace: {plan: [["- Average over three training seeds.", "- Report the best of three training seeds."]]}}
+  - {id: invented-corpus, type: fabricated_name, replace: {config: [["datasets.1.name", "MUSAN"]]}}
+  - {id: invented-decay, type: fabricated_value, replace: {plan: [["batch of 64 utterances, 120 epochs", "batch of 64 utterances, weight decay 0.05, 120 epochs"]]}}
+  - {id: leaked-wer, type: leaked_result, about: gain, replace: {config: [["datasets.1.description", "Noise recordings. At 5 dB the noise-trained model reaches a WER of 14.6% against 27.9% for the clean baseline."]]}}

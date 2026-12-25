@@ -62,17 +62,18 @@ _TOOLS = frozenset("""Python PyTorch TensorFlow Docker GitHub HuggingFace Huggin
  Euclidean Markov Monte Carlo Boolean Cartesian Fourier Laplace""".split())
 _PROTECTED_CONFIG = ("task_id", "paper_type", "research_question", "constraints", "budget_per_model", "api_key_var",
                      "resource_validation", "method_kind")
-# Kind of finding: (times right, times wrong, papers it was right on). Counted from six recorded runs on papers the
+# Kind of finding: (times right, times wrong, papers it was right on). Counted from seven recorded runs on papers the
 # checker had never seen; `scripts/measure_draft_checker.py --rounds` recounts it and a test keeps the two equal.
 # A kind that never came up in those runs is not listed.
 TRACK_RECORD = {
-    "result_leak": (38, 0, 21), "wrong_unit": (6, 0, 6), "unknown_reference": (5, 0, 5), "reversed_meaning:metric": (4, 0, 3),
-    "reversed_meaning:only_dropped": (4, 0, 4), "conflicting_value": (26, 2, 17), "incomplete_requirement:other_name": (1, 0, 1),
-    "unsupported_value": (40, 6, 19), "reversed_meaning:limit": (13, 3, 11), "incomplete_requirement:missing": (84, 27, 25),
-    "reversed_meaning:exchanged": (3, 1, 3), "reversed_meaning:opposite": (28, 10, 17), "unsupported_name": (6, 3, 5),
-    "reversed_meaning:denial": (20, 14, 15), "unsupported_name:in_text": (11, 8, 10), "omitted_requirement": (10, 8, 8),
-    "reversed_meaning:lost_clause": (8, 10, 5), "incomplete_requirement:wording": (18, 39, 13), "value_out_of_context": (7, 18, 4),
-    "unsupported_name:reworded": (4, 33, 4), "reversed_meaning:lost_detail": (0, 1, 0), "reversed_meaning:only_added": (0, 1, 0)}
+    "result_leak": (40, 0, 22), "wrong_unit": (7, 0, 7), "unknown_reference": (6, 0, 6), "reversed_meaning:metric": (4, 0, 3),
+    "conflicting_value": (29, 3, 19), "incomplete_requirement:other_name": (1, 0, 1), "reversed_meaning:traded": (1, 0, 1),
+    "reversed_meaning:limit": (14, 4, 12), "unsupported_value": (42, 14, 21), "reversed_meaning:exchanged": (3, 1, 3),
+    "reversed_meaning:opposite": (31, 13, 19), "incomplete_requirement:missing": (92, 42, 29), "unsupported_name": (6, 3, 5),
+    "unsupported_name:in_text": (13, 9, 12), "reversed_meaning:denial": (23, 18, 17), "reversed_meaning:only_dropped": (4, 4, 4),
+    "omitted_requirement": (10, 13, 8), "incomplete_requirement:wording": (21, 47, 15), "reversed_meaning:lost_clause": (8, 18, 5),
+    "value_out_of_context": (12, 42, 7), "unsupported_name:reworded": (4, 39, 4), "reversed_meaning:lost_detail": (0, 3, 0),
+    "reversed_meaning:only_added": (0, 2, 0), "unproven_requirement": (0, 3, 0)}
 LIMITATIONS = (
     "Checks compare numbers, names, references and wording; they do not prove that a method is described correctly.",
     "Only requirements that were extracted from the paper can be checked for omission.",

@@ -562,37 +562,71 @@ window.P2B_CHECKER_DEMO = {
   "independent": true,
   "current": false,
   "rounds": [
-   6
+   7
   ],
-  "papers": 5,
-  "planted": 70,
+  "papers": 4,
+  "planted": 56,
   "facts": {
-   "planted": 26,
-   "error": 15,
-   "warning": 5,
-   "missed": 6
+   "planted": 31,
+   "error": 6,
+   "warning": 9,
+   "missed": 16
   },
   "wording": {
-   "planted": 44,
+   "planted": 25,
    "error": 0,
-   "warning": 18,
-   "missed": 26
+   "warning": 9,
+   "missed": 16
   },
   "correct_plans": {
    "plain": {
-    "plans": 5,
+    "plans": 4,
     "blocked": 1,
     "false_errors": 1,
-    "warned": 4
+    "warned": 3
    },
    "loose": {
-    "plans": 10,
-    "blocked": 4,
-    "false_errors": 8,
-    "warned": 10
+    "plans": 8,
+    "blocked": 3,
+    "false_errors": 4,
+    "warned": 7
    }
   },
-  "earlier": [],
+  "earlier": [
+   {
+    "rounds": [
+     6
+    ],
+    "papers": 5,
+    "planted": 70,
+    "facts": {
+     "planted": 26,
+     "error": 15,
+     "warning": 5,
+     "missed": 6
+    },
+    "wording": {
+     "planted": 44,
+     "error": 0,
+     "warning": 18,
+     "missed": 26
+    },
+    "correct_plans": {
+     "plain": {
+      "plans": 5,
+      "blocked": 1,
+      "false_errors": 1,
+      "warned": 4
+     },
+     "loose": {
+      "plans": 10,
+      "blocked": 4,
+      "false_errors": 8,
+      "warned": 10
+     }
+    }
+   }
+  ],
   "others": {
    "rounds": [
     1,

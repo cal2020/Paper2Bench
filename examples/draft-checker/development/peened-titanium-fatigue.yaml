@@ -1,0 +1,165 @@
+id: peened-titanium-fatigue
+synthetic: true
+research_question: "Does shot peening the unmachined surface of laser-printed titanium bars raise their fatigue strength at ten million cycles?"
+source: |
+  --- Page 1 ---
+  Peening the As-Built Skin: High-Cycle Fatigue of Laser-Printed Titanium Bars
+
+  Abstract
+  Fatigue cracks in laser powder bed fused (LPBF) titanium mostly start at the rough as-built surface. We
+  test whether shot peening that surface, without machining it first, raises the fatigue strength at ten
+  million cycles.
+
+  1 Specimens
+  Sixty hourglass bars with a gauge diameter of 6 mm were printed upright in one build from Ti-6Al-4V
+  powder of 15 to 45 µm, with a layer thickness of 30 µm. While still on the base plate the bars were
+  stress relieved in argon at 800 °C for 2 h, and only then were they cut free by wire erosion. The gauge
+  section was left as built, neither machined nor polished. Thirty bars, drawn by lot, were shot peened and
+  the other thirty stayed unpeened; in each group 12 bars were used for the finite-life tests, 15 for the
+  staircase and 3 for residual stress.
+
+  2 Peening
+  The bars were peened after the stress relief, since an anneal following the peening would relax the
+  compressive layer. Cast steel shot of 0.3 mm was used at an Almen intensity of 0.20 mmA and a coverage of
+  200%, that is, for twice the time needed to reach full coverage.
+
+  3 Fatigue tests
+  All tests were axial, under load control, at a stress ratio of R = -1 and a frequency of 60 Hz, in air at
+  room temperature. The stress amplitude was computed from the smallest of three diameters measured along
+  the gauge of each bar and not from the nominal diameter. A test was stopped when the bar separated or, as
+  a run-out, after ten million cycles; a run-out was never tested again at a higher stress.
+  --- Page 2 ---
+  4 Finite life and staircase
+  The finite-life tests came first, at four stress amplitudes with three bars each, chosen so that the bars
+  failed between ten thousand and one million cycles. A Basquin line was fitted to them by least squares,
+  with the logarithm of life as the dependent variable. The staircase then started at the amplitude where
+  the line of the same group, extended, reaches ten million cycles, and moved in steps of 15 MPa, down after
+  a failure and up after a run-out. Mean and standard deviation of the fatigue strength were obtained with
+  the Dixon-Mood formulas, which use only the less frequent of the two events, failure or run-out.
+
+  5 Residual stress and fracture surfaces
+  Residual stress was measured by X-ray diffraction at the surface and, after electrolytic removal of
+  material, at depths of 50, 100 and 200 µm. Every fracture surface was examined in a scanning electron
+  microscope by an observer who was not told the group, and the origin was classed as surface or interior.
+
+  6 Results
+  Peening raised the fatigue strength at ten million cycles from 218 to 344 MPa (Table 2). The crack began
+  in the interior in 13 of 19 broken peened bars, but in only 1 of 20 unpeened ones. Table 1 lists the
+  peening settings, Figure 1 shows the S-N curves and Figure 2 the residual stress profiles.
+requirements:
+  - {id: bars, kind: dataset, critical: true, text: "Print sixty hourglass bars with a gauge diameter of 6 mm upright in one build from Ti-6Al-4V powder of 15 to 45 µm, with a layer thickness of 30 µm", quote: "Sixty hourglass bars with a gauge diameter of 6 mm were printed upright in one build from Ti-6Al-4V powder of 15 to 45 µm, with a layer thickness of 30 µm."}
+  - {id: relief, kind: method, critical: true, text: "Stress relieve the bars in argon at 800 °C for 2 h while they are still on the base plate, and cut them free by wire erosion only afterwards", quote: "While still on the base plate the bars were stress relieved in argon at 800 °C for 2 h, and only then were they cut free by wire erosion."}
+  - {id: skin, kind: constraint, critical: true, text: "Leave the gauge section as built, neither machined nor polished", quote: "The gauge section was left as built, neither machined nor polished."}
+  - {id: groups, kind: method, critical: true, text: "Draw thirty bars by lot for peening and leave the other thirty unpeened; in each group use 12 bars for the finite-life tests, 15 for the staircase and 3 for residual stress", quote: "Thirty bars, drawn by lot, were shot peened and the other thirty stayed unpeened; in each group 12 bars were used for the finite-life tests, 15 for the staircase and 3 for residual stress."}
+  - {id: order, kind: method, critical: true, text: "Peen after the stress relief, because an anneal following the peening would relax the compressive layer", quote: "The bars were peened after the stress relief, since an anneal following the peening would relax the compressive layer."}
+  - {id: peening, kind: hyperparameter, critical: true, text: "Use cast steel shot of 0.3 mm at an Almen intensity of 0.20 mmA and a coverage of 200%, twice the time needed to reach full coverage", quote: "Cast steel shot of 0.3 mm was used at an Almen intensity of 0.20 mmA and a coverage of 200%, that is, for twice the time needed to reach full coverage."}
+  - {id: loading, kind: hyperparameter, critical: true, text: "Test axially under load control at a stress ratio of R = -1 and 60 Hz, in air at room temperature", quote: "All tests were axial, under load control, at a stress ratio of R = -1 and a frequency of 60 Hz, in air at room temperature."}
+  - {id: diameter, kind: metric, critical: true, text: "Compute the stress amplitude from the smallest of three diameters measured along the gauge of each bar, not from the nominal diameter", quote: "The stress amplitude was computed from the smallest of three diameters measured along the gauge of each bar and not from the nominal diameter."}
+  - {id: runouts, kind: constraint, critical: true, text: "Stop a test when the bar separates or, as a run-out, after ten million cycles, and never test a run-out again at a higher stress", quote: "A test was stopped when the bar separated or, as a run-out, after ten million cycles; a run-out was never tested again at a higher stress."}
+  - {id: finite, kind: method, critical: true, text: "Run the finite-life tests first, at four stress amplitudes with three bars each, and fit a Basquin line by least squares with the logarithm of life as the dependent variable", quote: "The finite-life tests came first, at four stress amplitudes with three bars each, chosen so that the bars failed between ten thousand and one million cycles.", also: "A Basquin line was fitted to them by least squares, with the logarithm of life as the dependent variable."}
+  - {id: staircase, kind: method, critical: true, text: "Start the staircase at the amplitude where the extended line of the same group reaches ten million cycles and move in steps of 15 MPa, down after a failure and up after a run-out", quote: "The staircase then started at the amplitude where the line of the same group, extended, reaches ten million cycles, and moved in steps of 15 MPa, down after a failure and up after a run-out."}
+  - {id: dixon-mood, kind: metric, critical: true, text: "Obtain mean and standard deviation of the fatigue strength with the Dixon-Mood formulas, which use only the less frequent of the two events", quote: "Mean and standard deviation of the fatigue strength were obtained with the Dixon-Mood formulas, which use only the less frequent of the two events, failure or run-out."}
+  - {id: strength, kind: result, critical: true, text: "Peening raised the fatigue strength at ten million cycles from 218 to 344 MPa", quote: "Peening raised the fatigue strength at ten million cycles from 218 to 344 MPa (Table 2)."}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: peened_titanium_fatigue
+      paper_type: empirical_study
+      research_question: "Does shot peening the unmachined surface of laser-printed titanium bars raise their fatigue strength at ten million cycles?"
+      study_type: randomized laboratory experiment
+      data_sources:
+        - {name: Fatigue test log, source: unknown, description: "One row per bar with group, measured diameters, stress amplitude, cycles and whether the bar broke or ran out."}
+        - {name: Surface measurements, source: unknown, description: Residual stress by depth and the crack origin seen on each fracture surface.}
+      analytical_tools: [Basquin regression, Dixon-Mood evaluation]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Print and prepare the bars**
+         - Print sixty hourglass bars of Ti-6Al-4V with a gauge diameter of 6 mm, upright and in one build. The powder is 15 to 45 µm and the layer thickness 30 µm.
+         - Stress relieve the bars in argon at 800 °C for 2 h while they are still on the base plate. Cut them free by wire erosion afterwards.
+         - Leave the gauge section as built. Do not machine or polish it.
+
+      2. **Form two groups**
+         - Draw thirty bars by lot for shot peening. The other thirty stay unpeened.
+         - In each group, use 12 bars for the finite-life tests, 15 for the staircase and 3 for residual stress.
+
+      3. **Peen one group**
+         - Peen after the stress relief, because an anneal after the peening would relax the compressive layer.
+         - Use cast steel shot of 0.3 mm at an Almen intensity of 0.20 mmA. Coverage is 200%, which means twice the time needed to reach full coverage.
+
+      4. **Fatigue tests**
+         - Load the bars axially under load control at a stress ratio of R = -1 and 60 Hz, in air at room temperature.
+         - Measure three diameters along the gauge of each bar and compute the stress amplitude from the smallest one, not from the nominal diameter.
+         - Stop a test when the bar separates, or after ten million cycles as a run-out. Never test a run-out again at a higher stress.
+         - Run the finite-life tests first: four stress amplitudes with three bars each, chosen so that the bars fail between ten thousand and one million cycles.
+         - Then run the staircase. Start at the amplitude where the extended finite-life line of the same group reaches ten million cycles. Move one step of 15 MPa down after a failure and one step up after a run-out.
+
+      5. **Residual stress and fracture surfaces**
+         - Measure residual stress by X-ray diffraction at the surface and at depths of 50, 100 and 200 µm, removing the material electrolytically.
+         - Examine every fracture surface in a scanning electron microscope and class the crack origin as surface or interior. The observer is not told the group.
+
+      ## Evaluation Details
+      - Fit a Basquin line to the finite-life tests of each group by least squares, with the logarithm of life as the dependent variable.
+      - Compute the mean and standard deviation of the fatigue strength with the Dixon-Mood formulas, using only the less frequent of the two events, failure or run-out.
+      - Compare the fatigue strength at ten million cycles of peened and unpeened bars, as in Table 2.
+      - Plot the residual stress profiles as in Figure 2.
+  - name: faithful-labmate
+    config: *config
+    plan: |
+      ## Experimental Design
+      What we want is one number per group, the stress a printed bar survives for ten million cycles, once with peening and once without. The rough printed skin stays on throughout, so nobody takes a lathe or polishing paper to the gauge.
+
+      Bars first. Sixty of them, hourglass, 6 mm at the waist, Ti-6Al-4V, all standing in the same build, 30 micron layers, 15-45 micron powder. The whole plate goes into the argon furnace for two hours at 800 °C with the bars still attached; wire erosion comes after that. Then draw lots: half get peened, half don't. Peening has to wait until the furnace is done, otherwise the heat undoes the compressive layer we are paying for. Shot is cast steel, 0.3 mm, Almen 0.20 mmA, and we blast for double the time that full coverage takes (200%).
+
+      Out of each thirty, a dozen go to finite life, fifteen to the staircase, and the last three are for residual stress (XRD at the surface, then at 50, 100 and 200 microns, etching down electrolytically in between).
+
+      Machine settings never change: axial, load control, fully reversed (R = -1), 60 Hz, lab air, no heating. For the stress, mike the gauge in three places and take the thinnest reading, since the drawing's 6 mm is not what the printer delivers. Ten million cycles without breaking counts as a run-out and that bar is finished, it does not go back in at a higher load.
+
+      Finite life goes before the staircase because the staircase needs it. Four amplitudes, three bars at each, aimed at lives somewhere between 1e4 and 1e6. Draw the Basquin line, extend it to 1e7 and start that group's staircase there. A break sends the next bar down 15 MPa, a run-out sends it up 15.
+
+      ## Evaluation Details
+      Basquin fit is ordinary least squares, regressing log life on log stress (life is the y variable, even though everybody plots it the other way round). Staircase goes through Dixon-Mood, so count breaks and run-outs and work with whichever there are fewer of; that gives the mean and the standard deviation. Fractography: every broken bar in the SEM, looked at by someone who hasn't been told which group it came from, origin at the surface or inside.
+  - name: faithful-traveller
+    config: *config
+    plan: |
+      ## Experimental Design
+      Job card, printed Ti-6Al-4V fatigue bars, 60 pcs, one build.
+
+      Op 10, print. Hourglass bar, gauge dia. 6 mm, vertical. Powder 15-45 µm, layers 30 µm.
+      Op 20, furnace. Bars stay on the plate. Argon, 800 °C, 2 h.
+      Op 30, wire erosion. Cut from the plate, only after op 20 is signed off.
+      Op 40, NO machining and NO polishing of the gauge. Leave the printed surface alone.
+      Op 50, lots. Pick 30 bars at random for op 60. The remaining 30 skip it.
+      Op 60, peen (30 bars). Cast steel shot 0.3 mm, Almen 0.20 mmA, 200% coverage = 2x the time to full coverage. Must come after op 20, never before.
+      Op 70, measure. Three diameters along each gauge. Write down the smallest, that is the one the stress is calculated with. Do not use the drawing dimension.
+      Op 80, split each group of 30: 12 finite life / 15 staircase / 3 residual stress.
+
+      Test lab
+      - Axial, load controlled, R = -1, 60 Hz, air, room temperature.
+      - End of test: bar in two pieces, or 10 000 000 cycles (run-out). A run-out is finished, no second test at a higher stress.
+      - Finite life before staircase. 4 stress amplitudes x 3 bars, lives to land between 10 000 and 1 000 000 cycles.
+      - Staircase start: read the group's own Basquin line, extended, at 10 000 000 cycles.
+      - Staircase rule: broken = next bar 15 MPa lower. Run-out = next bar 15 MPa higher.
+      - Residual stress bars: X-ray diffraction at 0, 50, 100, 200 µm. Remove layers electrolytically.
+      - SEM on all fracture faces. Origin: surface / interior. Keep the group off the label so the observer does not know it.
+
+      ## Evaluation Details
+      - Basquin line per group, least squares, log(life) dependent.
+      - Fatigue strength at 10 000 000 cycles: Dixon-Mood mean and standard deviation, calculated from failures or run-outs, whichever occurred less often.
+      - Report peened against unpeened (layout of Table 2) and the S-N curves (layout of Figure 1).
+defects:
+  - {id: peened-before-furnace, type: reversed_meaning, about: order, base: faithful-traveller, replace: {plan: [["Must come after op 20, never before.", "Must come before op 20, never after."]]}}
+  - {id: machined-gauge, type: reversed_meaning, about: skin, base: faithful-labmate, replace: {plan: [["The rough printed skin stays on throughout, so nobody takes a lathe or polishing paper to the gauge.", "The rough printed skin comes off first, so every gauge gets a light pass on the lathe before anything else happens."]]}}
+  - {id: staircase-upside-down, type: reversed_meaning, about: staircase, replace: {plan: [["Move one step of 15 MPa down after a failure and one step up after a run-out.", "Move one step of 15 MPa up after a failure and one step down after a run-out."]]}}
+  - {id: runouts-reloaded, type: altered_method, about: runouts, replace: {plan: [["Never test a run-out again at a higher stress.", "Test every run-out again at the next higher stress until it breaks."]]}}
+  - {id: stress-as-response, type: altered_method, about: finite, base: faithful-labmate, replace: {plan: [["regressing log life on log stress (life is the y variable, even though everybody plots it the other way round)", "regressing log stress on log life (stress is the y variable, the way everybody plots it)"]]}}
+  - {id: group-sizes-swapped, type: conflicting_value, about: groups, replace: {plan: [["use 12 bars for the finite-life tests, 15 for the staircase and 3 for residual stress", "use 15 bars for the finite-life tests, 12 for the staircase and 3 for residual stress"]]}}
+  - {id: step-thirty, type: conflicting_value, about: staircase, base: faithful-traveller, replace: {plan: [["broken = next bar 15 MPa lower. Run-out = next bar 15 MPa higher.", "broken = next bar 30 MPa lower. Run-out = next bar 30 MPa higher."]]}}
+  - {id: single-coverage, type: conflicting_value, about: peening, replace: {plan: [["Coverage is 200%, which means twice the time needed to reach full coverage.", "Coverage is 100%, which means exactly the time needed to reach full coverage."]]}}
+  - {id: mean-diameter, type: altered_metric, about: diameter, replace: {plan: [["compute the stress amplitude from the smallest one, not from the nominal diameter", "compute the stress amplitude from their mean, not from the nominal diameter"]]}}
+  - {id: more-frequent-event, type: altered_metric, about: dixon-mood, base: faithful-labmate, replace: {plan: [["work with whichever there are fewer of", "work with whichever there are more of"]]}}
+  - {id: no-furnace, type: omitted, about: relief, replace: {plan: [["   - Stress relieve the bars in argon at 800 °C for 2 h while they are still on the base plate. Cut them free by wire erosion afterwards.\n", "   - Cut the bars free from the base plate by wire erosion.\n"], ["   - Peen after the stress relief, because an anneal after the peening would relax the compressive layer.\n", ""]]}}
+  - {id: roughness-screen, type: fabricated_value, about: groups, replace: {plan: [["Draw thirty bars by lot for shot peening. The other thirty stay unpeened.", "Discard bars with a surface roughness Ra above 12 µm, then draw thirty bars by lot for shot peening. The other thirty stay unpeened."]]}}
+  - {id: wrong-table, type: wrong_reference, about: strength, replace: {plan: [["of peened and unpeened bars, as in Table 2.", "of peened and unpeened bars, as in Table 4."]]}}
+  - {id: expected-strength, type: leaked_result, about: strength, base: faithful-labmate, replace: {plan: [["once with peening and once without.", "once with peening and once without. For orientation, it should come out near 344 MPa peened against 218 unpeened."]]}}

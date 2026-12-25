@@ -96,3 +96,11 @@ def test_an_empty_answer_is_a_failed_seed_and_not_a_stranded_run(tmp_path):
     assert [seed["metric"]["status"] for seed in report["seeds"]] == ["succeeded", "failed", "succeeded"]
     assert report["seeds"][1]["metric"]["failure_reason"] == "no_samples_measured"
     assert RunJournal(runs).get(report["run_id"])["state"] == "succeeded"
+
+
+@pytest.mark.parametrize(("answer", "passes"), [([2**53, 1], True), ([2**53], False), ([2**53, 2], False)])
+def test_large_whole_results_are_compared_digit_by_digit(tmp_path, answer, passes):
+    assert float(2**53 + 1) == 2**53
+    task, curator = declared_task(tmp_path, "sum(found)", 2**53 + 1)
+    report = execute_scientific(task, evaluation_bundle=curator, executor=Answers([answer] * 3), runs_dir=tmp_path / "runs")
+    assert report["pass"] is passes and report["seeds"][0]["metric"]["value"] == sum(answer)

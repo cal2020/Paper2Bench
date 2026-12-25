@@ -93,7 +93,8 @@ def _load(value, label):
 def to_number(value):
     """Report an exact result as the nearest JSON number."""
     item, scale = value.items[0], value.scale
-    if item % scale == 0 and abs(item // scale) < 1 << 53:
+    whole = item % scale == 0
+    if whole and abs(item // scale) < 1 << 53:
         return item // scale
     try:
         result = item / scale
@@ -101,6 +102,8 @@ def to_number(value):
         raise BundleError("Metric overflow") from error
     if result == 0:
         raise BundleError("Metric underflow")
+    if whole and decimal.Decimal(repr(result)) != item // scale:
+        return item // scale  # A float would change the last digits of this whole number.
     return result
 
 

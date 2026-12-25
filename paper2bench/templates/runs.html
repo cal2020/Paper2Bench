@@ -17,7 +17,8 @@ time, .long, .score, .count, .tally b, .meter b { font-variant-numeric: lining-n
 ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
 bdi, code, td, dd, h1, h2, h3 { unicode-bidi: isolate; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 0.75rem; }
-.top b { font-weight: 600; } button { white-space: nowrap; }
+.top b { font-weight: 600; }
+button { white-space: nowrap; } button:disabled { opacity: 0.55; cursor: not-allowed; }
 main { padding-block: clamp(1rem, 3vw, 2.25rem) 5rem; outline: none; }
 #answer { font-size: clamp(2rem, 1.4rem + 2.8vw, 3.25rem); line-height: 1.1; letter-spacing: -0.02em; }
 h1:focus, h2:focus { outline: none; }
@@ -46,11 +47,11 @@ h1:focus-visible, h2:focus-visible { outline: 3px solid var(--accent); outline-o
 .block { margin-top: clamp(2rem, 5vw, 3rem); }
 .needs { margin-top: 0.875rem; border-top: 2px solid var(--fg); }
 .need { display: grid; gap: 0.35rem; padding-block: 1.125rem 1.375rem; border-bottom: 1px solid var(--rule); }
-.need h3 { font-size: 1.125rem; line-height: 1.35; } .need h3 span { font-weight: 400; font-size: 0.9375rem; }
+.need h3 { font-size: 1.125rem; line-height: 1.35; } .need h3 span { font-weight: 400; font-size: 0.9375rem; } .need h3 a { display: inline-block; max-width: 100%; vertical-align: top; }
 .need .cmds { margin-top: 0.5rem; }
 .need-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; }
 .more { margin-top: 1rem; }
-.name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } h3 .name { -webkit-line-clamp: 3; }
 
 .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin-top: 0.875rem; }
 .filters label { display: grid; gap: 0.25rem; min-width: 0; font-size: 0.875rem; font-weight: 600; }
@@ -74,7 +75,7 @@ h1:focus-visible, h2:focus-visible { outline: 3px solid var(--accent); outline-o
 .title .signal { font-size: 1.25rem; }
 .verdict { max-width: 44rem; }
 .part { display: grid; gap: 0.75rem; margin-top: 1.75rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
-.part h2 { font-size: 1.1875rem; }
+.part h2 { font-size: 1.1875rem; padding-right: 1rem; }
 .part > div { min-width: 0; display: grid; gap: 0.875rem; }
 .pairs { display: grid; } .pairs > div { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); gap: 1rem; padding-block: 0.5rem; border-bottom: 1px solid var(--rule); }
 .pairs > div:first-child { padding-top: 0; } .pairs > div:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -177,7 +178,7 @@ const format = (options) => new Intl.DateTimeFormat(undefined, options);
 const CLOCK = format({ hour: "2-digit", minute: "2-digit" }), SAID = format({ hour: "numeric", minute: "2-digit" }), SECONDS = format({ hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const DAY = format({ day: "numeric", month: "short" }), DAY_YEAR = format({ day: "numeric", month: "short", year: "numeric" }), FULL_DAY = format({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
 function moment(seconds) {
-  if (!isNumber(seconds)) return null;
+  if (!isNumber(seconds) || seconds <= 0) return null;
   const date = new Date(seconds * 1000);
   return Number.isNaN(date.getTime()) ? null : date;
 }
@@ -218,7 +219,7 @@ const MARKS = {
 const SIGNALS = {
   "passed": ["Passed", "good", "check", "passed"], "did-not-pass": ["Finished, did not pass", "warn", "miss", "did not pass"], "not-scored": ["Finished, not scored", "calm", "ring", "not scored"],
   "failed": ["Failed", "bad", "cross", "failed"], "working": ["Working", "busy", "half", "working"], "outcome-unknown": ["Outcome unknown", "warn", "ask", "outcome unknown"],
-  "stopped": ["Stopped by you", "calm", "stop", "stopped by you"], "could-not-start": ["Could not start", "bad", "bar", "could not start"], "blocked": ["Blocked part way", "bad", "bar", "blocked part way"],
+  "stopped": ["Stopped by you", "calm", "stop", "stopped by you"], "could-not-start": ["Could not start", "bad", "bar", "could not start"], "blocked": ["Blocked", "bad", "bar", "blocked"],
 };
 const STATES = { failed: "failed", reconciling: "outcome-unknown", cancelled: "stopped", pending: "working", submission_intent: "working", running: "working", cancellation_requested: "working" };
 const NOT_STARTED = new Set(["preparation_failed", "scientific_preparation_failed", "budget_exhausted"]);
@@ -243,13 +244,14 @@ function picture(mark) {
 const signalNode = (sign, ...text) => el("span", { class: `signal ${sign.tone}` }, picture(sign.mark), el("bdi", null, ...(text.length ? text : [sign.word])));
 
 const KINDS = { execution: "Execution", scientific: "Protocol", authoring: "Authoring", model_authoring: "Model authoring" };
-const kindName = (kind) => (Object.hasOwn(KINDS, kind) ? KINDS[kind] : spelled(String(kind || "unknown")));
+const kindName = (kind) => (Object.hasOwn(KINDS, kind) ? KINDS[kind] : spelled(String(kind || "Not recorded")));
 const EVENTS = { created: "Run created", submission_intent: "Attempt started", budget_reserved: "Budget set aside", budget_settled: "Budget counted", job_intent: "Job sent to the worker", job_created: "Worker created",
   job_cleanup: "Worker cleaned up", succeeded: "Finished", failed: "Failed", blocked: "Blocked", cancelled: "Stopped", reconciling: "Outcome unknown", cancellation_requested: "You asked to stop it",
   orphan_termination_confirmed: "Worker confirmed stopped", scientific_protocol_locked: "Protocol locked", scientific_seed_intent: "Seed handed out", scientific_child_call_error: "A seed run reported an error",
   model_usage_unknown: "Model usage not reported", model_usage_overage_unknown: "Model used more than was set aside", orchestration_recovery: "Protocol run recovered", authoring_recovery: "Authoring recovered" };
 const REASONS = { preparation_failed: "It could not be prepared.", budget_exhausted: "The budget was used up.", scientific_preparation_failed: "The protocol run could not be prepared.", scientific_orchestration_interrupted: "It was interrupted.",
-  child_outcome_requires_reconciliation: "A child run has an unknown outcome.", cancelled: "You stopped it.", authoring_checkpoint_recovered: "It was recovered from its checkpoints." };
+  child_outcome_requires_reconciliation: "A child run has an unknown outcome.", aggregate_resource_budget_exhausted: "Its time was used up before every seed had run.",
+  scientific_measurements_violate_protocol: "A measured value breaks an assumption of the protocol.", child_preflight_failed_before_submission: "The worker was not ready.", cancelled: "You stopped it.", authoring_checkpoint_recovered: "It was recovered from its checkpoints." };
 const VERDICTS = { pass: "Yes", fail: "No", not_run: "Not checked", inconclusive: "Could not be decided", not_assessed: "Not assessed" };
 const words = (table, value, missing) => (value === null || value === undefined ? missing : Object.hasOwn(table, value) ? table[value] : spelled(String(value)));
 
@@ -258,7 +260,7 @@ const short = (id) => spelled(String(id)).slice(0, 8);
 /* linear-fit/task_manifest.json is the task linear-fit. Any other path is shown whole. */
 function taskName(run) {
   const task = fact(run, "Task");
-  if (task === null || task === undefined || task === "") return `${kindName(run.kind)} run`;
+  if (task === null || task === undefined || task === "") return run.kind ? `${kindName(run.kind)} run` : "Unnamed run";
   const parts = String(task).split("/");
   return parts.length > 1 && parts[parts.length - 1] === "task_manifest.json" && parts[parts.length - 2] ? parts[parts.length - 2] : String(task);
 }
@@ -271,7 +273,7 @@ function lengthOf(run) {
 function scoreOf(run) {
   if (!run.evaluation) return "";
   const metric = list(run.evaluation.metrics).find((item) => item.name !== "threshold"), seeds = list(run.evaluation.seeds);
-  if (metric) return `${metric.name} ${number(metric.value)}`;
+  if (metric) return `${spelled(String(metric.name))} ${number(metric.value)}`;
   return seeds.length ? `${seeds.filter((seed) => seed.status === "succeeded").length} of ${plural(seeds.length, "seed")}` : "";
 }
 /* Silence is measured up to the snapshot, never up to now: the page cannot know what happened since. */
@@ -286,7 +288,11 @@ function asideOf(run) {
 let doc = {}, runs = [], byId = new Map(), madeAt = null, started = false;
 const filter = { state: "", kind: "", q: "" };
 const quoted = (text) => (/^[\w.\/@%+=:,-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
-const folder = () => quoted(String(doc.journal || "runs"));
+const TAIL = " --runs-dir ";
+function folder() {
+  const sample = runs.flatMap((run) => (run.commands ? list(run.commands).slice(0, 1) : [])).find((item) => typeof item.command === "string" && item.command.includes(TAIL));
+  return sample ? sample.command.slice(sample.command.indexOf(TAIL) + TAIL.length) : quoted(String(doc.journal || "runs"));
+}
 const renew = () => (typeof doc.command === "string" && doc.command ? doc.command : `paper2bench runs --runs-dir ${folder()} --html runs.html`);
 
 /* Commands */
@@ -294,7 +300,7 @@ const say = (text) => { $("say").textContent = ""; setTimeout(() => { $("say").t
 async function copyText(text, home) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* Missing or refused. Try the older way. */ }
   const field = el("textarea", { class: "sr-only", readonly: true, tabindex: "-1", "aria-hidden": "true" });
-  field.value = text; document.body.append(field); field.select();
+  field.value = text; document.body.append(field); field.focus({ preventScroll: true }); field.select();
   let done = false;
   try { done = document.execCommand("copy"); } catch { done = false; }
   field.remove(); home.focus({ preventScroll: true });
@@ -316,15 +322,17 @@ function commandBox(label, command, about) {
   return el("div", { class: "cmd" }, el("span", { class: "cmd-label" }, el("bdi", null, label)), button, code, note);
 }
 const offered = (run) => list(run.commands).filter((item) => item.command);
-const stepOf = (run) => offered(run).filter((item, index, all) => item === (all.find((other) => !/^paper2bench status\b/.test(other.command)) || all[0]));
+/* The next step is the first command that does more than show this same run. */
+const stepOf = (run) => { const all = offered(run), step = all.find((item) => !(/^paper2bench status /.test(item.command) && String(item.command).includes(run.id))) || all[0]; return step ? [step] : []; };
 const commandsOf = (run, items) => el("div", { class: "cmds" }, items.map((item) => commandBox(String(item.label || "Run this"), item.command, `run ${short(run.id)}`)));
 function nextStep(run) {
   const allowed = fact(run, "Attempts allowed"), used = list(run.attempts).length, parent = byId.get(run.parent);
-  if (run.state === "reconciling") return "The job may still be running, so do this before you start it again.";
-  if (run.state !== "failed" && run.state !== "blocked") return "";
+  const step = stepOf(run)[0], does = (verb) => Boolean(step) && String(step.command).startsWith(`paper2bench ${verb} `) && String(step.command).includes(run.id);
+  if (does("reconcile")) return "The job may still be running, so do this before you start it again.";
+  if (!run.attention || !does("resume")) return "";
   if (parent && parent.kind === "scientific") return "This is one seed of a larger run. Seeds are not tried again one by one, so look at the larger run.";
   if (isNumber(allowed) && used >= allowed) return `All ${plural(allowed, "attempt")} are used, so trying again will be refused. Start a new run instead.`;
-  return "Fix the cause, then try again.";
+  return /try again/i.test(run.attention) ? "" : "Fix the cause, then try again.";
 }
 const errorOf = (run) => { const attempt = lastOf(list(run.attempts)); return attempt && attempt.error_type ? `Reported error: ${spelled(String(attempt.error_type))}.` : ""; };
 
@@ -338,20 +346,22 @@ function address(run) {
 function remember() { try { history.replaceState(null, "", address()); } catch { /* The filter still works, it is only not kept. */ } }
 
 /* The list */
+const totalOf = (name, own) => { const value = doc.totals ? doc.totals[name] : null; return Number.isInteger(value) && value > own ? value : own; };
 function answer() {
-  const total = runs.length, needy = runs.filter((run) => run.attention).length, active = runs.filter((run) => run.active).length;
+  const total = totalOf("runs", runs.length), needy = totalOf("attention", runs.filter((run) => run.attention).length), active = totalOf("active", runs.filter((run) => run.active).length);
   if (!total) return "No runs yet";
+  if (!runs.length) return total === 1 ? "The one run is not on this page" : `None of the ${whole.format(total)} runs is on this page`;
   if (total === 1 && !needy && !active) return { "passed": "Your one run passed", "did-not-pass": "Your one run did not pass", "stopped": "Your one run was stopped" }[keyOf(runs[0])] || "Your one run finished";
   if (needy) return total === 1 ? "Your one run needs you" : needy === total ? `All ${whole.format(total)} runs need you` : `${whole.format(needy)} of ${whole.format(total)} runs ${needy === 1 ? "needs" : "need"} you`;
   if (active) return total === 1 ? "Your one run is still working" : `${plural(active, "run")} ${active === 1 ? "is" : "are"} still working`;
-  const finished = runs.filter((run) => run.state === "succeeded").length;
+  const finished = Math.max(runs.filter((run) => run.state === "succeeded").length, doc.totals && doc.totals.by_state && doc.totals.by_state.succeeded || 0);
   if (finished === total) return `All ${whole.format(total)} runs finished`;
   return "Nothing needs you, and nothing is running";
 }
 function snapshotText() {
   const what = `This is a snapshot${doc.journal ? ` of the folder ${spelled(String(doc.journal))}` : ""}`;
   if (madeAt === null) return `${what}. Its time was not recorded.`;
-  const date = moment(madeAt), now = new Date(), age = now / 1000 - madeAt, yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
+  const date = moment(madeAt), now = new Date(Date.now()), age = now / 1000 - madeAt, yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
   const when = date.toDateString() === now.toDateString() ? "today" : date.toDateString() === yesterday.toDateString() ? "yesterday" : `on ${FULL_DAY.format(date)}`;
   return `${what}, made ${when} at ${SAID.format(date)}, ` + (age < -60 ? `which is ${span(-age)} ahead of this device's clock.` : `${ago(Math.max(0, age))}.`);
 }
@@ -362,12 +372,15 @@ function head() {
   const order = Object.keys(SIGNALS), place = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
   tally = [...counts.values()].sort((a, b) => place(a.sign.key) - place(b.sign.key));
   $("tally").replaceChildren(...(runs.length > 1 ? tally.map(({ sign, count }) => el("li", null, signalNode(sign, el("b", null, whole.format(count)), ` ${sign.short}`))) : []));
-  const still = runs.filter((run) => silence(run) >= 3600);
+  const total = totalOf("runs", runs.length);
+  $("partial").hidden = total === runs.length;
+  $("partial").textContent = `This page holds ${whole.format(runs.length)} of the ${plural(total, "run")}. The others were left out when it was made.`;
+  const still = runs.filter((run) => !run.attention && silence(run) >= 3600);
   $("quiet").hidden = !still.length;
   if (still.length === 1) $("quiet").replaceChildren(el("a", { href: address(still[0].id) }, el("bdi", null, taskName(still[0]))), ` is working, but it had recorded nothing for ${span(silence(still[0]))} when this snapshot was made. It may be stuck.`);
   else if (still.length) $("quiet").replaceChildren(el("a", { href: "#state=working" }, plural(still.length, "working run")), " had recorded nothing for over an hour when this snapshot was made. They may be stuck.");
   $("made-when").textContent = snapshotText();
-  if (runs.length) $("made-how").replaceChildren(commandBox("Make a new snapshot", renew()));   /* The empty page lists it as its last step. */
+  if (total) $("made-how").replaceChildren(commandBox("Make a new snapshot", renew()));   /* The empty page lists it as its last step. */
   setInterval(() => { $("made-when").textContent = snapshotText(); }, 30000);
 }
 const NEEDS_SHOWN = 5;
@@ -383,14 +396,14 @@ function needs() {
   $("needs-list").replaceChildren(...needy.slice(0, NEEDS_SHOWN).map((run) => el("li", { class: "need" },
     el("div", { class: "need-top" }, signalNode(signal(run)), el("div", { class: "when" }, whenNode(run))),
     el("div", null,
-      el("h3", null, el("a", { href: address(run.id) }, el("bdi", null, taskName(run))), " ", el("span", { class: "muted" }, el("bdi", null, [fact(run, "Task") ? kindName(run.kind) : "", seedText(run)].filter(Boolean).join(", ")))),
+      el("h3", null, el("a", { href: address(run.id) }, el("bdi", { class: "name" }, taskName(run))), " ", el("span", { class: "muted" }, el("bdi", null, [fact(run, "Task") ? kindName(run.kind) : "", seedText(run)].filter(Boolean).join(", ")))),
       el("p", null, el("bdi", null, String(run.attention)), " ", errorOf(run)),
       nextStep(run) ? el("p", null, nextStep(run)) : null, commandsOf(run, stepOf(run))))));
   $("needs-more").hidden = needy.length <= NEEDS_SHOWN;
   $("needs-more").replaceChildren(el("a", { class: "back", href: "#state=needs-you" }, `See all ${whole.format(needy.length)} runs that need you`));
 }
 
-const CHUNK = 40, WHOLE = 200, LINE = 53, BLOCK = 118;
+const CHUNK = 40, WHOLE = 200;
 let shown = [], chunks = [], rowHeight = 0;
 const haystacks = new WeakMap();
 function haystack(run) {
@@ -399,21 +412,22 @@ function haystack(run) {
 }
 function keepIf(run, wanted) {
   return (!filter.state || (filter.state === "needs-you" ? Boolean(run.attention) : signal(run).key === filter.state))
-    && (!filter.kind || String(run.kind || "unknown") === filter.kind) && wanted.every((word) => haystack(run).includes(word));
+    && (!filter.kind || String(run.kind || "Not recorded") === filter.kind) && wanted.every((word) => haystack(run).includes(word));
 }
 function row(run, index) {
   const cell = (look, ...children) => el("td", { class: look, role: "cell" }, ...children), aside = asideOf(run), seed = seedText(run);
   const node = el("tr", { class: "run", role: "row", "aria-rowindex": index + 2 },
     cell("when", whenNode(run)), cell("state", signalNode(signal(run)), aside ? el("span", { class: "aside" }, aside) : null),
     cell("task", el("span", { class: "name" }, el("a", { href: address(run.id) }, el("bdi", null, taskName(run))), seed ? el("span", { class: "muted" }, " ", el("bdi", null, seed)) : null)),
-    cell("kind", el("bdi", null, kindName(run.kind))), cell("score", scoreOf(run) ? el("bdi", null, scoreOf(run)) : null), cell("long", lengthOf(run), run.active && lengthOf(run) ? el("span", { class: "aside" }, " so far") : null), cell("id mono", el("bdi", null, short(run.id))));
+    cell("kind", el("bdi", { class: "name" }, kindName(run.kind))), cell("score", scoreOf(run) ? el("bdi", { class: "name" }, scoreOf(run)) : null), cell("long", lengthOf(run), run.active && lengthOf(run) ? el("span", { class: "aside" }, " so far") : null), cell("id mono", el("bdi", null, short(run.id))));
   node.run = run;
   return node;
 }
+function measure() { const chunk = chunks.find((item) => item.live); if (chunk) rowHeight = chunk.body.getBoundingClientRect().height / (chunk.to - chunk.from); }
 function build(chunk) { chunk.live = true; chunk.body.replaceChildren(...shown.slice(chunk.from, chunk.to).map((run, offset) => row(run, chunk.from + offset))); }
 function rest(chunk) {
   chunk.live = false;
-  const cell = el("td", { colspan: 7 }), guess = (rowHeight || (matchMedia("(min-width: 64rem)").matches ? LINE : BLOCK)) * (chunk.to - chunk.from);
+  const cell = el("td", { colspan: 7 }), guess = rowHeight * (chunk.to - chunk.from);
   cell.style.setProperty("height", `${Math.round(chunk.height || guess)}px`);
   chunk.body.replaceChildren(el("tr", { class: "gap", "aria-hidden": "true" }, cell));
 }
@@ -424,7 +438,7 @@ function fill() {
   chunks.forEach((chunk, index) => {
     const near = boxes[index].bottom > -margin && boxes[index].top < innerHeight + margin;
     if (near && !chunk.live) build(chunk);
-    else if (!near && chunk.live && !chunk.body.contains(document.activeElement)) { chunk.height = boxes[index].height; rowHeight = chunk.height / (chunk.to - chunk.from); rest(chunk); }
+    else if (!near && chunk.live && !chunk.body.contains(document.activeElement)) { chunk.height = boxes[index].height; rest(chunk); }
   });
 }
 function showRows() {
@@ -433,9 +447,12 @@ function showRows() {
   for (const chunk of chunks) chunk.body.remove();
   chunks = [];
   for (let from = 0; from < shown.length; from += CHUNK) chunks.push({ body: el("tbody", { role: "rowgroup" }), from, to: Math.min(from + CHUNK, shown.length), live: false, height: 0 });
-  chunks.forEach((chunk, index) => (index && shown.length > WHOLE ? rest(chunk) : build(chunk)));
-  board.append(...chunks.map((chunk) => chunk.body));
   board.hidden = !shown.length; board.setAttribute("aria-rowcount", shown.length + 1);
+  chunks.forEach((chunk, index) => {
+    if (!index || shown.length <= WHOLE) build(chunk); else rest(chunk);
+    board.append(chunk.body);
+    if (!index) measure();
+  });
   $("filters").hidden = runs.length === 1 && !filtered;
   $("count-text").textContent = !filtered ? (runs.length === 1 ? "1 run" : `${plural(runs.length, "run")}, newest first`) : shown.length ? `Showing ${whole.format(shown.length)} of ${plural(runs.length, "run")}, newest first` : "No run matches this choice.";
   $("clear").hidden = !filtered; $("clear").textContent = runs.length === 1 ? "Show the one run" : `Show all ${whole.format(runs.length)} runs`;
@@ -443,7 +460,7 @@ function showRows() {
 }
 function choices() {
   const option = (value, text) => el("option", { value }, text), needy = runs.filter((run) => run.attention).length, kinds = new Map();
-  for (const run of runs) { const kind = String(run.kind || "unknown"); kinds.set(kind, (kinds.get(kind) || 0) + 1); }
+  for (const run of runs) { const kind = String(run.kind || "Not recorded"); kinds.set(kind, (kinds.get(kind) || 0) + 1); }
   const states = [option("", "All states"), needy ? option("needs-you", `Needs you (${needy})`) : null, ...tally.map(({ sign, count }) => option(sign.key, `${sign.word} (${count})`))];
   const known = Object.hasOwn(SIGNALS, filter.state) ? SIGNALS[filter.state][0] : filter.state === "needs-you" ? "Needs you" : spelled(filter.state.replace(/^other:/, ""));
   if (filter.state && !states.some((item) => item && item.value === filter.state)) states.push(option(filter.state, `${known} (0)`));
@@ -483,7 +500,7 @@ function result(run) {
     score.method_output && score.method_output !== "not_run" ? ["Output met the rule", words(VERDICTS, score.method_output, "Not recorded")] : null,
     protocol && protocol !== "not_assessed" ? ["Met its fixed protocol", words(VERDICTS, protocol, "")] : null,
     ["Check used", el("bdi", null, spelled(String(score.profile || "Not recorded")))],
-    ...metrics.map((item) => [String(item.name), number(item.value)])]),
+    ...metrics.map((item) => [spelled(String(item.name)), number(item.value)])]),
   el("p", { class: "muted" }, keyOf(run) === "passed" ? "A pass covers only the rule and data of this one check. It does not show that the paper's results were reproduced." : "This covers only the rule and data of this one check, not the claims of the paper."));
 }
 const MEASURES = { requests: "Model requests", input_tokens: "Input tokens", output_tokens: "Output tokens", wall_seconds: "Wall time (seconds)", cpu_seconds: "CPU time (seconds)", cost_usd: "Cost (US dollars)" };
@@ -492,8 +509,8 @@ const upper = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 function budget(run) {
   const groups = new Map();
   for (const item of list(run.budget)) {
-    const name = String(item.name || ""), dot = name.lastIndexOf("."), own = String(item.label || ""), plain = dot < 1 || (own && !own.includes("."));
-    const measure = name.slice(dot + 1), pool = plain ? "" : upper(spelled(name.slice(0, dot)).replace(/_/g, " ")), label = plain ? own || name || "Budget" : Object.hasOwn(MEASURES, measure) ? MEASURES[measure] : upper(measure.replace(/_/g, " "));
+    const name = String(item.name || ""), dot = name.lastIndexOf("."), own = String(item.label || ""), plain = dot < 1;
+    const measure = name.slice(dot + 1), pool = plain ? "" : upper(spelled(name.slice(0, dot)).replace(/_/g, " ")), label = plain ? own || name || "Budget" : Object.hasOwn(MEASURES, measure) ? MEASURES[measure] : own || upper(measure.replace(/_/g, " "));
     if (!groups.has(pool)) groups.set(pool, []);
     groups.get(pool).push(meter(item, spelled(label)));
   }
@@ -554,7 +571,7 @@ function timeline(run) {
   const hidden = events.length > EVENTS_SHOWN ? events.length - EVENTS_SHOWN : 0;
   draw(hidden);
   const all = hidden ? el("button", { type: "button" }, `Show ${plural(hidden, "earlier event")}`) : null;
-  if (all) all.addEventListener("click", () => { draw(0); all.remove(); note.textContent = `All ${whole.format(events.length)} events are shown.`; note.tabIndex = -1; note.focus(); });
+  if (all) all.addEventListener("click", () => { draw(0); all.remove(); note.textContent = "Every event in this snapshot is shown."; note.tabIndex = -1; note.focus(); });
   if (madeAt !== null && isNumber(run.created) && run.created - madeAt > 60) note.textContent = `These times are up to ${span(lastNews(run) - madeAt)} later than the snapshot itself. One of the clocks was wrong.`;
   return part("Timeline", note.textContent || all ? note : null, all ? el("p", null, all) : null, box);
 }
@@ -617,11 +634,11 @@ function start() {
   try { doc = JSON.parse($("data").textContent) || {}; } catch { $("list").hidden = false; $("answer").textContent = "This page could not read its runs"; $("made-when").textContent = "The file may be cut off. Make it again."; $("made-how").replaceChildren(commandBox("Make a new snapshot", renew())); return; }
   const made = Date.parse(doc.generated_at) / 1000;
   madeAt = moment(made) ? made : null;
-  runs = list(doc.runs).filter((run) => typeof run === "object").map((run) => ({ ...run, id: String(run.id ?? "not recorded"), active: run.active === true }));
+  runs = list(doc.runs).filter((run) => typeof run === "object").map((run) => ({ ...run, id: String(run.id ?? "not recorded"), kind: run.kind === "unknown" ? null : run.kind, active: run.active === true }));
   runs.sort((a, b) => (isNumber(b.created) ? b.created : -Infinity) - (isNumber(a.created) ? a.created : -Infinity) || 0);
   byId = new Map(runs.map((run) => [run.id, run]));
   head(); needs();
-  $("runs").hidden = !runs.length; $("empty").hidden = Boolean(runs.length); if (!runs.length) empty();
+  $("runs").hidden = !runs.length; const first = !totalOf("runs", runs.length); $("empty").hidden = !first; if (first) empty();
   $("state").addEventListener("change", (event) => choose({ state: event.target.value }));
   $("kind").addEventListener("change", (event) => choose({ kind: event.target.value }));
   $("q").addEventListener("input", (event) => choose({ q: event.target.value }, true));
@@ -635,7 +652,7 @@ function start() {
   let waiting = false;
   const moved = () => { if (waiting) return; waiting = true; requestAnimationFrame(() => { waiting = false; if (!$("list").hidden) { listTop = scrollY; fill(); } }); };
   addEventListener("scroll", moved, { passive: true });
-  addEventListener("resize", () => { rowHeight = 0; for (const chunk of chunks) { chunk.height = 0; if (!chunk.live) rest(chunk); } moved(); });
+  addEventListener("resize", () => { if ($("list").hidden) return; measure(); for (const chunk of chunks) { chunk.height = 0; if (!chunk.live) rest(chunk); } moved(); });
   addEventListener("beforeprint", () => { if (!$("list").hidden) chunks.filter((chunk) => !chunk.live).forEach(build); });
   addEventListener("afterprint", fill);
   addEventListener("hashchange", route);
@@ -652,7 +669,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   <noscript><p>This page needs JavaScript to show the runs. The command <code>paper2bench status --run RUN_ID</code> prints the same record for one run.</p></noscript>
   <div id="list" hidden>
     <div class="lead">
-      <div><h1 id="answer" tabindex="-1">Reading the runs</h1><ul class="tally" id="tally"></ul><p class="quiet" id="quiet" hidden></p></div>
+      <div><h1 id="answer" tabindex="-1">Reading the runs</h1><ul class="tally" id="tally"></ul><p class="quiet" id="partial" hidden></p><p class="quiet" id="quiet" hidden></p></div>
       <div class="made"><p id="made-when"></p><div id="made-how"></div></div>
     </div>
     <section class="block" id="needs" aria-labelledby="needs-title" hidden>

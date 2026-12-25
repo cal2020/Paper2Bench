@@ -147,3 +147,19 @@ def test_a_new_draft_does_not_keep_the_verdict_of_the_old_one(author, monkeypatc
     second = author.run(task_id="study")
     assert "Another plan" in second.instruction_gt_path.read_text()
     assert second.verify_metrics is None and not verdict.exists()
+
+
+def test_a_long_pdf_name_gives_a_valid_task_id(author):
+    name = "Chain-of-Thought Prompting Elicits Reasoning in Large Language Models - Wei et al 2022 "
+    first, second = author.run(name + "v1.pdf"), author.run(name + "v2.pdf")
+    assert first.task_id != second.task_id
+    assert first.instruction_path.exists() and second.instruction_path.exists()
+
+
+def test_papers_named_in_another_script_do_not_share_a_folder(author):
+    first, second = author.run("論文.pdf"), author.run("研究.pdf")
+    assert first.instruction_path != second.instruction_path
+
+
+def test_a_short_pdf_name_still_gives_the_same_task_id(author):
+    assert author.run("My Paper (2017).pdf").task_id == "my_paper_2017"

@@ -19,6 +19,7 @@ build instruction_gt.txt. Optionally verifies (claim-F1 or LLM-judge).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -56,7 +57,11 @@ class BenchmarkResult:
 
 def _slugify(name: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9]+", "_", name).strip("_").lower()
-    return s or "task"
+    if s and len(s) <= 80:
+        return s
+    # Too long for a task ID, or nothing left of a name in another script. The
+    # hash keeps such names apart, so one paper does not replace another's files.
+    return (s[:71].rstrip("_") or "task") + "_" + hashlib.sha256(name.encode("utf-8", "surrogateescape")).hexdigest()[:8]
 
 
 def _run(

@@ -353,6 +353,8 @@ def test_repairs_are_counted_and_missing_parts_stay_unknown():
     assert repairs["rounds"] == [
         {"round": 1, "errors_before": 3, "errors_after": 1, "outcome": "improved", "accepted": 1, "refused": 3, "reason": None},
         {"round": 2, "errors_before": None, "errors_after": None, "outcome": "", "accepted": 0, "refused": 0, "reason": None}]
+    with pytest.raises(ReviewError, match="first draft was made for another paper"):
+        build_review(*arguments, history=rounds, original_report=dict(arguments[-1], index_sha256="0" * 64))
     assert build_review(*arguments)["repairs"] is None and build_review(*arguments, history=[])["repairs"] == {"original": None, "rounds": []}
 
 
@@ -381,13 +383,14 @@ def test_hostile_text_stays_data(template):
     index, requirements, config, plan, instruction, report = given(
         config=yaml.safe_dump({**yaml.safe_load(CONFIG), "research_question": HOSTILE}), plan=PLAN + HOSTILE, instruction=HOSTILE, source=source)
     report["findings"] = [finding(id=text, severity="error", code=text, message=text, text=text, subject=text, location=text, evidence=[{"span_id": text, "quote": text}])]
-    report.update(limitations=[text], inconclusive_because=[text], uncited_source_passages=[{"page": 1, "quote": text}], summary={"errors": 1})
+    report.update(limitations=[text], inconclusive_because=[text], uncited_source_passages=[{"page": 1, "quote": text}, {"page": text, "quote": "no such page"}], summary={"errors": 1})
     rounds = [{"round": 1, "outcome": text, "reason": text}]
     page = review_html(index, requirements, config, plan, instruction, report, history=rounds, original_report={"status": text, "summary": {text: 1}})
     page.encode("utf-8")
     assert page.count("<script") == 2 and "pwned=1</script>" not in page and "\u2028" not in page and page.count("onerror") == page.count("img src=x onerror")
     document = in_page(page)
     assert document["findings"][0]["message"] == HOSTILE + "?"         # Half a character cannot be written to a file.
+    assert document["uncited"] == [{"page": 1, "quote": HOSTILE + "?"}]
     assert HOSTILE.replace("\x00", "") in document["paper"]["pages"][0]["text"].replace("\n", "") and document["draft"]["plan"][2]["text"] in HOSTILE
 
 
@@ -485,6 +488,8 @@ def test_an_unusable_file_is_named_and_links_are_not_followed(task, tmp_path, na
     path = task / name
     (tmp_path / "elsewhere").write_bytes(path.read_bytes())
     path.unlink()
+    with pytest.raises(ReviewError, match=f"Cannot use {re.escape(path.name)}: it is missing"):
+        review_task(task)
     for prepare in (lambda: None, lambda: path.symlink_to(tmp_path / "elsewhere"), lambda: (path.unlink(), path.write_bytes(b"\xff\xfe\x00"))):
         prepare()
         with pytest.raises(ReviewError, match=re.escape(path.name)) as error:

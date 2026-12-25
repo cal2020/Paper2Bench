@@ -255,6 +255,8 @@ def build_review(index, requirements, config_text, plan, instruction, report, *,
         raise ReviewError(str(error)) from error
     config = _Config(config_text)
     _refuse_other_texts(report, index, requirements, checked, config, texts)
+    if isinstance(original_report, dict) and original_report.get("index_sha256", report["index_sha256"]) != report["index_sha256"]:
+        raise ReviewError("The report on the first draft was made for another paper")
     paper, labels = _Paper(index), requirement_labels(checked)
     draft = {name: [{"n": number, "text": line} for number, line in enumerate(text.splitlines(), 1)] for name, text in texts.items()}
 
@@ -308,7 +310,8 @@ def build_review(index, requirements, config_text, plan, instruction, report, *,
 
     support = [{**place(item), "subject": _text(item.get("subject")), "verdict": _text(item.get("verdict")), "evidence": evidence(item)}
                for item in _records(report.get("support"))]
-    uncited = [{"page": item.get("page"), "quote": _text(item.get("quote"))} for item in _records(report.get("uncited_source_passages"))]
+    uncited = [{"page": item["page"], "quote": _text(item.get("quote"))} for item in _records(report.get("uncited_source_passages"))
+               if type(item.get("page")) is int and item["page"] in paper.pages]
     given, applicable = _counts(report.get("summary")), [item for item in reviewed if item["critical"] and item["verdict"] != "not_applicable"]
     errors, warnings, notes = (sum(item["severity"] == severity for item in findings) for severity in ("error", "warning", "info"))
     if given.get("errors", errors) != errors:
@@ -348,7 +351,7 @@ def _read(path, reader):
     try:
         return reader(path)
     except ValueError as error:
-        raise ReviewError(f"Cannot use {path.name}: {error}") from error
+        raise ReviewError(f"Cannot use {path.name}: {error if path.exists() else 'it is missing'}") from error
 
 
 def _saved(path):

@@ -342,7 +342,11 @@ def generate_variants(
         f"total: {response.total_tokens}  |  provider: {response.provider}"
     )
     result = _parse_json(response.content)
-    instances = result.get("instances", [])
+    if isinstance(result, dict) and "instances" not in result and "task_config" in result:
+        result = [result]  # One variant in brackets, with text around it.
+    instances = result.get("instances") if isinstance(result, dict) else result
+    if not isinstance(instances, list) or not instances or any(not isinstance(item, dict) for item in instances):
+        raise ValueError("The model reply contains no variants that can be read; run the command again")
     print(f"[generate] Got {len(instances)} instance(s)")
 
     _assign_ids(instances)

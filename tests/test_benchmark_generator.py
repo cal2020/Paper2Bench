@@ -99,3 +99,17 @@ def test_the_command_writes_one_folder_for_each_variant(generate, tmp_path, monk
     written = sorted(path.read_text() for path in (tmp_path / "variants").glob("*/instruction.txt"))
     assert len(written) == 2
     assert any("Question shift?" in text for text in written) and any("Another question?" in text for text in written)
+
+
+@pytest.mark.parametrize("wrap", [lambda items: json.dumps(items), lambda items: "Here they are:\n" + json.dumps(items),
+                                  lambda items: "```json\n" + json.dumps(items) + "\n```"])
+@pytest.mark.parametrize("count", [1, 2])
+def test_a_bare_list_of_variants_is_read(generate, wrap, count):
+    instances = generate(wrap([variant(name) for name in ("a", "b")[:count]]))
+    assert [item["id"] for item in instances] == ["a", "b"][:count]
+
+
+@pytest.mark.parametrize("reply", [{"instances": []}, {"instances": None}, {"variants": [variant("a")]}, {"instances": ["a"]}, "[]"])
+def test_a_reply_without_variants_is_an_error(generate, reply):
+    with pytest.raises(ValueError, match="no variants"):
+        generate(reply)

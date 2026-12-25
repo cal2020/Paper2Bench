@@ -57,10 +57,10 @@ def _controller_lock(run_dir):
         os.close(descriptor)
 
 
-def _controller_active(run_dir):
+def _controller_active(run_dir, name="controller.lock"):
     import fcntl
     try:
-        descriptor = os.open(run_dir / "controller.lock", os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        descriptor = os.open(run_dir / name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     except FileNotFoundError:
         return False
     try:
@@ -438,10 +438,98 @@ def never_started(journal, run):
             and not any(_recorded_jobs(journal, run["id"], attempt["id"]) for attempt in run["attempts"]))
 
 
-def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
-    """Inspect only controller-recorded job names; explicit termination is opt-in."""
+def _open_requests(journal, run_id):
+    """Model requests that were reserved and never settled, with the part of their use that is known."""
+    found = {}
+    for event in journal.events(run_id):
+        kind, payload = event["kind"], event["payload"]
+        if kind == "budget_reserved":
+            found[payload["key"]] = {"request": payload["key"], "reserved_at": event["at"], "reserved": payload["amounts"], "measured": {}}
+        elif kind in {"model_usage_unknown", "model_usage_overage_unknown"} and payload["key"] in found:
+            found[payload["key"]]["measured"] = {f"{payload['pool']}.{name}": payload[name] for name in ("input_tokens", "output_tokens")
+                                                 if payload.get(name) is not None}
+        elif kind == "budget_settled":
+            found.pop(payload["key"], None)
+    return list(found.values())
+
+
+def _reconcile_authoring(run_id, runs_dir, count_as_used):
+    """Show the model requests of an authoring run that have no known outcome, or count them as used.
+
+    A refused or lost request may have been billed, so only a person can decide to go on.
+    """
+    from .generation import GenerationCheckpoint, GenerationCheckpointError, pipeline_identity, task_output_lock
+    journal = RunJournal(runs_dir, read_only=True)
+    plan = journal.get(run_id)["spec"].get("generation")
+    saved = isinstance(plan, dict)  # Only these runs keep finished stages and can be resumed.
+    folder = Path(plan["output_dir"]) / "tasks" / plan["task_id"] if saved else None
+
+    def look():
+        run, stages = journal.get(run_id), journal.root / "generation"
+        checkpoint = (GenerationCheckpoint(stages, run_id, plan, resume=True)
+                      if saved and (stages / run_id / "generation.json").is_file() else None)
+        working = bool(run["attempts"]) and run["attempts"][-1]["state"] in {"submission_intent", "running"}
+        return run, working, _open_requests(journal, run_id), checkpoint, checkpoint.unknown_stages() if checkpoint else []
+
+    if count_as_used:
+        with ExitStack() as held:
+            if saved:
+                try:
+                    # A program holds this lock from before its attempt begins until after it has ended.
+                    held.enter_context(task_output_lock(folder))
+                except GenerationCheckpointError as error:
+                    raise JournalError("A program is still working on this run or in its task folder; stop it or wait until it has ended") from error
+            run, working, requests, checkpoint, unknown = look()
+            if (requests or unknown) and run["state"] not in {"succeeded", "cancelled"}:
+                if working and not saved:
+                    raise JournalError("It is not known whether the program of this run has ended, so its requests cannot be counted")
+                writer = RunJournal(runs_dir)
+                if unknown:  # First, so that a stop between the two steps can be repeated.
+                    checkpoint.repeat_unknown_stages()
+                writer.count_as_used(run_id, {item["request"]: {name: max(value, item["measured"].get(name, 0))
+                                                                for name, value in item["reserved"].items()} for item in requests}, unknown)
+    run, working, requests, checkpoint, unknown = look()
+    active = False if not working else _controller_active(folder, ".generation.lock") if saved else None
+    if run["state"] == "cancellation_requested":
+        after = "The run was cancelled, so it then ends as cancelled."
+    elif not saved:
+        after = "This run saved no stages, so it cannot be resumed. Start the command again."
+    elif pipeline_identity() != plan.get("pipeline_sha256"):
+        after = "Paper2Bench has changed since this run, so it cannot be resumed. Start the command again."
+    else:
+        after = "'paper2bench resume' then continues with the finished stages."
+    if working and active is not False:
+        advice = "The program of this run may still be working. Wait until it has ended, or stop it."
+    elif run["state"] in {"succeeded", "cancelled"}:
+        advice = f"This run is {run['state']}, so nothing waits for a decision."
+    elif requests:
+        advice = ("It is not known what these requests used, and each may have been billed. Check the usage page of your provider. "
+                  "--count-as-used counts them as used in full. " + after)
+    elif unknown:
+        advice = ("Every request has been counted, but a stage was cut off before its result was saved. "
+                  "--count-as-used lets that stage run again, and it may be billed again. " + after)
+    else:
+        advice = "No model request of this run has an unknown outcome."
+        if run["state"] == "failed":
+            advice += " " + after.replace(" then", "")
+    return {"run_id": run_id, "kind": "authoring", "state": run["state"], "controller_active": active, "unknown_requests": requests,
+            "stages": {name: stage["state"] for name, stage in checkpoint.state["stages"].items()} if checkpoint else {},
+            "budget": run["budget"], "next": advice}
+
+
+def reconcile(run_id, *, runs_dir="./runs", terminate=False, count_as_used=False, executor=None):
+    """Inspect only controller-recorded job names; explicit termination is opt-in.
+
+    For an authoring run, inspect its model requests; counting them as used is opt-in.
+    """
     from .executors import DockerExecutor
     run = RunJournal(runs_dir, read_only=True).get(run_id)
+    if run["spec"].get("kind") == "authoring":
+        if terminate:
+            raise JournalError("An authoring run has no job to terminate; 'cancel' stops it, and --count-as-used lets it go on")
+        return _reconcile_authoring(run_id, runs_dir, count_as_used)
+    if count_as_used:
+        raise JournalError("--count-as-used is only for authoring runs")
     journal = RunJournal(runs_dir)
     if run["spec"].get("kind") == "scientific":
         if terminate:

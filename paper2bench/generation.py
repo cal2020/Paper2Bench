@@ -130,6 +130,16 @@ class GenerationCheckpoint:
                         or digest(canonical_json(receipt)) != stage.get("sha256")):
                     raise GenerationCheckpointError("Completed stage integrity check failed")
 
+    def unknown_stages(self):
+        return [name for name, stage in self.state["stages"].items() if stage["state"] in {"running", "unknown"}]
+
+    def repeat_unknown_stages(self):
+        """A person decided that these stages may run again. Their requests count as used."""
+        for name in self.unknown_stages():
+            self.state["stages"][name].update(state="failed", decided_by="person")
+        self.state["state"] = "failed"
+        self._save()
+
     def run_stage(self, name, operation):
         if not re.fullmatch(r"[a-z_]{1,48}", name):
             raise GenerationCheckpointError("Invalid stage name")

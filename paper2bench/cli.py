@@ -722,7 +722,7 @@ def _left_behind(args, started):
     if state in {"failed", "blocked"} and (not authoring or run["spec"].get("generation")):
         action = "resume"
     elif state in {"reconciling", "running"}:
-        action = "status" if authoring else "reconcile"  # An authoring run has no worker to reconcile.
+        action = "reconcile"
     else:
         return ""
     if action == args.command:  # It has just failed, and would fail in the same way.

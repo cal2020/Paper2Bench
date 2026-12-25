@@ -410,23 +410,56 @@ class RunJournal:
 
     def settle(self, run_id, key, actual):
         """Only call after a confirmed outcome; unknown work retains its reservation."""
-        actual = self._amounts(actual)
         with self._transaction() as db:
-            row = db.execute("SELECT * FROM reservations WHERE key=? AND run_id=?", (key, run_id)).fetchone()
-            if row is None:
-                raise JournalError("Unknown reservation")
-            if row["state"] == "settled":
-                if json.loads(row["actual"]) != actual:
-                    raise JournalError("Reservation already settled differently")
-                return
-            reserved = json.loads(row["amounts"])
-            if set(actual) != set(reserved):
-                raise JournalError("Every reserved dimension needs a known actual value before settlement")
-            budget = db.execute("SELECT used FROM budgets WHERE run_id=?", (run_id,)).fetchone()
-            used = json.loads(budget[0])
-            for dimension, value in actual.items():
-                used[dimension] = used.get(dimension, 0) + value
-            db.execute("UPDATE budgets SET used=? WHERE run_id=?", (_json(used), run_id))
-            db.execute("UPDATE reservations SET state='settled',actual=? WHERE key=?", (_json(actual), key))
-            self._event(db, run_id, "budget_settled", {"key": key, "actual": actual,
-                         "overrun": any(actual.get(k, 0) > v for k, v in reserved.items())})
+            self._settle(db, run_id, key, self._amounts(actual))
+
+    def _settle(self, db, run_id, key, actual):
+        row = db.execute("SELECT * FROM reservations WHERE key=? AND run_id=?", (key, run_id)).fetchone()
+        if row is None:
+            raise JournalError("Unknown reservation")
+        if row["state"] == "settled":
+            if json.loads(row["actual"]) != actual:
+                raise JournalError("Reservation already settled differently")
+            return
+        reserved = json.loads(row["amounts"])
+        if set(actual) != set(reserved):
+            raise JournalError("Every reserved dimension needs a known actual value before settlement")
+        budget = db.execute("SELECT used FROM budgets WHERE run_id=?", (run_id,)).fetchone()
+        used = json.loads(budget[0])
+        for dimension, value in actual.items():
+            used[dimension] = used.get(dimension, 0) + value
+        db.execute("UPDATE budgets SET used=? WHERE run_id=?", (_json(used), run_id))
+        db.execute("UPDATE reservations SET state='settled',actual=? WHERE key=?", (_json(actual), key))
+        self._event(db, run_id, "budget_settled", {"key": key, "actual": actual,
+                     "overrun": any(actual.get(k, 0) > v for k, v in reserved.items())})
+
+    def count_as_used(self, run_id, amounts, stages):
+        """Settle every open request of an authoring run at these amounts, and end its attempt.
+
+        A person decided this: nobody knows the outcome of these requests. None counts
+        for less than was reserved. The caller makes sure that the program of the run has
+        ended. The run can be resumed afterwards, unless it was cancelled.
+        """
+        with self._transaction() as db:
+            row = db.execute("SELECT state,spec FROM runs WHERE id=?", (run_id,)).fetchone()
+            if row is None or json.loads(row["spec"]).get("kind") != "authoring":
+                raise JournalError("Only the requests of an authoring run can be counted as used")
+            if row["state"] not in {"running", "reconciling", "cancellation_requested", "failed"}:
+                raise JournalError(f"This run is {row['state']}; its requests need no decision")
+            reserved = {item["key"]: json.loads(item["amounts"]) for item in db.execute(
+                "SELECT key,amounts FROM reservations WHERE run_id=? AND state='reserved'", (run_id,))}
+            if set(reserved) != set(amounts):
+                raise JournalError("The open requests of this run have changed; look at them again")
+            for key, actual in amounts.items():
+                if any(actual.get(name, 0) < value for name, value in reserved[key].items()):
+                    raise JournalError("A request cannot count for less than was reserved for it")
+                self._settle(db, run_id, key, self._amounts(actual))
+            now, state = time.time(), "cancelled" if self._cancelled(db, run_id) else "failed"
+            last = db.execute("SELECT id,state,result FROM attempts WHERE run_id=? ORDER BY rowid DESC LIMIT 1", (run_id,)).fetchone()
+            if last is not None and last["state"] in {"submission_intent", "running", "reconciling"}:
+                result = dict(json.loads(last["result"] or "{}"), reason="requests_counted_as_used")
+                db.execute("UPDATE attempts SET state=?,updated=?,result=? WHERE id=?", (state, now, _json(result), last["id"]))
+            db.execute("UPDATE runs SET state=?,updated=? WHERE id=?", (state, now, run_id))
+            self._event(db, run_id, "requests_counted_as_used", {
+                "decided_by": "person", "requests": sorted(amounts), "stages_to_repeat": stages})
+        return state

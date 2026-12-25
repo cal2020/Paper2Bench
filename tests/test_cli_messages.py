@@ -594,7 +594,7 @@ def test_cancel_still_records_the_request(place, run):
 @pytest.mark.parametrize("spec, state, action", [
     ({"kind": "execution"}, "failed", "resume"), ({"kind": "execution"}, "reconciling", "reconcile"), ({"kind": "execution"}, "succeeded", None),
     ({"kind": "authoring", "generation": {"task_id": "t"}}, "failed", "resume"), ({"kind": "authoring", "generation": None}, "failed", None),
-    ({"kind": "authoring", "generation": {"task_id": "t"}}, "reconciling", "status")])
+    ({"kind": "authoring", "generation": {"task_id": "t"}}, "reconciling", "reconcile")])
 @pytest.mark.parametrize("error, code", [(RuntimeError("worker lost"), 2), (KeyboardInterrupt(), 130)])
 def test_a_run_left_behind_is_named_with_a_next_step_that_works(place, run, monkeypatch, spec, state, action, error, code):
     def fail(*args, **options):

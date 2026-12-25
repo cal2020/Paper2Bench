@@ -402,6 +402,9 @@ def _advise_scientific(run, quiet):
     return what + check, [RETRY]
 
 
+COUNT = ("Count the call as used", "reconcile --count-as-used")
+
+
 def _advise_authoring(run, quiet, software):
     """Model calls. Only the Python entry point saves its steps, so only those runs can be resumed."""
     state, (_, _, reason, error) = run["state"], _outcome(run)
@@ -419,11 +422,14 @@ def _advise_authoring(run, quiet, software):
         return "The model budget ran out before the work was finished. Allow more in the runtime configuration, then start the command again.", []
     if state in {"failed", "blocked"} and error in {"PolicyDenied", "RuntimeConfigError"}:
         return "The runtime configuration does not allow this work. Correct it, then start the command again.", []
+    if (state == "reconciling" or held) and saved and run["spec"]["generation"].get("pipeline_sha256") == software():
+        return ("A model call ended without a known result, so it may have been billed. Check the usage page of your provider, "
+                "then count the call as used. After that the run can be tried again: finished steps are kept."), [COUNT]
     if state == "reconciling" or held:
         return ("A model call ended without a known result, so what it used is not known and this run cannot continue. "
                 "Check the usage page of your provider, then start the command again."), []
     what = f"Nothing was recorded for {_hours(quiet)}, so the program that ran it has probably ended." if state in ACTIVE else "The run stopped before it finished."
-    if saved and (state in ACTIVE or reason == "authoring_checkpoint_recovered" or error in _KNOWN_END):
+    if saved and (state in ACTIVE or reason in {"authoring_checkpoint_recovered", "requests_counted_as_used"} or error in _KNOWN_END):
         if run["spec"]["generation"].get("pipeline_sha256") != software():
             return f"{what} Paper2Bench has changed since then, so it cannot continue. Start the command again.", []
         return f"{what} Try again: finished steps are kept.", [RETRY]

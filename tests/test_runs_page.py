@@ -166,7 +166,7 @@ def test_secrets_and_home_folders_stay_out_wherever_they_are(tmp_path):
                                 "seed_schedule": [text], "api_key": text, "nested": {"token": text}}, limits={"requests": 3, text: 4})
         attempt = journal.begin_attempt(ident)
         sql(journal.root, "UPDATE runs SET spec=json_set(spec, '$.max_attempts', ?) WHERE id=?", text, ident)   # An attempt cannot begin with it.
-        journal.event(ident, text, {"note": text, text: "ok", "OPENAI_API_KEY": "zoe", "workerUser": "zoe", "worker_host": "zoe", "client-secret": 7777,
+        journal.event(ident, text, {"note": text, text: "ok", "OPENAI_API_KEY": "zoe", "workerUser": "zoe", "worker_host": "zoe", "client-secret": 424242424242,
                                     "stdout": "zoe", "hf_token": "zoe", "deep": {"password": text}})
         journal.finish(ident, attempt, "failed", {"reason": text, "error_type": text, "report_data": {
             "evaluation_protocol": text, "execution": text, "method_output": text, "scientific_reproduction": text, "evaluation_status": text, "transfer_verdict": text,
@@ -175,7 +175,7 @@ def test_secrets_and_home_folders_stay_out_wherever_they_are(tmp_path):
         sql(journal.root, "UPDATE runs SET state=? WHERE rowid % 2 = 0 AND id=?", text, ident)
         sql(journal.root, "UPDATE attempts SET state=? WHERE id=?", text, attempt)
     shown = json.dumps(document(journal.root), ensure_ascii=False)
-    assert "Zq9" not in shown and "ZQ9X" not in shown and "7777" not in shown
+    assert "Zq9" not in shown and "ZQ9X" not in shown and "424242424242" not in shown
     assert "zoe" not in shown.lower().replace("zoe plan/x.txt", "")      # Only the last two parts of a path.
     assert "acme" not in shown and "work/client" not in shown and "client/deep" not in shown and "wrote this" not in shown
     assert "[redacted]" in shown and "[not shown]" in shown

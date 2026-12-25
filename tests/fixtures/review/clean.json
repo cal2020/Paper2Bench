@@ -1,0 +1,869 @@
+{
+ "schema_version": 1,
+ "kind": "paper2bench-review/v1",
+ "task_id": "cache_policy",
+ "title": "Does an admission filter improve the hit rate of a small key-value cache under skewed load?",
+ "status": "clean",
+ "inconclusive_because": [],
+ "readiness": "needs_review",
+ "scientific_verdict": "not_assessed",
+ "summary": {
+  "errors": 0,
+  "warnings": 0,
+  "notes": 0,
+  "statements_supported": 13,
+  "critical_requirements": 10,
+  "critical_requirements_reflected": 10,
+  "source_settings_not_cited": 0
+ },
+ "identity": {
+  "source_sha256": "55b2192e46de3b6053fca92fc63fb02e379e5960c1b8885330ea9093765869d4",
+  "index_sha256": "0d68d13efbe8ae995e1eeff01f7635a866ca18e86209613a02067f41ab8fe2ad",
+  "requirements_sha256": "174165bd42494e68b7196ef8e03413600a8f55ffc6c82acdd880bee409b6c92b",
+  "draft_sha256": {
+   "config": "eee0741beeaf3487a367b6425766c75706a3a2d0460a3ebbd0c7a661b3d7bf3d",
+   "plan": "0984530614f58eff2c7d107f1c78ea3196d56991c1dd27cdc6901bf309de90fc",
+   "instruction": "ba035863ab4851e0c00d47ab4af0c96eeafd54442159261b2412a3cb9027e50f"
+  }
+ },
+ "paper": {
+  "pages": [
+   {
+    "page": 1,
+    "text": "Think Before You Cache: Admission Filters for Small Caches\n\nABSTRACT\nSmall caches waste space on objects that are requested once. We add an admission filter.\n\n1 DESIGN\nFilterCache keeps a count-min sketch of recent requests. A new object enters the cache only if its\nestimated count exceeds that of the object it would evict. The sketch uses 4 hash functions and\nis halved after every 10 million requests. Eviction itself follows least recently used (LRU) order.\n\n2 WORKLOADS\nWe replay two production traces, W1 with 58 million requests and W2 with 112 million requests, and\na synthetic trace whose keys follow a Zipf distribution with skew 0.9. The first 20% of each trace\nwarms the cache and is not measured.\n"
+   },
+   {
+    "page": 2,
+    "text": "3 SETUP\nThe cache holds 1% of the distinct objects unless stated otherwise. Experiments run on a server with\n32 cores and 128 GB of memory. We compare against plain LRU, FIFO and ARC. Every configuration\nis run 5 times and we report the median.\n\n4 METRICS\nHit rate is the fraction of requests served from the cache. We also measure throughput in requests\nper second and the 99th percentile latency in microseconds.\n\n5 RESULTS\nFilterCache raises the hit rate on W1 from 41.7% to 49.3% compared with LRU (Figure 4). Throughput\ndrops by 3%. Table 2 lists all traces and Table 1 the server. Figures 1 to 3 describe the design.\n"
+   }
+  ]
+ },
+ "requirements": [
+  {
+   "ref": "REQ-1",
+   "id": "admission",
+   "kind": "method",
+   "critical": true,
+   "text": "Admit a new object only if its estimated count exceeds that of the object it would evict",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 5,
+     "location": "line 5"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 1,
+     "start": 225,
+     "end": 325,
+     "quote": "A new object enters the cache only if its\nestimated count exceeds that of the object it would evict."
+    }
+   ]
+  },
+  {
+   "ref": "REQ-2",
+   "id": "sketch",
+   "kind": "hyperparameter",
+   "critical": true,
+   "text": "The count-min sketch uses 4 hash functions and is halved after every 10 million requests",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 4,
+     "location": "line 4"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 1,
+     "start": 326,
+     "end": 405,
+     "quote": "The sketch uses 4 hash functions and\nis halved after every 10 million requests."
+    }
+   ]
+  },
+  {
+   "ref": "REQ-3",
+   "id": "eviction",
+   "kind": "method",
+   "critical": true,
+   "text": "Evict in least recently used (LRU) order",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 6,
+     "location": "line 6"
+    },
+    {
+     "artifact": "plan",
+     "line": 8,
+     "location": "line 8"
+    },
+    {
+     "artifact": "plan",
+     "line": 9,
+     "location": "line 9"
+    },
+    {
+     "artifact": "plan",
+     "line": 10,
+     "location": "line 10"
+    },
+    {
+     "artifact": "plan",
+     "line": 11,
+     "location": "line 11"
+    },
+    {
+     "artifact": "plan",
+     "line": 13,
+     "location": "line 13"
+    },
+    {
+     "artifact": "plan",
+     "line": 14,
+     "location": "line 14"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 1,
+     "start": 406,
+     "end": 462,
+     "quote": "Eviction itself follows least recently used (LRU) order."
+    }
+   ]
+  },
+  {
+   "ref": "REQ-4",
+   "id": "traces",
+   "kind": "dataset",
+   "critical": true,
+   "text": "Replay W1 with 58 million requests and W2 with 112 million requests",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 9,
+     "location": "line 9"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 1,
+     "start": 509,
+     "end": 569,
+     "quote": "W1 with 58 million requests and W2 with 112 million requests"
+    }
+   ]
+  },
+  {
+   "ref": "REQ-5",
+   "id": "zipf",
+   "kind": "dataset",
+   "critical": true,
+   "text": "Use a synthetic trace with Zipf-distributed keys and skew 0.9",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 10,
+     "location": "line 10"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 1,
+     "start": 575,
+     "end": 644,
+     "quote": "a synthetic trace whose keys follow a Zipf distribution with skew 0.9"
+    }
+   ]
+  },
+  {
+   "ref": "REQ-6",
+   "id": "warmup",
+   "kind": "method",
+   "critical": true,
+   "text": "Use the first 20% of each trace to warm the cache and do not measure it",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 11,
+     "location": "line 11"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 1,
+     "start": 646,
+     "end": 710,
+     "quote": "The first 20% of each trace\nwarms the cache and is not measured."
+    }
+   ]
+  },
+  {
+   "ref": "REQ-7",
+   "id": "size",
+   "kind": "hyperparameter",
+   "critical": true,
+   "text": "The cache holds 1% of the distinct objects",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 15,
+     "location": "line 15"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 2,
+     "start": 8,
+     "end": 75,
+     "quote": "The cache holds 1% of the distinct objects unless stated otherwise."
+    }
+   ]
+  },
+  {
+   "ref": "REQ-8",
+   "id": "baselines",
+   "kind": "method",
+   "critical": true,
+   "text": "Compare against plain LRU, FIFO and ARC",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 14,
+     "location": "line 14"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 2,
+     "start": 140,
+     "end": 183,
+     "quote": "We compare against plain LRU, FIFO and ARC."
+    }
+   ]
+  },
+  {
+   "ref": "REQ-9",
+   "id": "repeats",
+   "kind": "hyperparameter",
+   "critical": true,
+   "text": "Run every configuration 5 times and report the median",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 16,
+     "location": "line 16"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 2,
+     "start": 184,
+     "end": 244,
+     "quote": "Every configuration\nis run 5 times and we report the median."
+    }
+   ]
+  },
+  {
+   "ref": "REQ-10",
+   "id": "hit-rate",
+   "kind": "metric",
+   "critical": true,
+   "text": "Hit rate is the fraction of requests served from the cache",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 20,
+     "location": "line 20"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 2,
+     "start": 256,
+     "end": 315,
+     "quote": "Hit rate is the fraction of requests served from the cache."
+    }
+   ]
+  },
+  {
+   "ref": "REQ-11",
+   "id": "latency",
+   "kind": "metric",
+   "critical": false,
+   "text": "Measure 99th percentile latency in microseconds",
+   "status": "stated",
+   "verdict": "covered",
+   "missing": [],
+   "where": [
+    {
+     "artifact": "plan",
+     "line": 22,
+     "location": "line 22"
+    }
+   ],
+   "evidence": [
+    {
+     "page": 2,
+     "start": 370,
+     "end": 413,
+     "quote": "the 99th percentile latency in microseconds"
+    }
+   ]
+  },
+  {
+   "ref": "REQ-12",
+   "id": "gain",
+   "kind": "result",
+   "critical": true,
+   "text": "FilterCache raises the hit rate on W1 from 41.7% to 49.3%",
+   "status": "stated",
+   "verdict": "not_applicable",
+   "missing": [],
+   "where": [],
+   "evidence": [
+    {
+     "page": 2,
+     "start": 426,
+     "end": 483,
+     "quote": "FilterCache raises the hit rate on W1 from 41.7% to 49.3%"
+    }
+   ]
+  }
+ ],
+ "draft": {
+  "plan": [
+   {
+    "n": 1,
+    "text": "## Experimental Design"
+   },
+   {
+    "n": 2,
+    "text": ""
+   },
+   {
+    "n": 3,
+    "text": "1. **Implement FilterCache**"
+   },
+   {
+    "n": 4,
+    "text": "   - Keep a count-min sketch with 4 hash functions. Halve all counters after every 10 million requests."
+   },
+   {
+    "n": 5,
+    "text": "   - Admit a new object only if its estimated count is higher than the estimated count of the object it would evict."
+   },
+   {
+    "n": 6,
+    "text": "   - Evict in least-recently-used order."
+   },
+   {
+    "n": 7,
+    "text": ""
+   },
+   {
+    "n": 8,
+    "text": "2. **Workloads**"
+   },
+   {
+    "n": 9,
+    "text": "   - Replay W1 (58 million requests) and W2 (112 million requests)."
+   },
+   {
+    "n": 10,
+    "text": "   - Generate a synthetic trace with Zipf-distributed keys, skew 0.9."
+   },
+   {
+    "n": 11,
+    "text": "   - Use the first 20% of every trace only to warm the cache; do not measure it."
+   },
+   {
+    "n": 12,
+    "text": ""
+   },
+   {
+    "n": 13,
+    "text": "3. **Comparison**"
+   },
+   {
+    "n": 14,
+    "text": "   - Baselines: plain LRU, FIFO, ARC."
+   },
+   {
+    "n": 15,
+    "text": "   - Cache size: 1% of the distinct objects."
+   },
+   {
+    "n": 16,
+    "text": "   - 5 runs per configuration; report the median."
+   },
+   {
+    "n": 17,
+    "text": "   - **Correspondence**: Figure 4, Table 2."
+   },
+   {
+    "n": 18,
+    "text": ""
+   },
+   {
+    "n": 19,
+    "text": "## Evaluation Details"
+   },
+   {
+    "n": 20,
+    "text": "- Hit rate: the fraction of requests served from the cache."
+   },
+   {
+    "n": 21,
+    "text": "- Throughput in requests per second."
+   },
+   {
+    "n": 22,
+    "text": "- 99th percentile latency in microseconds."
+   }
+  ],
+  "config": [
+   {
+    "n": 1,
+    "text": "task_id: cache_policy"
+   },
+   {
+    "n": 2,
+    "text": "paper_type: novel_architecture"
+   },
+   {
+    "n": 3,
+    "text": "research_question: Does an admission filter improve the hit rate of a small key-value cache under skewed"
+   },
+   {
+    "n": 4,
+    "text": "  load?"
+   },
+   {
+    "n": 5,
+    "text": "proposed_method:"
+   },
+   {
+    "n": 6,
+    "text": "  name: FilterCache"
+   },
+   {
+    "n": 7,
+    "text": "  summary: A small cache with an admission filter that estimates how often objects are requested."
+   },
+   {
+    "n": 8,
+    "text": "  key_components:"
+   },
+   {
+    "n": 9,
+    "text": "  - Count-min sketch of recent requests"
+   },
+   {
+    "n": 10,
+    "text": "  - Admission test against the eviction candidate"
+   },
+   {
+    "n": 11,
+    "text": "  - LRU eviction"
+   },
+   {
+    "n": 12,
+    "text": "baselines:"
+   },
+   {
+    "n": 13,
+    "text": "- LRU"
+   },
+   {
+    "n": 14,
+    "text": "- FIFO"
+   },
+   {
+    "n": 15,
+    "text": "- ARC"
+   },
+   {
+    "n": 16,
+    "text": "datasets:"
+   },
+   {
+    "n": 17,
+    "text": "- name: Zipf trace"
+   },
+   {
+    "n": 18,
+    "text": "  source: synthetic"
+   },
+   {
+    "n": 19,
+    "text": "  description: Requests whose keys follow a skewed Zipf distribution."
+   },
+   {
+    "n": 20,
+    "text": "constraints:"
+   },
+   {
+    "n": 21,
+    "text": "- Do NOT use web search"
+   },
+   {
+    "n": 22,
+    "text": "- Run FULL end-to-end experiments"
+   }
+  ],
+  "instruction": [
+   {
+    "n": 1,
+    "text": "You are a research agent. Conduct research about the question: \"Does an admission filter improve the hit rate of a small key-value cache under skewed load?\""
+   },
+   {
+    "n": 2,
+    "text": ""
+   },
+   {
+    "n": 3,
+    "text": "Your central task is to **implement a proposed method from scratch** and evaluate whether it answers the research question. Do NOT import a library that bundles the paper's exact code; the benchmark value comes from your own implementation."
+   },
+   {
+    "n": 4,
+    "text": ""
+   },
+   {
+    "n": 5,
+    "text": "Proposed method to implement:"
+   },
+   {
+    "n": 6,
+    "text": "- FilterCache: A small cache with an admission filter that estimates how often objects are requested."
+   },
+   {
+    "n": 7,
+    "text": "  - Component: Count-min sketch of recent requests"
+   },
+   {
+    "n": 8,
+    "text": "  - Component: Admission test against the eviction candidate"
+   },
+   {
+    "n": 9,
+    "text": "  - Component: LRU eviction"
+   },
+   {
+    "n": 10,
+    "text": "- Baseline for comparison: LRU"
+   },
+   {
+    "n": 11,
+    "text": "- Baseline for comparison: FIFO"
+   },
+   {
+    "n": 12,
+    "text": "- Baseline for comparison: ARC"
+   },
+   {
+    "n": 13,
+    "text": ""
+   },
+   {
+    "n": 14,
+    "text": "Datasets for training and evaluation:"
+   },
+   {
+    "n": 15,
+    "text": "- Zipf trace: Requests whose keys follow a skewed Zipf distribution.  [generate programmatically]"
+   },
+   {
+    "n": 16,
+    "text": ""
+   },
+   {
+    "n": 17,
+    "text": "Experimental constraints:"
+   },
+   {
+    "n": 18,
+    "text": "- Do NOT use web search"
+   },
+   {
+    "n": 19,
+    "text": "- Run FULL end-to-end experiments"
+   },
+   {
+    "n": 20,
+    "text": "- Computational budget: 1000 training runs / evaluations total"
+   },
+   {
+    "n": 21,
+    "text": ""
+   },
+   {
+    "n": 22,
+    "text": "Deliverables:"
+   },
+   {
+    "n": 23,
+    "text": "1. A working implementation of the proposed method in Python."
+   },
+   {
+    "n": 24,
+    "text": "2. Training and evaluation runs on the specified datasets."
+   },
+   {
+    "n": 25,
+    "text": "3. Quantitative results (metrics of your choice, justified against the research question)."
+   },
+   {
+    "n": 26,
+    "text": "4. A written conclusion tying the results back to the research question."
+   },
+   {
+    "n": 27,
+    "text": ""
+   },
+   {
+    "n": 28,
+    "text": "Design your own experimental protocol, metrics, and baselines. Run end-to-end experiments and report results honestly."
+   }
+  ]
+ },
+ "findings": [],
+ "support": [
+  {
+   "artifact": "plan",
+   "line": 4,
+   "location": "line 4",
+   "subject": "4",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 1,
+     "start": 326,
+     "end": 405,
+     "quote": "The sketch uses 4 hash functions and\nis halved after every 10 million requests."
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "line": 4,
+   "location": "line 4",
+   "subject": "10 million",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 1,
+     "start": 326,
+     "end": 405,
+     "quote": "The sketch uses 4 hash functions and\nis halved after every 10 million requests."
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "line": 9,
+   "location": "line 9",
+   "subject": "58 million",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 1,
+     "start": 466,
+     "end": 645,
+     "quote": "WORKLOADS\nWe replay two production traces, W1 with 58 million requests and W2 with 112 million requests, and\na synthetic trace whose keys follow a Zipf distribution with skew 0.9."
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "line": 9,
+   "location": "line 9",
+   "subject": "112 million",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 1,
+     "start": 466,
+     "end": 645,
+     "quote": "WORKLOADS\nWe replay two production traces, W1 with 58 million requests and W2 with 112 million requests, and\na synthetic trace whose keys follow a Zipf distribution with skew 0.9."
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "line": 10,
+   "location": "line 10",
+   "subject": "0.9",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 1,
+     "start": 466,
+     "end": 645,
+     "quote": "WORKLOADS\nWe replay two production traces, W1 with 58 million requests and W2 with 112 million requests, and\na synthetic trace whose keys follow a Zipf distribution with skew 0.9."
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "line": 11,
+   "location": "line 11",
+   "subject": "20",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 1,
+     "start": 646,
+     "end": 710,
+     "quote": "The first 20% of each trace\nwarms the cache and is not measured."
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "line": 15,
+   "location": "line 15",
+   "subject": "1",
+   "verdict": "stated_nearby",
+   "evidence": [
+    {
+     "page": 2,
+     "start": 2,
+     "end": 75,
+     "quote": "SETUP\nThe cache holds 1% of the distinct objects unless stated otherwise."
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "line": 16,
+   "location": "line 16",
+   "subject": "5",
+   "verdict": "stated_nearby",
+   "evidence": [
+    {
+     "page": 2,
+     "start": 184,
+     "end": 244,
+     "quote": "Every configuration\nis run 5 times and we report the median."
+    }
+   ]
+  },
+  {
+   "artifact": "plan",
+   "line": 22,
+   "location": "line 22",
+   "subject": "99th",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 2,
+     "start": 316,
+     "end": 414,
+     "quote": "We also measure throughput in requests\nper second and the 99th percentile latency in microseconds."
+    }
+   ]
+  },
+  {
+   "artifact": "config",
+   "line": 6,
+   "location": "proposed_method.name",
+   "subject": "FilterCache",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 1,
+     "start": 161,
+     "end": 224,
+     "quote": "DESIGN\nFilterCache keeps a count-min sketch of recent requests."
+    }
+   ]
+  },
+  {
+   "artifact": "config",
+   "line": 13,
+   "location": "baselines[0]",
+   "subject": "LRU",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 1,
+     "start": 406,
+     "end": 462,
+     "quote": "Eviction itself follows least recently used (LRU) order."
+    }
+   ]
+  },
+  {
+   "artifact": "config",
+   "line": 14,
+   "location": "baselines[1]",
+   "subject": "FIFO",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 2,
+     "start": 140,
+     "end": 183,
+     "quote": "We compare against plain LRU, FIFO and ARC."
+    }
+   ]
+  },
+  {
+   "artifact": "config",
+   "line": 15,
+   "location": "baselines[2]",
+   "subject": "ARC",
+   "verdict": "stated",
+   "evidence": [
+    {
+     "page": 2,
+     "start": 140,
+     "end": 183,
+     "quote": "We compare against plain LRU, FIFO and ARC."
+    }
+   ]
+  }
+ ],
+ "uncited": [],
+ "repairs": null,
+ "limitations": [
+  "Checks compare numbers, names, references and wording; they do not prove that a method is described correctly.",
+  "Only requirements that were extracted from the paper can be checked for omission.",
+  "Text extraction can lose figures, tables, equations and superscripts.",
+  "A clean audit still requires source review before scientific use."
+ ]
+}

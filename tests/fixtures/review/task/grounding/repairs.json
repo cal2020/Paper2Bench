@@ -1,0 +1,29 @@
+{
+ "schema_version": 1,
+ "prompt_version": "fixture",
+ "rounds": [
+  {
+   "round": 1,
+   "errors_before": 9,
+   "errors_after": 6,
+   "outcome": "improved",
+   "decisions": [
+    {
+     "accepted": true
+    },
+    {
+     "accepted": false
+    }
+   ],
+   "refused_edits": []
+  },
+  {
+   "round": 2,
+   "errors_before": 6,
+   "errors_after": 6,
+   "outcome": "no_usable_answer",
+   "reason": "budget_exhausted",
+   "decisions": []
+  }
+ ]
+}

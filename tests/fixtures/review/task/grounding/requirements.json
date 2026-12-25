@@ -1,0 +1,197 @@
+{
+ "status": "complete",
+ "requirements": [
+  {
+   "id": "admission",
+   "kind": "method",
+   "text": "Admit a new object only if its estimated count exceeds that of the object it would evict",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "quote": "A new object enters the cache only if its\nestimated count exceeds that of the object it would evict.",
+     "start": 165,
+     "end": 265
+    }
+   ]
+  },
+  {
+   "id": "sketch",
+   "kind": "hyperparameter",
+   "text": "The count-min sketch uses 4 hash functions and is halved after every 10 million requests",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "quote": "The sketch uses 4 hash functions and\nis halved after every 10 million requests.",
+     "start": 266,
+     "end": 345
+    }
+   ]
+  },
+  {
+   "id": "eviction",
+   "kind": "method",
+   "text": "Evict in least recently used (LRU) order",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "quote": "Eviction itself follows least recently used (LRU) order.",
+     "start": 346,
+     "end": 402
+    }
+   ]
+  },
+  {
+   "id": "traces",
+   "kind": "dataset",
+   "text": "Replay W1 with 58 million requests and W2 with 112 million requests",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "quote": "W1 with 58 million requests and W2 with 112 million requests",
+     "start": 449,
+     "end": 509
+    }
+   ]
+  },
+  {
+   "id": "zipf",
+   "kind": "dataset",
+   "text": "Use a synthetic trace with Zipf-distributed keys and skew 0.9",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "quote": "a synthetic trace whose keys follow a Zipf distribution with skew 0.9",
+     "start": 515,
+     "end": 584
+    }
+   ]
+  },
+  {
+   "id": "warmup",
+   "kind": "method",
+   "text": "Use the first 20% of each trace to warm the cache and do not measure it",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-8364a53feee2f6a3903cf463",
+     "quote": "The first 20% of each trace\nwarms the cache and is not measured.",
+     "start": 586,
+     "end": 650
+    }
+   ]
+  },
+  {
+   "id": "size",
+   "kind": "hyperparameter",
+   "text": "The cache holds 1% of the distinct objects",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "quote": "The cache holds 1% of the distinct objects unless stated otherwise.",
+     "start": 8,
+     "end": 75
+    }
+   ]
+  },
+  {
+   "id": "baselines",
+   "kind": "method",
+   "text": "Compare against plain LRU, FIFO and ARC",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "quote": "We compare against plain LRU, FIFO and ARC.",
+     "start": 140,
+     "end": 183
+    }
+   ]
+  },
+  {
+   "id": "repeats",
+   "kind": "hyperparameter",
+   "text": "Run every configuration 5 times and report the median",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "quote": "Every configuration\nis run 5 times and we report the median.",
+     "start": 184,
+     "end": 244
+    }
+   ]
+  },
+  {
+   "id": "hit-rate",
+   "kind": "metric",
+   "text": "Hit rate is the fraction of requests served from the cache",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "quote": "Hit rate is the fraction of requests served from the cache.",
+     "start": 256,
+     "end": 315
+    }
+   ]
+  },
+  {
+   "id": "latency",
+   "kind": "metric",
+   "text": "Measure 99th percentile latency in microseconds",
+   "status": "stated",
+   "critical": false,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-087eca1027836813bf0bd7f9",
+     "quote": "the 99th percentile latency in microseconds",
+     "start": 370,
+     "end": 413
+    }
+   ]
+  },
+  {
+   "id": "gain",
+   "kind": "result",
+   "text": "FilterCache raises the hit rate on W1 from 41.7% to 49.3%",
+   "status": "stated",
+   "critical": true,
+   "reason": "",
+   "evidence": [
+    {
+     "span_id": "span-7aa300b1523a25eb32783f92",
+     "quote": "FilterCache raises the hit rate on W1 from 41.7% to 49.3%",
+     "start": 10,
+     "end": 67
+    }
+   ]
+  }
+ ]
+}

@@ -11,7 +11,6 @@ import os
 import re
 import shutil
 import stat
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -117,7 +116,9 @@ class GPUDeviceLease:
             import fcntl
         except ImportError as error:
             raise ExecutionUnavailable("GPU advisory admission requires a POSIX worker") from error
-        root = Path(tempfile.gettempdir()) / ("paper2bench-gpu-" + str(os.getuid()))
+        # Not the TMPDIR of this process: batch systems give each job its own, and
+        # leases in different folders would not see each other.
+        root = Path("/tmp") / ("paper2bench-gpu-" + str(os.getuid()))
         root.mkdir(mode=0o700, exist_ok=True)
         info = root.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:

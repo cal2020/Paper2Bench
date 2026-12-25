@@ -26,6 +26,8 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 _RECEIPT = re.compile(r"[a-f0-9]{64}\.json")
 _CORE_LIMITS = {"requests", "input_tokens", "output_tokens"}
 _MAX_RECEIPT_BYTES = 16 * 1024 * 1024
+# The provider raises these only after it has read a whole reply.
+_ANSWERED = {"truncated", "refusal"}
 
 
 class ModelBrokerError(ValueError):
@@ -201,6 +203,11 @@ class ModelBroker:
                 "status": "reconciliation_required" if unknown else "blocked",
                 "error_code": code, "cache_hit": replay, "request_dispatched": None if unknown else False}
 
+    @staticmethod
+    def _reserved_calls(context):
+        budget = context.budget_journal.get(context.budget_run_id)["budget"]
+        return sum(budget[kind].get("experiments.requests", 0) for kind in ("used", "reserved"))
+
     def _request(self, request, context, identity_sha256, deadline):
         path = self.receipts / (_hash({"id": request["id"]}) + ".json")
         request_hash = _hash(request)
@@ -251,6 +258,7 @@ class ModelBroker:
         role_config["models"][binding_name]["max_response_bytes"] = min(
             ref.max_response_bytes, self.max_response_bytes * 6 + 8192)
         with runtime_scope(role_config, budget_journal=context.budget_journal,
+                           offline_verifier=context.offline_verifier,
                            budget_run_id=context.budget_run_id) as target_context:
             try:
                 selected = target_context.resolve("agent")
@@ -267,12 +275,26 @@ class ModelBroker:
                 intent.update(state="completed", response=result, response_sha256=_hash(result), finished_at=time.time())
                 atomic_json(path, intent)
                 return result
+            reserved_before = self._reserved_calls(context)
             try:
                 response = chat(selected.model, request["messages"], role="agent",
                                 max_tokens=request["max_tokens"], temperature=request["temperature"],
                                 timeout_seconds=remaining)
             except Exception as error:
                 code = getattr(error, "code", "target_call_error")
+                if self._reserved_calls(context) == reserved_before:
+                    # chat() reserves budget before it sends anything, so this
+                    # request was refused here and no model has seen it.
+                    path.unlink()
+                    return self._public_error(request, code)
+                if isinstance(error, ProviderError) and code in _ANSWERED:
+                    # The outcome is known: a reply came back, but not a usable one.
+                    # It is kept like any reply, so the request is not sent again.
+                    result = self._public_error(request, code)
+                    result["request_dispatched"] = True
+                    intent.update(state="completed", response=result, response_sha256=_hash(result), finished_at=time.time())
+                    atomic_json(path, intent)
+                    return result
                 # Even an error with a nominally known HTTP status may have billed
                 # work. Keep its intent unresolved and never replay automatically.
                 intent.update(state="unknown", error_code=code, finished_at=time.time())

@@ -87,7 +87,8 @@ class SSHExecutor:
                 "-i", self.identity_file, "-o", "BatchMode=yes",
                 "-o", "StrictHostKeyChecking=yes", "-o", "IdentitiesOnly=yes",
                 "-o", "UpdateHostKeys=no", "-o", "VerifyHostKeyDNS=no",
-                "-o", "IdentityAgent=none", "-o", "UserKnownHostsFile=" + self.known_hosts,
+                # ssh reads an unquoted value with spaces as a list of several files.
+                "-o", "IdentityAgent=none", "-o", 'UserKnownHostsFile="' + self.known_hosts + '"',
                 "-o", "GlobalKnownHostsFile=/dev/null", "-o", "ClearAllForwardings=yes",
                 "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "PermitLocalCommand=no",
                 "-o", "ProxyCommand=none", "-o", "ProxyJump=none", "-o", "ControlMaster=no",
@@ -137,6 +138,16 @@ class SSHExecutor:
                 selector.register(process.stdin.fileno(), selectors.EVENT_WRITE, "stdin")
                 stdin_registered = True
 
+        def last_words():
+            """The last line on stderr: ssh explains a refused key or host there."""
+            try:
+                stderr.extend(os.read(process.stderr.fileno(), 16384))
+            except OSError:
+                pass  # Nothing more is waiting.
+            lines = stderr.decode(errors="replace").strip().splitlines()
+            text = "".join(filter(str.isprintable, lines[-1]))[-300:] if lines else ""
+            return ": " + text if text else ""
+
         def handle_frame(raw):
             nonlocal result, count
             frame = decode(raw, frame_limit)
@@ -178,7 +189,7 @@ class SSHExecutor:
                 if remaining <= 0:
                     raise RemoteProtocolError("SSH worker deadline exceeded; remote outcome requires reconciliation")
                 if stdout_eof:
-                    raise RemoteProtocolError("SSH worker exited without a valid final result")
+                    raise RemoteProtocolError("SSH worker exited without a valid final result" + last_words())
                 for key, _ in selector.select(timeout=min(0.1, remaining)):
                     if time.monotonic() >= deadline:
                         raise RemoteProtocolError("SSH worker deadline exceeded; remote outcome requires reconciliation")
@@ -279,6 +290,10 @@ class SSHExecutor:
         response = frame["result"]
         if response.get("container_name") != container_name or type(response.get("cleanup_confirmed")) is not bool:
             raise RemoteProtocolError("Worker reconciliation identity or status is invalid")
+        with self._lock:
+            # A running call still needs the name to check its own final result.
+            if response["cleanup_confirmed"] and not self._running and self._active == container_name:
+                self._active = None
         return dict(response, backend="ssh", worker_host=self.host, worker_user=self.user,
                     worker_port=self.port, remote_request_id=frame["request_id"])
 
@@ -286,8 +301,10 @@ class SSHExecutor:
         self._cancel.set()
         with self._lock:
             name = self._active
-        if not name:
-            return False
+            if not name:
+                # The name is kept until its cleanup is confirmed: without one, only
+                # a call that is still starting can leave a job behind.
+                return not self._running
         try:
             return self.reconcile(name, terminate=True).get("cleanup_confirmed") is True
         except ExecutionUnavailable:
@@ -333,7 +350,9 @@ class SSHExecutor:
                     or data.get("status") not in {"succeeded", "failed", "timed_out", "cancelled", "cancellation_pending", "execution_error"}
                     or (data.get("exit_code") is not None and type(data.get("exit_code")) is not int)
                     or not isinstance(data.get("stdout"), str) or not isinstance(data.get("stderr"), str)
-                    or len(data["stdout"].encode()) + len(data["stderr"].encode()) > request.output_limit_bytes + 16384
+                    # Characters, not bytes: each undecodable output byte is replaced by a
+                    # character of three bytes, and no character stands for less than a byte.
+                    or len(data["stdout"]) + len(data["stderr"]) > request.output_limit_bytes + 16384
                     or type(data.get("duration_seconds")) not in {int, float}
                     or not math.isfinite(data["duration_seconds"]) or data["duration_seconds"] < 0
                     or not isinstance(data.get("evidence"), dict)):

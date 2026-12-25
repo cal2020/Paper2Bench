@@ -50,7 +50,8 @@ def test_python_runs_wait_for_docker_and_other_runs_do_not(tmp_path, docker, cap
     assert main(command) == 2
     captured = capsys.readouterr()
     assert json.loads(captured.out)["run_id"] == builtin
-    assert json.loads(captured.err)["error"] == "runtime_unavailable"
+    assert json.loads(captured.err)["error"] == "service_unavailable"
+    assert "Docker" in captured.err
     assert docker["asked"] == 1
     assert {engine.runs.get_run(run)["state"] for run in waiting} == {"queued"}
 

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import socket
 import sys
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
@@ -140,14 +142,35 @@ def _read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _starts_container(engine: Engine, run: dict) -> bool:
+def _local_service(engine: Engine, run: dict) -> str | None:
+    """Name the service on this machine that a waiting run needs: Docker or a model URL."""
     if run["state"] == "running" and run["lease_expires_at"] > time.time():
-        return False  # Another worker holds it.
+        return None  # Another worker holds it.
     try:
         spec = engine.load_spec(run["spec_hash"])
+        if spec.workload.kind == "python" and spec.policy.placement == "local":
+            return "Docker"
+        # An interrupted model run is closed without asking its server again.
+        if spec.workload.kind == "model_classification" and run["state"] == "queued":
+            profile = ProviderProfile.model_validate(
+                engine.artifacts.get_json(spec.workload.provider_profile)
+            )
+            return profile.base_url if profile.location == "local" else None
     except (ValueError, StorageError):
-        return False  # The attempt records why it cannot start.
-    return spec.workload.kind == "python" and spec.policy.placement == "local"
+        pass  # The attempt records why it cannot start.
+    return None
+
+
+def _answers(service: str) -> bool:
+    if service == "Docker":
+        return DockerRunner().available()
+    url = urlsplit(service)
+    try:
+        address = (url.hostname, url.port or (443 if url.scheme == "https" else 80))
+        socket.create_connection(address, timeout=2).close()
+    except OSError:
+        return False
+    return True
 
 
 def _print(value) -> None:
@@ -282,27 +305,27 @@ def main(argv: list[str] | None = None) -> int:
             if not 0.1 <= args.poll <= 5:
                 raise ValueError("worker polling interval must be between 0.1 and 5 seconds")
             name = uuid.uuid4().hex
-            reported = False
+            reported: set[str] = set()
             try:
                 while True:
-                    stopped = False
+                    stopped: set[str] = set()
                     for run in engine.runs.list_runs():
                         if run["state"] in {"queued", "running"}:
-                            # While Docker is stopped every Python run would end as
-                            # unsupported, for good. Leave them queued instead.
-                            if _starts_container(engine, run):
-                                stopped = stopped or not DockerRunner().available()
-                                if stopped:
-                                    continue
+                            # Without its service each waiting run would fail for good
+                            # within seconds. Leave them queued until it is back.
+                            service = _local_service(engine, run)
+                            if service and (service in stopped or not _answers(service)):
+                                stopped.add(service)
+                                continue
                             outcome = engine.execute(run["run_id"], worker=name)
                             # Runs held by a remote or another worker come by on every
                             # look at the queue. Print only the attempts made here.
                             if outcome["worker"] == name and outcome["attempt"] > run["attempt"]:
                                 _print(outcome)
-                    if stopped and not reported:
+                    for service in sorted(stopped - reported):
                         _print_error(
-                            "runtime_unavailable",
-                            "Docker does not answer; Python runs stay queued until it does",
+                            "service_unavailable",
+                            f"{service} does not answer; runs that need it stay queued",
                         )
                     reported = stopped
                     if args.once:

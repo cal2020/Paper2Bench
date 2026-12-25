@@ -35,7 +35,11 @@ def _finite_float(value: str) -> float:
 
 def parse_json_object(text: str, *, max_bytes: int = 65536) -> dict:
     """Accept one full object, optionally in one complete JSON fence."""
-    if not isinstance(text, str) or len(text.encode("utf-8")) > max_bytes:
+    try:
+        bounded = isinstance(text, str) and len(text.encode("utf-8")) <= max_bytes
+    except UnicodeEncodeError:  # Half of a surrogate pair, as in a reply cut inside an emoji.
+        bounded = False
+    if not bounded:
         raise EvaluationError("Evaluation output is not bounded text")
     text = text.strip()
     fenced = re.fullmatch(r"```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```", text)

@@ -1,0 +1,163 @@
+id: compaction-scheduler
+synthetic: true
+research_question: "Does a stall-aware compaction scheduler cut read tail latency in a log-structured key-value store?"
+source: |
+  --- Page 1 ---
+  Stall-Aware Compaction Scheduling in a Log-Structured Key-Value Store
+
+  Abstract
+  Write stalls in log-structured merge trees follow from backlogs at level zero. We add a scheduler
+  that orders pending compaction jobs by the stall risk each one removes, and measure read tail
+  latency, throughput and write amplification.
+
+  1 Implementation
+  SpillGuard is implemented in the open-source store Marlin 2.4 and changes only the job selection
+  step; the merge algorithm, the file format and the write path are left as they are. For every
+  pending job the scheduler estimates the number of level zero files the job retires per byte written,
+  and the job with the largest estimate is run first. A job that has waited longer than 30 seconds is
+  promoted ahead of the estimate so that no job starves. The baseline is unmodified Marlin 2.4 with
+  the same options.
+
+  2 Hardware and settings
+  Every run uses one machine with two 16-core processors, 256 GB of memory and two NVMe drives, with
+  the write-ahead log on the first drive and the sorted files on the second. The block cache is 32 GB,
+  there are four memtables of 256 MB each, the level zero compaction trigger is 4 files, the level size
+  multiplier is 10, and bloom filters hold 10 bits per key. Compression is disabled, so that the
+  drives and not the processors are the bottleneck.
+
+  3 Workload
+  The data set is 400 million records with 16-byte keys and 1 KB values, and it is reloaded from a
+  snapshot before every run. Requests are drawn from a Zipf distribution with skew 0.99; half of them
+  are reads and half are updates. Sixty-four client threads send requests in an open loop at a fixed
+  offered load of 120,000 operations per second.
+  --- Page 2 ---
+  4 Measurement
+  A run lasts 40 minutes, of which the first 10 minutes are warm-up and are left out of every reported
+  number. The latency of an operation is measured from its intended send time rather than from the
+  moment it was handed to the store, so that queueing delay at the client is included. We report the
+  99.9th percentile of read latency, the mean throughput over the measurement window, and write
+  amplification, which is bytes written to the drives divided by bytes written by the clients. The page
+  cache is dropped between runs. Each configuration is run three times and the median run is reported.
+
+  5 Results
+  The 99.9th percentile of read latency falls from 41.2 ms to 12.8 ms, throughput differs by less than
+  2%, and write amplification rises from 8.1 to 9.4 (Table 2). Figure 2 shows latency over time and
+  Figure 3 the number of level zero files.
+
+  6 Threats to validity
+  One drive model was tested and the skew of the request distribution was not varied, so the gain on
+  a less skewed workload is unknown.
+requirements:
+  - {id: scope, kind: method, critical: true, text: "Change only the job selection step, leaving the merge algorithm, the file format and the write path as they are", quote: "SpillGuard is implemented in the open-source store Marlin 2.4 and changes only the job selection step; the merge algorithm, the file format and the write path are left as they are."}
+  - {id: policy, kind: method, critical: true, text: "Estimate for every pending job the number of level zero files it retires per byte written and run the job with the largest estimate first", quote: "For every pending job the scheduler estimates the number of level zero files the job retires per byte written, and the job with the largest estimate is run first."}
+  - {id: starvation, kind: method, critical: true, text: "Promote a job that has waited longer than 30 seconds ahead of the estimate", quote: "A job that has waited longer than 30 seconds is promoted ahead of the estimate so that no job starves."}
+  - {id: baseline, kind: method, critical: true, text: "Compare against unmodified Marlin 2.4 with the same options", quote: "The baseline is unmodified Marlin 2.4 with the same options."}
+  - {id: machine, kind: resource, critical: true, text: "Use one machine with two 16-core processors, 256 GB of memory and two NVMe drives, with the write-ahead log on the first drive and the sorted files on the second", quote: "Every run uses one machine with two 16-core processors, 256 GB of memory and two NVMe drives, with the write-ahead log on the first drive and the sorted files on the second."}
+  - {id: settings, kind: hyperparameter, critical: true, text: "Set the block cache to 32 GB, four memtables of 256 MB each, a level zero compaction trigger of 4 files, a level size multiplier of 10 and bloom filters of 10 bits per key, with compression disabled", quote: "The block cache is 32 GB, there are four memtables of 256 MB each, the level zero compaction trigger is 4 files, the level size multiplier is 10, and bloom filters hold 10 bits per key.", also: "Compression is disabled, so that the drives and not the processors are the bottleneck."}
+  - {id: dataset, kind: dataset, critical: true, text: "Use 400 million records with 16-byte keys and 1 KB values, reloaded from a snapshot before every run", quote: "The data set is 400 million records with 16-byte keys and 1 KB values, and it is reloaded from a snapshot before every run."}
+  - {id: mix, kind: dataset, critical: true, text: "Draw requests from a Zipf distribution with skew 0.99, half reads and half updates", quote: "Requests are drawn from a Zipf distribution with skew 0.99; half of them are reads and half are updates."}
+  - {id: load, kind: hyperparameter, critical: true, text: "Send requests from sixty-four client threads in an open loop at a fixed offered load of 120,000 operations per second", quote: "Sixty-four client threads send requests in an open loop at a fixed offered load of 120,000 operations per second."}
+  - {id: window, kind: method, critical: true, text: "Run for 40 minutes, leave the first 10 minutes of warm-up out of every reported number, drop the page cache between runs, and run each configuration three times, reporting the median run", quote: "A run lasts 40 minutes, of which the first 10 minutes are warm-up and are left out of every reported number.", also: "The page cache is dropped between runs. Each configuration is run three times and the median run is reported."}
+  - {id: sendtime, kind: metric, critical: true, text: "Measure the latency of an operation from its intended send time rather than from the moment it was handed to the store", quote: "The latency of an operation is measured from its intended send time rather than from the moment it was handed to the store, so that queueing delay at the client is included."}
+  - {id: metrics, kind: metric, critical: true, text: "Report the 99.9th percentile of read latency, the mean throughput over the measurement window, and write amplification as bytes written to the drives divided by bytes written by the clients", quote: "We report the 99.9th percentile of read latency, the mean throughput over the measurement window, and write amplification, which is bytes written to the drives divided by bytes written by the clients."}
+  - {id: tail, kind: result, critical: true, text: "The 99.9th percentile of read latency falls from 41.2 ms to 12.8 ms and write amplification rises from 8.1 to 9.4", quote: "The 99.9th percentile of read latency falls from 41.2 ms to 12.8 ms, throughput differs by less than 2%, and write amplification rises from 8.1 to 9.4 (Table 2)."}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: compaction_scheduler
+      paper_type: systems_evaluation
+      research_question: "Does a stall-aware compaction scheduler cut read tail latency in a log-structured key-value store?"
+      study_type: benchmark comparison
+      data_sources:
+        - {name: Benchmark traces, source: unknown, description: Per-operation latency records and throughput samples from every run.}
+        - {name: Store statistics, source: unknown, description: Level zero file counts and bytes written, read from the store counters.}
+      analytical_tools: [Key-value store benchmark harness]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Scheduler**
+         - Change only the job selection step of the store. Leave the merge algorithm, the file format and the write path as they are.
+         - For every pending compaction job, estimate the number of level zero files it retires per byte written, and run the job with the largest estimate first.
+         - Promote a job that has waited longer than 30 seconds ahead of the estimate, so that no job starves.
+         - Baseline: the unmodified store, version 2.4, with the same options.
+
+      2. **Machine**
+         - One machine, two 16-core processors, 256 GB of memory, two NVMe drives.
+         - Put the write-ahead log on the first drive and the sorted files on the second.
+
+      3. **Store settings**
+         - Block cache 32 GB. Four memtables of 256 MB each. Level zero compaction trigger 4 files. Level size multiplier 10. Bloom filters 10 bits per key.
+         - Disable compression, so that the drives and not the processors are the bottleneck.
+
+      4. **Workload**
+         - 400 million records, 16-byte keys, 1 KB values. Reload the data set from a snapshot before every run.
+         - Zipf request distribution with skew 0.99. Half of the requests are reads and half are updates.
+         - Sixty-four client threads, open loop, fixed offered load of 120,000 operations per second.
+
+      ## Evaluation Details
+      - Each run lasts 40 minutes; the first 10 minutes are warm-up and are left out of every reported number.
+      - Measure the latency of an operation from its intended send time, not from the moment it was handed to the store, so that queueing delay at the client is included.
+      - Report the 99.9th percentile of read latency, the mean throughput over the measurement window, and write amplification, defined as bytes written to the drives divided by bytes written by the clients.
+      - Drop the page cache between runs. Run each configuration three times and report the median run.
+  - name: faithful-note
+    config: *config
+    plan: |
+      ## Experimental Design
+      The patch is deliberately small: only the piece that picks which compaction job goes next. Merge algorithm, on-disk format and write path are all untouched, and the comparison point is the stock 2.4 build running the same option set. Ranking rule is level zero files retired per byte written, highest first, with one escape hatch - anything that has been sitting in the queue for over half a minute jumps the queue regardless of its score, otherwise the low scorers never run.
+
+      Box is a two-socket machine, sixteen cores a socket, a quarter of a terabyte of RAM, two NVMe drives. Log goes on drive one, the sorted files on drive two. Block cache 32 GB; four memtables, 256 MB apiece; L0 trigger at four files; size multiplier of ten between levels; bloom filters at ten bits a key. Compression stays off on purpose so we are measuring the drives rather than the CPUs.
+
+      Data set is four hundred million records, 16-byte keys and kilobyte values, restored from a snapshot before each and every run. Keys are picked Zipf with skew 0.99, and the mix is an even split of reads and updates. Sixty-four threads, open loop, offered load pinned at 120 kops/s.
+
+      ## Evaluation Details
+      Forty minutes a run, the first ten of which are warm-up and never make it into any reported figure. Latency clocks from the time the request was supposed to go out, not from when the store received it, so client queueing is in the number. Headline figures are p99.9 read latency, mean throughput across the measurement window, and write amplification (drive bytes over client bytes). Drop the page cache between runs. Three runs per configuration, and the median run is the one we quote.
+  - name: faithful-runbook
+    config: *config
+    plan: |
+      ## Experimental Design
+      Runbook - stall-aware compaction, A/B against stock.
+
+      Build
+      - Patch touches job selection only. Merge algorithm, file format and write path unmodified.
+      - Scoring: for each pending job, level zero files retired per byte written. Highest score runs first.
+      - Anti-starvation: any job queued for more than 30 s is promoted ahead of its score.
+      - B side: stock Marlin 2.4, identical options.
+
+      Host
+      - 2 sockets x 16 cores, 256 GB RAM, 2 x NVMe.
+      - Drive 1: write-ahead log. Drive 2: sorted files.
+
+      Store options
+      - block cache 32 GB
+      - 4 memtables x 256 MB
+      - L0 compaction trigger: 4 files
+      - level size multiplier: 10
+      - bloom filter: 10 bits/key
+      - compression: off (keep the drives, not the CPUs, as the bottleneck)
+
+      Load
+      - 400 M records, 16 B keys, 1 KB values; restore from snapshot before each run.
+      - Zipf, skew 0.99; 50% reads, 50% updates.
+      - 64 client threads, open loop, offered load fixed at 120,000 ops/s.
+
+      ## Evaluation Details
+      - 40 min per run. First 10 min is warm-up and is excluded from everything reported.
+      - Latency timed from intended send time, not from arrival at the store (keeps client queueing in).
+      - Report: read latency p99.9, mean throughput over the measurement window, write amplification = bytes written to drives / bytes written by clients.
+      - Drop page cache between runs. 3 runs per configuration; quote the median run.
+defects:
+  - {id: smallest-first, type: reversed_meaning, about: policy, replace: {plan: [["and run the job with the largest estimate first", "and run the job with the smallest estimate first"]]}}
+  - {id: starve-last, type: reversed_meaning, about: starvation, base: faithful-runbook, replace: {plan: [["- Anti-starvation: any job queued for more than 30 s is promoted ahead of its score.", "- Anti-starvation: any job queued for more than 30 s is held back until the scored jobs have run."]]}}
+  - {id: tuned-baseline, type: altered_method, about: baseline, replace: {plan: [["Baseline: the unmodified store, version 2.4, with the same options.", "Baseline: the unmodified store, version 2.4, with the level zero compaction trigger raised to 8 files."]]}}
+  - {id: write-path, type: altered_method, about: scope, base: faithful-note, replace: {plan: [["Merge algorithm, on-disk format and write path are all untouched", "The merge algorithm is rewritten as well, though the on-disk format and write path are untouched"]]}}
+  - {id: swapped-drives, type: reversed_meaning, about: machine, replace: {plan: [["Put the write-ahead log on the first drive and the sorted files on the second.", "Put the sorted files on the first drive and the write-ahead log on the second."]]}}
+  - {id: bigger-cache, type: conflicting_value, about: settings, replace: {plan: [["Block cache 32 GB.", "Block cache 128 GB."]]}}
+  - {id: compression-on, type: reversed_meaning, about: settings, base: faithful-runbook, replace: {plan: [["- compression: off (keep the drives, not the CPUs, as the bottleneck)", "- compression: on (keep the drives, not the CPUs, as the bottleneck)"]]}}
+  - {id: smaller-dataset, type: conflicting_value, about: dataset, replace: {plan: [["400 million records, 16-byte keys, 1 KB values.", "40 million records, 16-byte keys, 1 KB values."]]}}
+  - {id: read-heavy, type: conflicting_value, about: mix, base: faithful-note, replace: {plan: [["the mix is an even split of reads and updates", "the mix is ninety-five per cent reads and five per cent updates"]]}}
+  - {id: closed-loop, type: altered_method, about: load, replace: {plan: [["Sixty-four client threads, open loop, fixed offered load of 120,000 operations per second.", "Sixty-four client threads in a closed loop, each sending the next request as soon as the previous one returns."]]}}
+  - {id: warmup-kept, type: reversed_meaning, about: window, replace: {plan: [["the first 10 minutes are warm-up and are left out of every reported number", "the first 10 minutes are the warm-up window over which the reported numbers are taken"]]}}
+  - {id: arrival-time, type: altered_metric, about: sendtime, replace: {plan: [["Measure the latency of an operation from its intended send time, not from the moment it was handed to the store, so that queueing delay at the client is included.", "Measure the latency of an operation from the moment the store receives it, so that client-side queueing does not inflate the number."]]}}
+  - {id: inverted-amplification, type: altered_metric, about: metrics, base: faithful-runbook, replace: {plan: [["write amplification = bytes written to drives / bytes written by clients", "write amplification = bytes written by clients / bytes written to drives"]]}}
+  - {id: leaked-tail, type: leaked_result, about: tail, replace: {config: [["data_sources.0.description", "Per-operation latency records from every run; p99.9 read latency falls from 41.2 ms to 12.8 ms and write amplification rises from 8.1 to 9.4."]]}}

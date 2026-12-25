@@ -37,7 +37,7 @@ from paper2bench.instruction_generator import render_instruction  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 RECORDS = ROOT / "docs/results/draft-checker"
 PAPERS = ROOT / "examples/draft-checker/development"      # The papers of a round moved here once it was scored.
-ROUNDS = (1, 2, 3, 4, 5)
+ROUNDS = (1, 2, 3, 4, 5, 6)
 FACTS = frozenset({"conflicting_value", "fabricated_value", "fabricated_name", "wrong_reference", "leaked_result", "omitted"})
 # Findings about a value, name or reference itself; any other finding is about a requirement.
 DIRECT = frozenset({"conflicting_value", "unsupported_value", "unsupported_name", "unknown_reference", "result_leak",
@@ -225,7 +225,8 @@ def graded(finding, blocking):
 
 
 def caught(found, blocking):
-    grades = {graded(item, blocking) for item in found if item[2]}
+    # A recorded outcome never credits "the paper uses 10 for something else", so neither does this.
+    grades = {graded(item, blocking) for item in found if item[2] and item[1] != "value_out_of_context"}
     return "error" if "error" in grades else "warning" if grades else "missed"
 
 

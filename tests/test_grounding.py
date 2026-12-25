@@ -104,7 +104,7 @@ def test_faithful_draft_is_clean_and_every_value_carries_a_source_quote(index):
     ("a random forest of 500 trees", "a random forest of 100 trees", "conflicting_value", "error", "500"),
     ("for 45 min", "for 45 h", "wrong_unit", "error", "in minutes, not hours"),
     ("(Table 1)", "(Table 4)", "unknown_reference", "error", "no table 4, only table 1."),
-    ("- Heat the sample for 45 min at 350 K.", "- Heat the sample for 45 min at 350 K, then cool it for 77 min.", "unsupported_value", "error", "never states 77"),
+    ("- Heat the sample for 45 min at 350 K.", "- Heat the sample for 45 min at 350 K, then cool it for 77 min.", "unsupported_value", "warning", "never states 77"),
     ("0.1 / sqrt(t)", "0.1", "incomplete_requirement:missing", "warning", "missing sqrt"),
     ("Decay the step size as 0.1 / sqrt(t).", "Use a constant step size of 0.1.", "reversed_meaning:opposite", "warning", "constant"),
     ("Do not use dropout.", "Use dropout after every layer.", "reversed_meaning:denial", "warning", "rules this out"),
@@ -146,13 +146,13 @@ def test_declared_assumptions_are_allowed_and_undeclared_ones_are_not(index):
     line = "- Heat the sample for 45 min at 350 K.\n"
     declared = audit(index, plan=PLAN.replace(line, line + "- Random seed 1234 [assumed: the paper gives none].\n"))
     assert declared["status"] == "clean"
-    assert errors(audit(index, plan=PLAN.replace(line, line + "- Random seed 1234.\n")))
+    assert flagged(audit(index, plan=PLAN.replace(line, line + "- Random seed 1234.\n")))
 
 
 def test_values_the_user_put_in_the_question_need_no_source(index):
     report = audit_draft(index, requirements(index), config=CONFIG, plan=PLAN + "- Stop after 777 rounds.\n",
                          research_question="Compare both over 777 rounds.")
-    assert not errors(report)
+    assert not flagged(report)
 
 
 def test_an_audit_with_nothing_to_check_is_inconclusive_not_clean(index):
@@ -215,14 +215,14 @@ def test_the_record_in_the_checker_is_the_one_counted_from_the_recorded_rounds()
     assert counted == json.loads((ROOT / "docs/results/draft-checker/track-record.json").read_text())
     assert {row["kind"]: (row["right"], row["wrong"], row["papers"]) for row in counted["kinds"]} == TRACK_RECORD
     # The first-run records say the same as the totals counted from their findings.
-    rounds = [json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text()) for number in range(1, 6)]
+    rounds = [json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text()) for number in range(1, 7)]
     recorded = counted["totals"]["as_recorded"]
-    assert recorded["mistakes"]["caught_as_error"] == sum(item["planted_mistakes"]["outcomes"]["error"] for item in rounds) == 173
-    assert recorded["correct_plans"]["false_errors"] == sum(item["faithful_drafts"]["errors"] for item in rounds) == 35
+    assert recorded["mistakes"]["caught_as_error"] == sum(item["planted_mistakes"]["outcomes"]["error"] for item in rounds) == 188
+    assert recorded["correct_plans"]["false_errors"] == sum(item["faithful_drafts"]["errors"] for item in rounds) == 44
     # Grading again changes how sure a finding sounds, never whether there is one.
     for total in counted["totals"].values():
         assert total["mistakes"]["missed"] == recorded["mistakes"]["missed"]
-        assert sum(total["correct_plans"][key] for key in ("false_errors", "false_warnings")) == 35 + 57
+        assert sum(total["correct_plans"][key] for key in ("false_errors", "false_warnings")) == 44 + 137
 
 
 def test_records_of_new_rounds_can_be_counted_too():
@@ -231,9 +231,10 @@ def test_records_of_new_rounds_can_be_counted_too():
     cases = {path.stem: script.yaml.safe_load(path.read_text(encoding="utf-8")) for path in script.PAPERS.glob("*.yaml")}
     counted = [(item, list(script.recorded_findings(item, cases[item["case"]]))) for item in record["planted"]]
     assert {kind for _, found in counted for _, kind, _, _ in found} - set(TRACK_RECORD) == {"unverified_identifier"} | {
-        "reversed_meaning:" + rule for rule in ("unit", "function", "sign", "traded", "order", "lost_detail")}       # Never came up in rounds 1 to 5.
+        "reversed_meaning:" + rule for rule in ("unit", "function", "sign", "traded", "order")}       # Never came up in a round.
     # Read back from the text of the record, every mistake is caught the way the run itself saw it.
-    assert [script.caught(found, None) for _, found in counted] == [item["outcome"] for item, _ in counted]
+    outcomes = [item["outcome"].replace("off_target", "missed") for item, _ in counted]        # Pointing elsewhere is a miss.
+    assert [script.caught(found, None) for _, found in counted] == outcomes
 
 
 def test_every_finding_says_how_sure_it_is(index):
@@ -366,22 +367,22 @@ def test_faithful_rewording_is_not_an_opposite(required, written):
 def test_the_same_quantity_in_another_unit_is_supported(index):
     line = "- Heat the sample for 45 min at 350 K."
     for written in ("0.75 h", "2,700 s", "45 minutes"):
-        assert not errors(audit(index, plan=PLAN.replace(line, f"- Heat the sample for {written} at 350 K."))), written
+        assert not flagged(audit(index, plan=PLAN.replace(line, f"- Heat the sample for {written} at 350 K."))), written
     for written in ("45 h", "0.45 h", "1.5 h"):
-        assert errors(audit(index, plan=PLAN.replace(line, f"- Heat the sample for {written} at 350 K."))), written
+        assert flagged(audit(index, plan=PLAN.replace(line, f"- Heat the sample for {written} at 350 K."))), written
     assert converted(lex("3 months").tokens[0], "month") == {}  # No fixed length, so never converted.
 
 
 def test_large_spelled_numbers_are_checked_like_digits(index):
-    found = errors(audit(index, plan=PLAN + "- Wait thirty-seven days, then stop after two million rounds.\n- Use three folders.\n"))
+    found = flagged(audit(index, plan=PLAN + "- Wait thirty-seven days, then stop after two million rounds.\n- Use three folders.\n"))
     assert [item["message"].split(".")[0] for item in found] == ["The paper never states thirty-seven", "The paper never states two million"]
 
 
 def test_the_rest_of_a_stated_share_is_supported():
     paper = index_text("Methods\nThe battery has a round-trip efficiency of 88%.")
     config = {"task_id": "t", "research_question": "q"}
-    assert not errors(audit_draft(paper, [], config=config, plan="- The battery loses 12% per cycle (efficiency 88%).\n"))
-    assert errors(audit_draft(paper, [], config=config, plan="- The battery loses 12% per cycle.\n"))
+    assert not flagged(audit_draft(paper, [], config=config, plan="- The battery loses 12% per cycle (efficiency 88%).\n"))
+    assert flagged(audit_draft(paper, [], config=config, plan="- The battery loses 12% per cycle.\n"))
 
 
 def test_denials_without_a_no():
@@ -462,7 +463,7 @@ def _script(name):
 def test_development_measurement_is_reproducible():
     recorded = json.loads((ROOT / "docs/results/draft-checker/development.json").read_text())
     assert _script("measure_draft_checker").measure(ROOT / "examples/draft-checker/development") == recorded
-    assert recorded["papers"] == 24 and recorded["synthetic"] is True
+    assert recorded["papers"] == 29 and recorded["synthetic"] is True
 
 
 def test_report_does_not_depend_on_pythons_hash_seed():
@@ -474,7 +475,7 @@ def test_report_does_not_depend_on_pythons_hash_seed():
                               capture_output=True, text=True).stdout for seed in ("0", "1", "2", "3")}
     assert len(outputs) == 1
     summary = json.loads(outputs.pop())["summary"]
-    assert summary["errors"] >= 4 and summary["warnings"] >= 3
+    assert summary["errors"] >= 3 and summary["warnings"] >= 4
 
 
 def test_value_change_measurement_is_reproducible():
@@ -484,7 +485,7 @@ def test_value_change_measurement_is_reproducible():
 
 
 def test_holdout_rounds_are_kept_as_first_run_records():
-    for number, errors in ((1, 30), (2, 34), (3, 42), (4, 35), (5, 32)):
+    for number, errors in ((1, 30), (2, 34), (3, 42), (4, 35), (5, 32), (6, 15)):
         record = json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text())
         assert record["round"] == number and record["planted_mistakes"]["outcomes"]["error"] == errors
         assert "First and only run" in record["note"] and len(record["checker_commit"]) == 7

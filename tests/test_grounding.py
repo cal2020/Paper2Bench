@@ -218,14 +218,14 @@ def test_the_record_in_the_checker_is_the_one_counted_from_the_recorded_rounds()
     assert counted == json.loads((ROOT / "docs/results/draft-checker/track-record.json").read_text())
     assert {row["kind"]: (row["right"], row["wrong"], row["papers"]) for row in counted["kinds"]} == TRACK_RECORD
     # The first-run records say the same as the totals counted from their findings.
-    rounds = [json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text()) for number in range(1, 7)]
+    rounds = [json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text()) for number in range(1, 8)]
     recorded = counted["totals"]["as_recorded"]
-    assert recorded["mistakes"]["caught_as_error"] == sum(item["planted_mistakes"]["outcomes"]["error"] for item in rounds) == 188
-    assert recorded["correct_plans"]["false_errors"] == sum(item["faithful_drafts"]["errors"] for item in rounds) == 44
+    assert recorded["mistakes"]["caught_as_error"] == sum(item["planted_mistakes"]["outcomes"]["error"] for item in rounds) == 194
+    assert recorded["correct_plans"]["false_errors"] == sum(item["faithful_drafts"]["errors"] for item in rounds) == 49
     # Grading again changes how sure a finding sounds, never whether there is one.
     for total in counted["totals"].values():
         assert total["mistakes"]["missed"] == recorded["mistakes"]["missed"]
-        assert sum(total["correct_plans"][key] for key in ("false_errors", "false_warnings")) == 44 + 137
+        assert sum(total["correct_plans"][key] for key in ("false_errors", "false_warnings")) == 49 + 221
 
 
 def test_records_of_new_rounds_can_be_counted_too():
@@ -234,7 +234,7 @@ def test_records_of_new_rounds_can_be_counted_too():
     cases = {path.stem: script.yaml.safe_load(path.read_text(encoding="utf-8")) for path in script.PAPERS.glob("*.yaml")}
     counted = [(item, list(script.recorded_findings(item, cases[item["case"]]))) for item in record["planted"]]
     assert {kind for _, found in counted for _, kind, _, _ in found} - set(TRACK_RECORD) == {"unverified_identifier"} | {
-        "reversed_meaning:" + rule for rule in ("unit", "function", "sign", "traded", "order")}       # Never came up in a round.
+        "reversed_meaning:" + rule for rule in ("unit", "function", "sign", "order")}       # Never came up in a round.
     # Read back from the text of the record, every mistake is caught the way the run itself saw it.
     outcomes = [item["outcome"].replace("off_target", "missed") for item, _ in counted]        # Pointing elsewhere is a miss.
     assert [script.caught(found, None) for _, found in counted] == outcomes
@@ -250,7 +250,7 @@ def test_every_finding_says_how_sure_it_is(index):
         assert item["record"] == {"right": right, "wrong": wrong} and item["kind"].split(":")[0] == item["code"]
         assert item["severity"] != "error" or blocks(right, wrong, papers), item
     text = report_markdown(report)
-    assert "How sure: 20 of 34 right." in text          # A lost "not".
+    assert "How sure: 23 of 41 right." in text          # A lost "not".
     assert "How sure: not known." in text               # A tag that names no requirement never came up.
     assert "The errors block this draft." in text
 
@@ -573,7 +573,7 @@ def _script(name):
 def test_development_measurement_is_reproducible():
     recorded = json.loads((ROOT / "docs/results/draft-checker/development.json").read_text())
     assert _script("measure_draft_checker").measure(ROOT / "examples/draft-checker/development") == recorded
-    assert recorded["papers"] == 29 and recorded["synthetic"] is True
+    assert recorded["papers"] == 33 and recorded["synthetic"] is True
 
 
 def test_report_does_not_depend_on_pythons_hash_seed():
@@ -595,7 +595,7 @@ def test_value_change_measurement_is_reproducible():
 
 
 def test_holdout_rounds_are_kept_as_first_run_records():
-    for number, errors in ((1, 30), (2, 34), (3, 42), (4, 35), (5, 32), (6, 15)):
+    for number, errors in ((1, 30), (2, 34), (3, 42), (4, 35), (5, 32), (6, 15), (7, 6)):
         record = json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text())
         assert record["round"] == number and record["planted_mistakes"]["outcomes"]["error"] == errors
         assert "First and only run" in record["note"] and len(record["checker_commit"]) == 7

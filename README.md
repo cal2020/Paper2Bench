@@ -361,13 +361,13 @@ After editing a draft by hand, check it again:
 paper2bench check-draft --task ./output/tasks/my_task --html check.html -o check.json
 ```
 
-How far to trust it? The best estimate comes from five papers written without access to the checker, with
-70 planted mistakes and 15 correct plans:
+How far to trust it? The best estimate comes from nine papers written without access to the checker, with
+126 planted mistakes and 27 correct plans:
 
-- It flagged 38 of the 70 mistakes: 20 of 26 wrong numbers, names and references, leaked results and
-  missing steps, but only 18 of 44 changes of wording, such as a reversed condition or another method.
-- It wrongly blocked 5 of the 15 correct plans. The faults behind that are fixed, but the fixed version
-  has not been tried on new papers yet.
+- It noticed about half of the mistakes, 62 of 126: 35 of 57 wrong numbers, names and references, leaked
+  results and missing steps, and 27 of 69 changes of wording, such as a reversed condition or another method.
+- It wrongly blocked 9 of the 27 correct plans. Most of what caused that is corrected, but the corrected
+  version has not been tried on new papers yet.
 
 An **error** blocks the task. Only kinds of finding that were right at least nine times out of ten on new
 papers may raise one. A **warning** means that this kind of finding has been wrong too often, or has come

@@ -8,7 +8,7 @@ Reported separately:
   false alarms  errors and warnings raised on drafts written to be faithful
   detection     planted mistakes that raise a new error, and those that only warn
 
-``--rounds`` runs no checker. It reads the five recorded runs on papers the checker had
+``--rounds`` runs no checker. It reads the recorded runs on papers the checker had
 never seen and counts how often each kind of finding was right. That decides which kinds
 block a draft: see ``blocks`` and ``TRACK_RECORD`` in paper2bench/grounding.py.
 
@@ -37,7 +37,7 @@ from paper2bench.instruction_generator import render_instruction  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 RECORDS = ROOT / "docs/results/draft-checker"
 PAPERS = ROOT / "examples/draft-checker/development"      # The papers of a round moved here once it was scored.
-ROUNDS = (1, 2, 3, 4, 5, 6)
+ROUNDS = (1, 2, 3, 4, 5, 6, 7)
 FACTS = frozenset({"conflicting_value", "fabricated_value", "fabricated_name", "wrong_reference", "leaked_result", "omitted"})
 # Findings about a value, name or reference itself; any other finding is about a requirement.
 DIRECT = frozenset({"conflicting_value", "unsupported_value", "unsupported_name", "unknown_reference", "result_leak",

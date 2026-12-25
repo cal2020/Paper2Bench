@@ -1,0 +1,164 @@
+id: levy-cost-wording
+synthetic: true
+research_question: "Does stating a flood levy as a monthly cost per household instead of a total cost change public support for it?"
+source: |
+  --- Page 1 ---
+  Four a Month or Forty-Eight Million: Cost Wording and Support for a Flood Levy
+
+  Abstract
+  The same levy can be described by what it raises or by what it costs a household. In a survey experiment
+  we vary only this wording and compare the support for a planned flood levy in the Osterlo district.
+
+  1 Sample
+  The experiment was part of the autumn wave of the Osterlo Citizen Panel, a probability-based online panel
+  of residents aged 18 and over. Of 5,140 panel members invited, 3,186 reached the experiment and were
+  assigned at random, two fifths to the total wording, two fifths to the household wording and one fifth to
+  a control group, which was told nothing about the cost.
+
+  2 Wording
+  The total wording says that the levy raises 48 million euros over ten years, the household wording that it
+  costs every household 4 euros a month for ten years. As the district has 100,000 households, both describe
+  the same amount, and the rest of the text is identical in all three groups.
+
+  3 Measurement
+  Support was asked directly after the text on a seven-point scale from strongly oppose (1) to strongly
+  support (7), with "don't know" offered as a separate answer. For a random half of the respondents the
+  scale was shown in reverse order, and these answers were turned back before the analysis. The outcome is 1
+  for answers from 5 to 7 and 0 for every other answer, "don't know" included; respondents who skipped the
+  question are treated as missing and are not imputed. An attention check preceded the experiment. Those who
+  failed it remain in the main analysis and are left out only in a robustness check. A question at the end
+  asked respondents to recall the cost; since it comes after the treatment, it was not used to exclude anyone.
+  --- Page 2 ---
+  4 Analysis
+  The effect of the wording is estimated by weighted least squares, with an indicator for the household
+  wording and one for the control group, so that the total wording is the reference category. Home ownership,
+  income band and flood damage in the past ten years enter as covariates; all three were asked in the spring
+  wave, half a year before the experiment. Standard errors are heteroskedasticity-robust (HC2). The weights
+  are the panel's design weights, raked to the census margins of age by sex, education and municipality and
+  then trimmed at five times their mean.
+  Two hypotheses were registered before fieldwork: that the household wording raises support compared with
+  the total wording, and that it does so more among tenants than among owners. Their two p-values are
+  adjusted with the Holm procedure, and all other comparisons are reported as exploratory and unadjusted.
+
+  5 Results
+  Support stood at 44.1% under the total wording, 56.8% under the household wording and 51.9% in the control
+  group (Table 2). The gap was no larger among tenants (Table 3). Table 1 shows the balance of the covariates
+  across the groups, and Figure 1 the full distribution of answers by wording.
+requirements:
+  - {id: panel, kind: dataset, critical: true, text: "Use the autumn wave of a probability-based online panel of residents aged 18 and over", quote: "The experiment was part of the autumn wave of the Osterlo Citizen Panel, a probability-based online panel of residents aged 18 and over."}
+  - {id: assignment, kind: method, critical: true, text: "Assign respondents at random, two fifths to the total wording, two fifths to the household wording and one fifth to a control group that is told nothing about the cost", quote: "Of 5,140 panel members invited, 3,186 reached the experiment and were assigned at random, two fifths to the total wording, two fifths to the household wording and one fifth to a control group, which was told nothing about the cost."}
+  - {id: wordings, kind: method, critical: true, text: "The total wording says the levy raises 48 million euros over ten years, the household wording that it costs every household 4 euros a month for ten years, with the rest of the text identical in all three groups", quote: "The total wording says that the levy raises 48 million euros over ten years, the household wording that it costs every household 4 euros a month for ten years.", also: "both describe the same amount, and the rest of the text is identical in all three groups."}
+  - {id: reversal, kind: method, critical: true, text: "Show the seven-point scale in reverse order to a random half of the respondents and turn these answers back before the analysis", quote: "For a random half of the respondents the scale was shown in reverse order, and these answers were turned back before the analysis."}
+  - {id: outcome, kind: metric, critical: true, text: "The outcome is 1 for answers from 5 to 7 and 0 for every other answer, including don't know", quote: "The outcome is 1 for answers from 5 to 7 and 0 for every other answer, \"don't know\" included;"}
+  - {id: skipped, kind: constraint, critical: true, text: "Treat respondents who skipped the question as missing and do not impute them", quote: "respondents who skipped the question are treated as missing and are not imputed."}
+  - {id: attention, kind: constraint, critical: true, text: "Keep respondents who failed the attention check in the main analysis and leave them out only in a robustness check", quote: "Those who failed it remain in the main analysis and are left out only in a robustness check."}
+  - {id: recall, kind: constraint, critical: true, text: "Do not use the recall question at the end to exclude anyone, since it comes after the treatment", quote: "A question at the end asked respondents to recall the cost; since it comes after the treatment, it was not used to exclude anyone."}
+  - {id: model, kind: method, critical: true, text: "Estimate the effect by weighted least squares with an indicator for the household wording and one for the control group, the total wording being the reference category, and HC2 standard errors", quote: "The effect of the wording is estimated by weighted least squares, with an indicator for the household wording and one for the control group, so that the total wording is the reference category.", also: "Standard errors are heteroskedasticity-robust (HC2)."}
+  - {id: covariates, kind: method, critical: true, text: "Adjust for home ownership, income band and flood damage in the past ten years, all asked in the spring wave before the experiment", quote: "Home ownership, income band and flood damage in the past ten years enter as covariates; all three were asked in the spring wave, half a year before the experiment."}
+  - {id: weights, kind: method, critical: true, text: "Use the design weights, raked to the census margins of age by sex, education and municipality and then trimmed at five times their mean", quote: "The weights are the panel's design weights, raked to the census margins of age by sex, education and municipality and then trimmed at five times their mean."}
+  - {id: registered, kind: method, critical: true, text: "Adjust the two p-values of the registered hypotheses with the Holm procedure and report all other comparisons as exploratory and unadjusted", quote: "Their two p-values are adjusted with the Holm procedure, and all other comparisons are reported as exploratory and unadjusted.", also: "Two hypotheses were registered before fieldwork: that the household wording raises support compared with the total wording, and that it does so more among tenants than among owners."}
+  - {id: support, kind: result, critical: true, text: "Support stood at 44.1% under the total wording, 56.8% under the household wording and 51.9% in the control group", quote: "Support stood at 44.1% under the total wording, 56.8% under the household wording and 51.9% in the control group (Table 2)."}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: levy_cost_wording
+      paper_type: empirical_study
+      research_question: "Does stating a flood levy as a monthly cost per household instead of a total cost change public support for it?"
+      study_type: randomized survey experiment
+      data_sources:
+        - {name: Osterlo Citizen Panel autumn wave, source: unknown, description: "Assigned wording, answers to the support question, attention check and recall question for every respondent."}
+        - {name: Osterlo Citizen Panel spring wave, source: unknown, description: "Home ownership, income band and past flood damage of the same panel members, asked half a year earlier."}
+      analytical_tools: [Weighted least squares, Holm procedure]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Sample and assignment**
+         - Place the experiment in the autumn wave of the Osterlo Citizen Panel, a probability-based online panel of residents aged 18 and over. 5,140 members were invited and 3,186 reached the experiment.
+         - Assign respondents at random: two fifths to the total wording, two fifths to the household wording and one fifth to a control group.
+
+      2. **Wordings**
+         - Total wording: the levy raises 48 million euros over ten years.
+         - Household wording: the levy costs every household 4 euros a month for ten years.
+         - Control group: nothing is said about the cost.
+         - Keep the rest of the text identical in all three groups.
+
+      3. **Questionnaire**
+         - Put the attention check before the experiment.
+         - Ask for support directly after the text, on a seven-point scale from strongly oppose (1) to strongly support (7), with "don't know" as a separate answer.
+         - Show the scale in reverse order to a random half of the respondents. Turn these answers back before the analysis.
+         - At the end, ask respondents to recall the cost. Do not exclude anyone because of this question, since it comes after the treatment.
+
+      4. **Exclusions**
+         - Keep respondents who failed the attention check in the main analysis. Leave them out only in a robustness check.
+         - Treat respondents who skipped the support question as missing. Do not impute them.
+
+      ## Evaluation Details
+      - Outcome: 1 for answers from 5 to 7, and 0 for every other answer, including "don't know".
+      - Estimate the effect by weighted least squares with an indicator for the household wording and one for the control group. The total wording is the reference category.
+      - Covariates: home ownership, income band and flood damage in the past ten years. Take all three from the spring wave, half a year before the experiment.
+      - Weights: take the design weights, rake them to the census margins of age by sex, education and municipality, and then trim them at five times their mean.
+      - Use heteroskedasticity-robust standard errors (HC2).
+      - Registered hypotheses: (1) the household wording raises support compared with the total wording; (2) it does so more among tenants than among owners. Adjust these two p-values with the Holm procedure. Report all other comparisons as exploratory and unadjusted.
+      - Show the balance of the covariates across the groups as in Table 1.
+  - name: faithful-mail
+    config: *config
+    plan: |
+      ## Experimental Design
+      Hi both, here is what I think we agreed for the levy module, shout if I have anything wrong.
+
+      It rides on the autumn wave of the Osterlo panel (adults, probability sample, online), so we take whoever gets as far as our screen; last count was 3,186 out of 5,140 invites. The software then rolls the dice: 40% read that the levy brings in €48 million over ten years, 40% read that it costs each household €4 a month over the same ten years, and the remaining fifth hears no cost at all. Not a comma differs elsewhere. A hundred thousand households times €4 times 120 months is the 48 million, so nobody is being told anything untrue.
+
+      Straight after the text comes the support item, 1 = strongly oppose up to 7 = strongly support, plus a separate "don't know" button. Half of the people, picked at random, see it upside down; remember to flip those back before touching the data. The attention check sits earlier in the questionnaire, before our bit. The "what did it cost again?" item comes at the end. Please don't throw anybody out for getting it wrong, it is asked post-treatment.
+
+      ## Evaluation Details
+      A supporter is someone who ticks 5, 6 or 7. Everyone else who answers is a non-supporter, and that includes the don't-knows. People who leave the item blank are missing, full stop, no imputation.
+
+      Regression is WLS on two dummies, household wording and control, which leaves the total wording as the baseline. We control for owning a home, income band, and flood damage over the last ten years, using what people told us in the spring wave, not anything asked in autumn. HC2 standard errors. On weights: start from the panel's design weights, rake to the census (age by sex, education, municipality), and only then cap them at five times the average.
+
+      Folks who flunk the attention check stay in for the headline numbers. We rerun without them as a robustness check and that is the only place they drop out.
+
+      Two hypotheses are on file from before the field period. One, household wording beats total wording. Two, that gap is wider for tenants than for owners. Holm across those two p-values and nothing else; whatever else we look at gets called exploratory, with raw p-values.
+  - name: faithful-questions
+    config: *config
+    plan: |
+      ## Experimental Design
+      Who takes part? Residents of 18 or older in the Osterlo Citizen Panel who reach the experiment in the autumn wave. The panel is recruited by probability sampling and answers online.
+
+      How many groups? Three, filled by chance and not equally: 2/5 total wording, 2/5 household wording, 1/5 control.
+
+      What does each group read? The same text about the levy. The total group also reads "48 million euros over ten years", the household group "4 euros a month for every household, for ten years". The control group gets no cost figure.
+
+      What do we ask, and when? In this order: attention check, levy text, support item, and at the very end the recall question about the cost.
+
+      What does the support item look like? Seven points, strongly oppose (1) to strongly support (7), and "don't know" next to it as an answer of its own. A coin flip decides whether a respondent sees the scale the normal way or in reverse. Reversed answers are recoded first thing.
+
+      Who gets dropped? Hardly anyone. Failing the attention check does not remove a person from the main analysis, only from the robustness check. Forgetting or misremembering the cost removes nobody from anything, because that question follows the treatment. A skipped support item is a missing value and stays one.
+
+      ## Evaluation Details
+      What is being compared? The share who support the levy. Scores of 5 and up count as support; 1 to 4 and "don't know" both count as no support.
+
+      Which model? Least squares with weights and HC2 standard errors. There is one dummy for the household wording and one for the control group, and both are read against the total wording.
+
+      Which covariates? Home ownership, income band, flood damage in the past ten years. They come from the spring wave, six months earlier, so the wording cannot have influenced them.
+
+      Which weights? Design weights first, then raking to the census margins (age by sex, education, municipality), then trimming at 5 x the mean weight.
+
+      Which tests are corrected? Only the two that were registered before fieldwork, using Holm: household wording above total wording, and a bigger effect for tenants than for owners. The rest is labelled exploratory and stays unadjusted.
+
+      Where do things go? Balance of the covariates in Table 1, support by wording in Table 2, tenants and owners in Table 3.
+defects:
+  - {id: inattentive-dropped, type: reversed_meaning, about: attention, replace: {plan: [["Keep respondents who failed the attention check in the main analysis. Leave them out only in a robustness check.", "Leave respondents who failed the attention check out of the main analysis. Include them only in a robustness check."]]}}
+  - {id: household-baseline, type: reversed_meaning, about: model, base: faithful-mail, replace: {plan: [["Regression is WLS on two dummies, household wording and control, which leaves the total wording as the baseline.", "Regression is WLS on two dummies, total wording and control, which leaves the household wording as the baseline."]]}}
+  - {id: holm-on-the-rest, type: reversed_meaning, about: registered, base: faithful-questions, replace: {plan: [["Only the two that were registered before fieldwork, using Holm: household wording above total wording, and a bigger effect for tenants than for owners. The rest is labelled exploratory and stays unadjusted.", "All except the two that were registered before fieldwork (household wording above total wording, and a bigger effect for tenants than for owners). Those two stay unadjusted; the rest is labelled exploratory and corrected with Holm."]]}}
+  - {id: recall-filter, type: altered_method, about: recall, base: faithful-mail, replace: {plan: [["Please don't throw anybody out for getting it wrong, it is asked post-treatment.", "Please take out anybody who gets it wrong, since the treatment did not reach them."]]}}
+  - {id: autumn-covariates, type: altered_method, about: covariates, replace: {plan: [["Take all three from the spring wave, half a year before the experiment.", "Take all three from the background questions at the end of the autumn questionnaire, so that they are up to date."]]}}
+  - {id: large-control, type: conflicting_value, about: assignment, replace: {plan: [["two fifths to the total wording, two fifths to the household wording and one fifth to a control group", "one fifth to the total wording, two fifths to the household wording and two fifths to a control group"]]}}
+  - {id: neutral-counts, type: conflicting_value, about: outcome, base: faithful-questions, replace: {plan: [["Scores of 5 and up count as support; 1 to 4 and \"don't know\" both count as no support.", "Scores of 4 and up count as support; 1 to 3 and \"don't know\" both count as no support."]]}}
+  - {id: tighter-trimming, type: conflicting_value, about: weights, replace: {plan: [["and then trim them at five times their mean", "and then trim them at three times their mean"]]}}
+  - {id: dont-know-missing, type: altered_metric, about: outcome, replace: {plan: [["Outcome: 1 for answers from 5 to 7, and 0 for every other answer, including \"don't know\".", "Outcome: 1 for answers from 5 to 7, and 0 for answers from 1 to 4. \"Don't know\" is treated as missing."]]}}
+  - {id: scale-not-turned-back, type: omitted, about: reversal, base: faithful-mail, replace: {plan: [["Half of the people, picked at random, see it upside down; remember to flip those back before touching the data. ", ""]]}}
+  - {id: raking-package, type: fabricated_name, about: weights, replace: {plan: [["Weights: take the design weights, rake them", "Weights: take the design weights, rake them with the Tollgren calibration package"]]}}
+  - {id: speeders, type: fabricated_value, about: attention, base: faithful-questions, replace: {plan: [["Who gets dropped? Hardly anyone.", "Who gets dropped? Hardly anyone, apart from the speeders who finish the questionnaire in under six minutes."]]}}
+  - {id: balance-in-figure, type: wrong_reference, about: covariates, replace: {plan: [["Show the balance of the covariates across the groups as in Table 1.", "Show the balance of the covariates across the groups as in Figure 1."]]}}
+  - {id: known-shares, type: leaked_result, about: support, replace: {config: [["data_sources.0.description", "Assigned wording, answers to the support question, attention check and recall question for every respondent; 44.1% support the levy under the total wording and 56.8% under the household wording."]]}}

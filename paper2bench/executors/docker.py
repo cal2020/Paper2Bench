@@ -196,6 +196,11 @@ def _safe_name(name: str) -> str:
         return ""
     if path.is_absolute() or ".." in path.parts or "\\" in name or ":" in name or "\x00" in name:
         raise ExecutionPolicyError("Invalid workspace artifact path")
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        # The name goes into JSON evidence, which cannot hold undecodable bytes.
+        raise ExecutionPolicyError("Workspace file names must be valid UTF-8") from exc
     parts = tuple(part for part in path.parts if part != ".")
     if any(part in _BLOCKED_NAMES or part.startswith(".env.") for part in parts):
         raise ExecutionPolicyError("Credential/control files are prohibited in candidate workspaces")

@@ -162,3 +162,23 @@ def test_files_with_long_names_reach_the_job_and_come_back(client, tmp_path, nam
     assert (folder / name).read_text() == "output"
     assert (folder / name).with_name("n" * 150 + ".txt").read_text() == "new"
     assert result.artifacts[name]["bytes"] == 6
+
+
+def test_file_name_that_is_not_text_is_refused_and_the_run_still_ends(client, tmp_path):
+    """Such a name cannot be written to the JSON evidence, so it must not get that far."""
+    from paper2bench import workflow
+    from paper2bench.bundles import atomic_json, digest
+    from paper2bench.journal import RunJournal
+
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "main.py").write_text("open(b'result-\\xff.json', 'w').close()")
+    (bundle / "inputs.json").write_text("{}")
+    atomic_json(bundle / "task_manifest.json", {
+        "schema_version": 1, "task_id": "fixture", "revision": 1, "task_mode": "from_scratch",
+        "readiness": "ready", "entrypoint": "main.py", "inputs": "inputs.json", "predictions": "predictions.json",
+        "files": {name: digest((bundle / name).read_bytes()) for name in ("main.py", "inputs.json")}})
+    report = workflow.execute(bundle, executor=DockerExecutor(binary=str(client)), runs_dir=tmp_path / "runs")
+    assert report["run_state"] == "failed" and report["pass"] is False
+    run = RunJournal(tmp_path / "runs").get(report["run_id"])
+    assert run["state"] == "failed" and run["budget"]["reserved"] == {}

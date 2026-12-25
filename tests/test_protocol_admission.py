@@ -5,7 +5,7 @@ from paper2bench.bundles import atomic_json, read_json
 from paper2bench.evaluation.science import freeze_protocol
 from paper2bench.evaluation.validation import EvaluationError
 from paper2bench.scientific_runs import execute_scientific
-from test_science_protocol import CODE, envelope, evaluate, fixture
+from test_science_protocol import CODE, canonical_sha, envelope, evaluate, fixture
 from test_scientific_runs import Worker, make_task
 
 def test_an_unchanged_task_is_not_a_transfer(tmp_path):
@@ -45,3 +45,15 @@ def test_interval_equivalence_that_can_never_be_decided_is_refused_early(tmp_pat
     with pytest.raises(EvaluationError, match="needs bounds"):
         execute_scientific(path, evaluation_bundle=curator_path, executor=worker, runs_dir=tmp_path / "runs")
     assert worker.calls == []
+
+
+def test_the_report_names_code_that_the_review_did_not_cover():
+    task, protocol = fixture()
+    assurance = evaluate(task, protocol, envelope(task, protocol))["assurance"]
+    assert assurance["method_fidelity"] == "curator_attested_for_exact_submission" and assurance["files_outside_review"] == []
+    # A review names the entrypoint only. A helper it imports can change without the review noticing.
+    task["files"].update({"helper.py": "1" * 64, "extra.json": "2" * 64})
+    protocol["datasets"]["extra.json"] = "2" * 64
+    protocol["task_manifest_sha256"] = canonical_sha(task)
+    assurance = evaluate(task, protocol, envelope(task, protocol))["assurance"]
+    assert assurance["method_fidelity"] == "curator_attested_for_entrypoint_only" and assurance["files_outside_review"] == ["helper.py"]

@@ -423,6 +423,8 @@ def evaluate_protocol(protocol, *, task_manifest, submission_sha256, measurement
         return "fail" if "fail" in items else "pass" if all(x == "pass" for x in items) else "inconclusive"
 
     dimensions = {name: dimension_verdict(name) for name in ("execution", "implementation_fidelity", "empirical_agreement", "transfer")}
+    # A review names the digest of the entrypoint, so other pinned files are only covered when declared as data.
+    outside_review = sorted(set(task_manifest["files"]) - {task_manifest["entrypoint"], *protocol["datasets"]})
     final = "pass" if coverage["status"] == "pass" else "fail" if any(item["verdict"] == "fail" for item in results) else "inconclusive"
     report = {"schema_version": 1, "evaluation_protocol": protocol["profile"], "protocol_id": protocol["protocol_id"],
               "scientific_evaluator_protocol": SCIENTIFIC_EVALUATOR_PROTOCOL,
@@ -435,7 +437,8 @@ def evaluate_protocol(protocol, *, task_manifest, submission_sha256, measurement
               "uncertainty_multiplicity": {"policy": "bonferroni_for_metric_intervals", "comparisons": n_comparisons,
                                             "family_confidence_level": protocol["plan"].get("confidence_level", 0.95)},
               "assurance": {"evidence_authority": "trusted_controller_and_installed_scorers",
-                            "method_fidelity": "curator_attested_for_exact_submission",
+                            "method_fidelity": "curator_attested_for_entrypoint_only" if outside_review else "curator_attested_for_exact_submission",
+                            "files_outside_review": outside_review,
                             "source_fidelity": "curator_attested_not_automatically_proven",
                             "scope": "only_the_frozen_question_datasets_and_protocol"}}
     return report

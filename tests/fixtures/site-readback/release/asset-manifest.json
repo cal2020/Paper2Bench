@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "files": {
+    "assets/example-0000000000000002.js": "b4ad2435426f227e2ca33be1b2e561c87d6b465f0eedeef209a49192bf0e07b2",
+    "assets/index-0000000000000001.js": "eacc420f158bc565011094f28966a04c3ba448bb1c09a1511524f4f81cdbdb5a",
+    "build-provenance.json": "f3ebb4634249ef30cffc0cfe9fd4dd5abc7eb45a110af899f908e48053577666",
+    "example.html": "c3a543b640b784112a6fb1f476475673b24a802aeffdad73b08b691fff38e915",
+    "examples/demo/config.yaml": "ec1cfb406428fc6b65f66bc1eda9fe145beeffd8bc0834b13a6d2328bed81a3b",
+    "examples/demo/index.html": "a9b37bdda1c638c49dc56573558f5176e08b605bba407bb65b9810fe5b19358c",
+    "index.html": "ca11d99f32aea1108866c79ef2077437199b7de2caa15f5d0645e2bc59e5870f",
+    "results/files.zip": "8957dffd308a1f0ebfd6f30d87a378651122c8065782a74c722e23d211b873f7",
+    "results/run notes (100%).txt": "9504e90dac63fa6f244561655308f242861a4cb8fae13a70be407ca7c1fa032e",
+    "results/summary.json": "729cd4435656683931ea719191f6786bbca51754bd7e573f413a655d71fdde49",
+    "site-styles.css": "117f85041fb8bb248011e3ade19c2f8b567e9b4cbaa9cb9e9bb4fb3cabc8367e"
+  }
+}

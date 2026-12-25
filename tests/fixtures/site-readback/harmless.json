@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "kind": "paper2bench-site-observations",
+  "evidence": "fixture",
+  "note": "Synthetic. A host that redirects pages to their short address and adds scripts to HTML.",
+  "observations": [
+    {
+      "url": "https://site.example/asset-manifest.json",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:00Z",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "content-length": "1117"
+      },
+      "body": {
+        "sha256": "851a755776a05e16ab5efb1343208b396c4e975220e858b595f7c18cbe5857e7",
+        "size": 1117
+      }
+    },
+    {
+      "url": "https://site.example/assets/example-0000000000000002.js",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:01Z",
+      "status": 200,
+      "headers": {
+        "content-type": "text/javascript; charset=utf-8",
+        "content-length": "32"
+      },
+      "body": {
+        "sha256": "b4ad2435426f227e2ca33be1b2e561c87d6b465f0eedeef209a49192bf0e07b2",
+        "size": 32
+      }
+    },
+    {
+      "url": "https://site.example/assets/index-0000000000000001.js",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:02Z",
+      "status": 200,
+      "headers": {
+        "content-type": "text/javascript; charset=utf-8",
+        "content-length": "29"
+      },
+      "body": {
+        "sha256": "eacc420f158bc565011094f28966a04c3ba448bb1c09a1511524f4f81cdbdb5a",
+        "size": 29
+      }
+    },
+    {
+      "url": "https://site.example/build-provenance.json",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:03Z",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "content-length": "439"
+      },
+      "body": {
+        "sha256": "f3ebb4634249ef30cffc0cfe9fd4dd5abc7eb45a110af899f908e48053577666",
+        "size": 439
+      }
+    },
+    {
+      "url": "https://site.example/examples/demo/config.yaml",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:04Z",
+      "status": 200,
+      "headers": {
+        "content-type": "text/yaml",
+        "content-length": "15"
+      },
+      "body": {
+        "sha256": "ec1cfb406428fc6b65f66bc1eda9fe145beeffd8bc0834b13a6d2328bed81a3b",
+        "size": 15
+      }
+    },
+    {
+      "url": "https://site.example/results/files.zip",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:05Z",
+      "status": 200,
+      "headers": {
+        "content-type": "application/zip",
+        "content-length": "22"
+      },
+      "body": {
+        "sha256": "8957dffd308a1f0ebfd6f30d87a378651122c8065782a74c722e23d211b873f7",
+        "size": 22
+      }
+    },
+    {
+      "url": "https://site.example/results/run%20notes%20%28100%25%29.txt",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:06Z",
+      "status": 200,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "17"
+      },
+      "body": {
+        "sha256": "9504e90dac63fa6f244561655308f242861a4cb8fae13a70be407ca7c1fa032e",
+        "size": 17
+      }
+    },
+    {
+      "url": "https://site.example/results/summary.json",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:07Z",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "content-length": "20"
+      },
+      "body": {
+        "sha256": "729cd4435656683931ea719191f6786bbca51754bd7e573f413a655d71fdde49",
+        "size": 20
+      }
+    },
+    {
+      "url": "https://site.example/site-styles.css",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:08Z",
+      "status": 200,
+      "headers": {
+        "content-type": "text/css; charset=utf-8",
+        "content-length": "22"
+      },
+      "body": {
+        "sha256": "117f85041fb8bb248011e3ade19c2f8b567e9b4cbaa9cb9e9bb4fb3cabc8367e",
+        "size": 22
+      }
+    },
+    {
+      "url": "https://site.example/index.html",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:09Z",
+      "redirects": [
+        {
+          "status": 307,
+          "location": "/"
+        }
+      ],
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "content-length": "387"
+      },
+      "body": {
+        "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Fixture home — not a real Site</title>\n<link rel=\"stylesheet\" href=\"site-styles.css\">\n\n</head>\n<body>\n<div id=\"root\"><p>Synthetic test page: 3 papers, 2 runs.</p></div>\n\n<script defer src=\"assets/index-0000000000000001.js\"></script>\n<script>(function(){window.fixtureEdge={ray:'0000'};})();</script></body>\n</html>\n"
+      }
+    },
+    {
+      "url": "https://site.example/example.html",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:10Z",
+      "redirects": [
+        {
+          "status": 308,
+          "location": "https://site.example/example"
+        }
+      ],
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "content-length": "306"
+      },
+      "body": {
+        "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Fixture example</title>\n<link rel=\"stylesheet\" href=\"site-styles.css\">\n\n</head>\n<body>\n<div id=\"root\"><p>Synthetic test page: 3 papers, 2 runs.</p></div>\n\n<script defer src=\"assets/example-0000000000000002.js\"></script>\n</body>\n</html>\n"
+      }
+    },
+    {
+      "url": "https://site.example/examples/demo/index.html",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:11Z",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "content-length": "484"
+      },
+      "body": {
+        "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Fixture demo</title>\n<link rel=\"stylesheet\" href=\"../../site-styles.css\">\n\n</head>\n<body>\n<div id=\"root\"><p>Synthetic test page: 3 papers, 2 runs.</p></div>\n\n<script defer src=\"../../assets/example-0000000000000002.js\"></script>\n<script>(function(){window.fixtureEdge={ray:'0000'};})();</script>\n<script defer src=\"https://beacon.edge.example/v1/beacon.js\" data-token='{\"fixture\": true}'></script>\n</body>\n</html>\n"
+      }
+    }
+  ]
+}

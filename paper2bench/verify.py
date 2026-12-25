@@ -535,7 +535,9 @@ def evaluate_conclusion(agent_conclusion: str, ground_truth: str, *,
         recall_hits = sum(_check_claim(c, agent_conclusion, model, api_key) for c in gt_claims)
         precision = 100 * precision_hits / len(agent_claims)
         recall = 100 * recall_hits / len(gt_claims)
-        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        # One division of whole counts: from rounded percentages an exact 80 can come out as 79.99999999999999.
+        f1 = (200 * precision_hits * recall_hits / (precision_hits * len(gt_claims) + recall_hits * len(agent_claims))
+              if precision_hits and recall_hits else 0.0)
         return {
             "eval_mode": "claim_f1", "evaluation_protocol": "conclusion_claim_f1/v2",
             "evaluation_status": "completed", "evaluation_scope": "conclusion_similarity_only",

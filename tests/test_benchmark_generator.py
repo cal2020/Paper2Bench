@@ -113,3 +113,18 @@ def test_a_bare_list_of_variants_is_read(generate, wrap, count):
 def test_a_reply_without_variants_is_an_error(generate, reply):
     with pytest.raises(ValueError, match="no variants"):
         generate(reply)
+
+
+def test_only_the_source_paper_is_removed_from_references(generate):
+    listed = ["Chen et al. (2016)", "Sunderland et al. (2016)", "He et al. (2016)", "J. Sun, 2016", "He et al. (2015)"]
+    instances = generate({"instances": [variant("a", references=listed)]})
+    assert instances[0]["task_config"]["references"] == ["Chen et al. (2016)", "Sunderland et al. (2016)", "He et al. (2015)"]
+
+
+@pytest.mark.parametrize("authors", [["He, Kaiming", "Sun, Jian"], ["Kaiming He et al."], "Kaiming He, Jian Sun",
+                                     "Kaiming He and Jian Sun", "He, Kaiming; Sun, Jian"])
+def test_other_ways_to_write_the_authors_still_find_the_self_citation(generate, authors):
+    spec = {"paper": dict(SPEC["paper"], authors=authors), "spec": SPEC["spec"]}
+    listed = ["He et al. (2016)", "Zhou and Kim (2016)"]
+    instances = generate({"instances": [variant("a", references=listed)]}, spec=spec)
+    assert instances[0]["task_config"]["references"] == ["Zhou and Kim (2016)"]

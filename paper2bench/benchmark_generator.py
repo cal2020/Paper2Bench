@@ -476,7 +476,7 @@ def _build_paper_digest(spec: dict) -> str:
     paper = (spec or {}).get("paper") or {}
     spec_body = (spec or {}).get("spec") or {}
     title = paper.get("title") or "(unknown title)"
-    authors = ", ".join(paper.get("authors") or []) or "(unknown)"
+    authors = ", ".join(str(a) for a in _author_names(paper.get("authors"))) or "(unknown)"
     year = paper.get("year") or "(unknown)"
     claims = spec_body.get("claim") or []
     claim_lines = "\n".join(f"  - {c}" for c in claims[:5]) if claims else "  (none)"
@@ -508,9 +508,24 @@ def _assign_ids(instances: list) -> None:
             inst["task_config"]["task_id"] = ident
 
 
+def _author_names(value) -> list:
+    """Authors as a list, also when the spec gives them as one line of text."""
+    if isinstance(value, str):
+        parts = value.split(";") if ";" in value else re.split(r",|&|\band\b", value)
+        return [part.strip() for part in parts if part.strip()]
+    return value if isinstance(value, list) else []
+
+
 def _author_last_name(name: str) -> str:
-    parts = re.split(r"\s+", str(name or "").strip())
+    # "Kaiming He", "He, Kaiming" and "Kaiming He et al." are the same author.
+    name = re.sub(r"\bet al\b\.?", "", str(name or ""), flags=re.IGNORECASE)
+    parts = re.split(r"\s+", name.split(",")[0].strip())
     return parts[-1].lower() if parts and parts[-1] else ""
+
+
+def _cites(name: str, reference: str) -> bool:
+    """Whole words only: the surname "He" is not part of "Chen" or "The"."""
+    return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", reference) is not None
 
 
 def _strip_self_references(spec: dict, instances: list) -> None:
@@ -523,7 +538,7 @@ def _strip_self_references(spec: dict, instances: list) -> None:
     is told to re-derive the method from scratch).
     """
     paper = (spec or {}).get("paper") or {}
-    authors = [a for a in (paper.get("authors") or []) if a]
+    authors = [a for a in _author_names(paper.get("authors")) if a]
     last_names = [_author_last_name(a) for a in authors if a]
     last_names = [ln for ln in last_names if ln]
     year = str(paper.get("year") or "").strip()
@@ -542,7 +557,7 @@ def _strip_self_references(spec: dict, instances: list) -> None:
                 # self-cite if any author surname AND year both appear,
                 # or the title appears verbatim
                 self_cite = (
-                    (year and any(ln in r for ln in last_names) and year in r)
+                    (year and any(_cites(ln, r) for ln in last_names) and year in r)
                     or (title_lc and title_lc[:40] in r)
                 )
                 if self_cite:

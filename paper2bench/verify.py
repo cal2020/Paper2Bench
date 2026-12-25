@@ -82,12 +82,19 @@ def _extract_code_blocks(text: str) -> list[str]:
     return _CODE_BLOCK.findall(text)
 
 
-def _extract_conclusion(text: str) -> Optional[str]:
-    # Code that prints the marker is code to run, not a stated conclusion.
-    text = _CODE_BLOCK.sub("", text)
-    if "FINAL CONCLUSION:" not in text:
-        return None
-    return text.split("FINAL CONCLUSION:", 1)[1].strip() or None
+_MARKER = r"FINAL CONCLUSION\**:\**"
+
+
+def _extract_conclusion(text: str, *, code_has_run: bool = True) -> Optional[str]:
+    """The conclusion an agent states, or None while it is still working.
+
+    Only text after its last Python block counts: code that prints the marker, or
+    a plan written above the code, is no conclusion. Until some code has run the
+    marker must also open a line, because a plan says "finish with FINAL CONCLUSION:".
+    """
+    text = _CODE_BLOCK.split(text)[-1]
+    parts = re.split(_MARKER if code_has_run else r"(?m)^[ \t>#*]*" + _MARKER, text, maxsplit=1)
+    return parts[1].strip() or None if len(parts) == 2 else None
 
 
 def _hash_bytes(value: bytes) -> str:
@@ -439,7 +446,7 @@ def run_agent_detailed(
             # Execute code even when the same message contains a conclusion.
             if result.status != "running":
                 break
-            conclusion = _extract_conclusion(message)
+            conclusion = _extract_conclusion(message, code_has_run=bool(result.executions))
             if conclusion:
                 result.conclusion = conclusion
                 result.status = "completed" if result.executions else "no_execution"

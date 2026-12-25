@@ -2,17 +2,20 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+
 import paper2bench.verify as verify
 
 
 class Worker:
     def __init__(self, stdout="", stderr=""):
-        self.stdout, self.stderr = stdout, stderr
+        self.stdout, self.stderr, self.codes = stdout, stderr, []
 
     def preflight(self):
         return {}
 
     def execute(self, request):
+        self.codes.append(request.code)
         return SimpleNamespace(status="succeeded", exit_code=0, stdout=self.stdout, stderr=self.stderr,
                                duration_seconds=0.1, backend="fixture", isolation="test-double", evidence={}, artifacts={})
 
@@ -20,8 +23,8 @@ class Worker:
         return True
 
 
-def run(monkeypatch, tmp_path, worker, **options):
-    replies, seen = iter(["```python\nprint(1)\n```", "FINAL CONCLUSION: Done."]), []
+def run(monkeypatch, tmp_path, worker, replies=("```python\nprint(1)\n```", "FINAL CONCLUSION: Done."), **options):
+    replies, seen = iter(replies), []
 
     def chat(**kwargs):
         seen.append([dict(message) for message in kwargs["messages"]])
@@ -59,3 +62,21 @@ def test_the_agent_is_told_when_the_file_list_is_not_complete(monkeypatch, tmp_p
         (data / f"part_{number:03d}.csv").write_text("x\n1\n")
     _, seen = run(monkeypatch, tmp_path, Worker(), data_dir=str(data))
     assert seen[0][1]["content"].endswith("part_049.csv\n(and 10 more files)")
+
+
+@pytest.mark.parametrize("plan", [
+    "I will load the data, train, and finish with FINAL CONCLUSION: and a short account.",
+    "1. Load the data\n2. Train\n3. FINAL CONCLUSION: summarise the findings",
+    "Then I state FINAL CONCLUSION: with the result.\n```python\nprint(1)\n```",
+])
+def test_a_plan_that_mentions_the_marker_does_not_end_the_run(monkeypatch, tmp_path, plan):
+    result, _ = run(monkeypatch, tmp_path, Worker(), [plan, "```python\nprint(2)\n```", "FINAL CONCLUSION: It is 2."])
+    assert result.conclusion == "It is 2."
+    assert result.status == "completed" and result.turns == 3
+
+
+@pytest.mark.parametrize("final", ["FINAL CONCLUSION: It is 1.", "**FINAL CONCLUSION:** It is 1.", "## FINAL CONCLUSION:\nIt is 1.",
+                                   "**FINAL CONCLUSION**: It is 1.", "The run is complete. FINAL CONCLUSION: It is 1."])
+def test_ordinary_ways_to_write_the_conclusion_are_read(monkeypatch, tmp_path, final):
+    result, _ = run(monkeypatch, tmp_path, Worker(), ["```python\nprint(1)\n```", final])
+    assert (result.conclusion, result.turns) == ("It is 1.", 2)

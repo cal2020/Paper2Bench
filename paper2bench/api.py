@@ -240,7 +240,7 @@ def _run(
             render=render, options=grounding, model=model, api_key=api_key, stage=stage)
         if grounded["draft"].config_text != yaml_content:
             yaml_content = grounded["draft"].config_text
-            config = yaml.safe_load(yaml_content)
+            config = _dates_as_text(yaml.safe_load(yaml_content))
             config_path.write_text(yaml_content, encoding="utf-8")
             instruction = render(config)
             instruction_path.write_text(instruction, encoding="utf-8")

@@ -182,7 +182,9 @@ def _run(
 
     # Stage 2: extract task config YAML (validator runs inside on HF loaders).
     from .bundles import canonical_json, public_config
+    from .generation import DraftFiles
     config_path = tasks_dir / "task_config.yaml"
+    draft_files = DraftFiles(tasks_dir, checkpoint)
 
     def validated_extraction():
         try:
@@ -205,13 +207,13 @@ def _run(
             public_config(kept)
             canonical_json(kept)
         except (yaml.YAMLError, ValueError, TypeError, AttributeError, KeyError) as error:
-            config_path.write_text(value, encoding="utf-8")
+            saved = draft_files.write_unusable(value)
             raise ValueError(f"The model's task_config.yaml cannot be used ({type(error).__name__}: {error}). "
-                             f"Its text is saved in {config_path}") from error
+                             f"Its text is saved in {saved}") from error
         return value if kept == data else yaml.safe_dump(kept, sort_keys=False, allow_unicode=True)
 
     yaml_content = stage("extract", validated_extraction)
-    config_path.write_text(yaml_content, encoding="utf-8")
+    draft_files.write("task_config.yaml", yaml_content)
     config = yaml.safe_load(yaml_content)
 
     # Stage 3: render instruction.txt.
@@ -219,7 +221,7 @@ def _run(
         config, template_path=str(template) if template else None
     ))
     instruction_path = tasks_dir / "instruction.txt"
-    instruction_path.write_text(instruction, encoding="utf-8")
+    draft_files.write("instruction.txt", instruction)
 
     # Stage 4: supplementary plan and combine into instruction_gt.
     supplement = stage("plan", lambda: generate_supplementary_plan(
@@ -241,9 +243,9 @@ def _run(
         if grounded["draft"].config_text != yaml_content:
             yaml_content = grounded["draft"].config_text
             config = _dates_as_text(yaml.safe_load(yaml_content))
-            config_path.write_text(yaml_content, encoding="utf-8")
+            draft_files.write("task_config.yaml", yaml_content)
             instruction = render(config)
-            instruction_path.write_text(instruction, encoding="utf-8")
+            draft_files.write("instruction.txt", instruction)
         supplement = grounded_authoring.strip_tags(grounded["draft"].plan)
         files = grounded_authoring.write_artifacts(tasks_dir / "grounding", index, extraction, grounded)
         extras["grounding"] = grounded_authoring.summary(grounded, files)
@@ -252,7 +254,7 @@ def _run(
     # A verdict left by an earlier run of this task is about the draft replaced here.
     # Its own copy stays with that agent run as evaluation_report.json.
     (tasks_dir / "verify_results.json").unlink(missing_ok=True)
-    instruction_gt_path.write_text(instruction_gt, encoding="utf-8")
+    draft_files.write("instruction_gt.txt", instruction_gt)
 
     # Stage 5 (optional): verify by running an agent against instruction_gt.
     verify_metrics: Optional[dict[str, Any]] = None

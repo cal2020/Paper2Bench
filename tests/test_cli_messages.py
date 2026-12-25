@@ -470,6 +470,136 @@ def test_a_draft_that_fails_its_check_exits_1_like_check_draft(run, drafted, mon
         assert shown[0] == code and ("report.md" in shown[2]) == bool(code)
 
 
+DRAFT = ("task_config.yaml", "instruction.txt", "instruction_gt.txt")
+
+
+def texts(folder):
+    return {name: (folder / name).read_text() for name in DRAFT if (folder / name).exists()}
+
+
+@pytest.fixture(params=["one question", "split"])
+def draft_again(request, place, run, paid, drafted, monkeypatch):
+    """Draft the same task once more with other words from the model, or let one step fail."""
+    from paper2bench import instruction_generator, plan_generator
+    split = request.param == "split"
+    monkeypatch.setattr("paper2bench.tree_parser.extract_rqs_from_tree", lambda tree, **options: [{"index": 1, "rq_text": "q", "subtree": {}}])
+    folder = place / "output/tasks" / ("t_rq1" if split else "t")
+
+    def go(constraint, plan):
+        def step(value):
+            def reply(*args, **options):
+                if isinstance(value, Exception):
+                    raise value
+                return value
+            return reply
+        for module in (api, instruction_generator):
+            monkeypatch.setattr(module, "extract_yaml_from_pdf", step(constraint if constraint.startswith("- ") else
+                                f"research_question: q\npaper_type: empirical_study\nconstraints: [{constraint}]\n"))
+        for module in (api, plan_generator):
+            monkeypatch.setattr(module, "generate_supplementary_plan", step(plan))
+        base = ["run", "--task-id", "t", "--pdf", "paper.pdf", "--paper-type", "empirical_study"]
+        return run(*base, *(["--split-rqs"] if split else ["--research-question", "q"]))
+    return folder, go
+
+
+def test_a_second_run_keeps_the_draft_that_a_person_edited(draft_again):
+    folder, go = draft_again
+    assert go("one", "Plan one")[0] == 0 and not (folder / "earlier").exists()
+    assert go("one", "Plan one")[0] == 0 and not (folder / "earlier").exists()  # The same words replace nothing.
+    (folder / "instruction_gt.txt").write_text(texts(folder)["instruction_gt.txt"] + "Edited by hand.\n")
+    edited = texts(folder)
+    code, out, err = go("one", "Plan two")  # Only the plan differs, and still the three are kept together.
+    assert code == 0 and texts(folder / "earlier/1") == edited and len(edited) == 3
+    [line] = [line for line in err.splitlines() if "earlier" in line]
+    assert str(Path("tasks") / folder.name / "earlier/1") in line and "earlier/1" not in out
+    second = texts(folder)
+    assert "Plan two" in second["instruction_gt.txt"] and go("three", "Plan three")[0] == 0
+    assert texts(folder / "earlier/2") == second and texts(folder / "earlier/1") == edited
+    assert sorted(path.name for path in (folder / "earlier").iterdir()) == ["1", "2"]
+
+
+def test_a_failed_run_leaves_the_edited_draft_where_it_is(draft_again):
+    folder, go = draft_again
+    go("one", "Plan one")
+    (folder / "task_config.yaml").write_text(texts(folder)["task_config.yaml"] + "# Edited by hand.\n")
+    edited = texts(folder)
+    code, out, err = go("- not a mapping", "Plan two")  # The model's text is saved beside the draft, not over it.
+    assert code and texts(folder) == edited and not (folder / "earlier").exists()
+    assert (folder / "task_config.unusable.yaml").read_text() == "- not a mapping" and "task_config.unusable.yaml" in out + err
+    code, _, _ = go("two", ValueError("the plan failed"))
+    assert code == 2 and texts(folder)["instruction_gt.txt"] == edited["instruction_gt.txt"] and texts(folder / "earlier/1") == edited
+
+
+def test_a_stop_between_keeping_and_writing_loses_nothing(draft_again, monkeypatch):
+    folder, go = draft_again
+    go("one", "Plan one")
+    (folder / "instruction_gt.txt").write_text("Edited by hand.\n")
+    edited, real = texts(folder), Path.write_text
+
+    def stop(path, *args, **options):
+        if (folder / "earlier/1").exists() and path.name in DRAFT:
+            raise KeyboardInterrupt
+        return real(path, *args, **options)
+
+    monkeypatch.setattr(Path, "write_text", stop)
+    assert go("two", "Plan two")[0] == 130 and texts(folder) == texts(folder / "earlier/1") == edited
+    monkeypatch.setattr(Path, "write_text", real)
+    monkeypatch.setattr("os.rename", lambda *args: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+    before = sorted(folder.rglob("*"))
+    assert go("three", "Plan three")[0] == 2 and texts(folder) == edited and sorted(folder.rglob("*")) == before
+
+
+def test_a_resumed_run_does_not_set_its_own_files_aside(place, run, drafted, monkeypatch):
+    (place / "runtime.yaml").write_text(json.dumps({"models": {"m": {"provider": "ollama", "model": "m"}}, "roles": {"author": "m"}}))
+    folder, plans = place / "output/tasks/t", ["Plan one"]
+
+    def plan(*args, **options):
+        if isinstance(plans[-1], Exception):
+            raise plans[-1]
+        return plans[-1]
+
+    def go(*arguments):
+        monkeypatch.setattr(api, "extract_yaml_from_pdf", lambda *args, **options: f"research_question: q\nconstraints: [{len(plans)}]\n")
+        return run(*arguments) if arguments else run("run", "--task-id", "t", "--pdf", "paper.pdf", "--research-question", "q", "--paper-type", "empirical_study",
+                                                     "--runtime-config", "runtime.yaml", "--skip-hf-validation")
+
+    monkeypatch.setattr(api, "generate_supplementary_plan", plan)
+    assert go()[0] == 0
+    (folder / "instruction_gt.txt").write_text("Edited by hand.\n")
+    edited = texts(folder)
+    plans.append(ValueError("the plan failed"))
+    code, _, err = go()
+    assert code == 2 and texts(folder / "earlier/1") == edited
+    resume = shlex.split(re.search(r"Next: paper2bench (.*)", err)[1])
+    plans.append("Plan three")
+    assert resume[0] == "resume" and go(*resume)[0] == 0 and "Plan three" in texts(folder)["instruction_gt.txt"]
+    assert [path.name for path in (folder / "earlier").iterdir()] == ["1"] and texts(folder / "earlier/1") == edited
+
+
+def test_only_the_run_that_wrote_a_file_may_replace_it(tmp_path, capsys):
+    from paper2bench.generation import DraftFiles
+    checkpoint, task = type("Checkpoint", (), {"root": tmp_path / "checkpoint"}), tmp_path / "task"
+    task.mkdir()
+    first = DraftFiles(task, checkpoint)
+    first.write("task_config.yaml", "drafted")
+    first.write("task_config.yaml", "repaired")
+    DraftFiles(task, checkpoint).write("task_config.yaml", "drafted")  # A resumed run starts again from its saved steps.
+    assert not (task / "earlier").exists() and not capsys.readouterr().err
+    (task / "task_config.yaml").write_text("edited while the run was stopped")
+    DraftFiles(task, checkpoint).write("task_config.yaml", "repaired")
+    assert (task / "earlier/1/task_config.yaml").read_text() == "edited while the run was stopped"
+    DraftFiles(task).write("task_config.yaml", "another run")
+    assert (task / "earlier/2/task_config.yaml").read_text() == "repaired" and capsys.readouterr().err.count("[kept]") == 2
+
+
+def test_the_kept_draft_stays_out_of_what_is_exported(place, run, draft_again):
+    folder, go = draft_again
+    go("one", "Plan one")
+    go("two", "Plan two")
+    assert (folder / "earlier/1").is_dir() and run("export", "--task", folder, "--audience", "candidate", "--output", "out")[0] == 0
+    assert sorted(path.name for path in (place / "out").rglob("*")) == ["instruction.txt", "task_config.yaml", "task_manifest.json"]
+
+
 def unchecked(shown):
     """The lines that say a draft was not checked. They never belong on stdout."""
     assert "not compared" not in shown[1]

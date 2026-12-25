@@ -1,14 +1,18 @@
-"""Classify recorded Site answers without a network.
+"""Classify recorded Site answers without a network, and bound the optional collector.
 
 Every answer here is a synthetic fixture. Hosts end in .example or .test, which
-no public Site can use.
+no public Site can use. The collector is tried only on a server on 127.0.0.1.
 """
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
 import json
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
+import threading
+import time
 
 import pytest
 
@@ -498,3 +502,178 @@ def test_refused_input_writes_nothing_and_reports_are_never_overwritten(tmp_path
     done = run(*report_arguments(CASES / "broken.json", output))
     assert done.returncode == 2 and "already holds a report" in done.stderr
     assert (output / "site-readback.md").read_bytes() == before
+
+
+# The optional collector ---------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def server():
+    """Serve the fixture release on 127.0.0.1; `replies` overrides one path."""
+    recorded = {item["url"].removeprefix(SITE): item for item in json.loads((CASES / "harmless.json").read_text())["observations"]}
+    texts = {"/site-styles.css": b"body { color: #222; }\n", "/example": PAGE.encode(),
+             "/": recorded["/index.html"]["body"]["text"].encode()}
+
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self):
+            self.server.requests.append((self.command, self.path, dict(self.headers)))
+            if self.path in self.server.replies:
+                return self.server.replies[self.path](self)
+            if self.path in {"/example.html", "/index.html"}:
+                return send(self, 308, b"", Location=self.path.removesuffix(".html").removesuffix("index"))
+            body = texts.get(self.path)
+            kind = "text/css" if self.path.endswith(".css") else HTML
+            return send(self, 200, body, **{"Content-Type": kind}) if body else send(self, 404, b"missing")
+
+        do_GET = do_HEAD = reply
+
+        def log_message(self, *arguments):
+            pass
+
+    running = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    running.daemon_threads = True
+    running.requests, running.replies = [], {}
+    running.origin = f"http://127.0.0.1:{running.server_port}"
+    threading.Thread(target=running.serve_forever, daemon=True).start()
+    yield running
+    running.shutdown()
+    running.server_close()
+
+
+def send(handler, status, body, **headers):
+    handler.send_response(status)
+    for name, value in dict({"Content-Length": str(len(body)), "Set-Cookie": "id=fixture-secret"}, **headers).items():
+        handler.send_header(name, value)
+    handler.end_headers()
+    if handler.command != "HEAD":
+        handler.wfile.write(body)
+
+
+def collected(server, **options):
+    data = readback.collect(EXPECTED, server.origin, loopback_test=True, **options)
+    raw = json.dumps(data).encode()
+    outcome = readback.build_report(EXPECTED, server.origin, raw)
+    return raw, {entry["path"]: entry for entry in outcome["paths"]}
+
+
+def test_collector_records_what_the_report_reads(server):
+    raw, paths = collected(server)
+    assert paths["example.html"]["result"] == paths["index.html"]["result"] == "redirected"
+    assert paths["example.html"]["body_behind_redirect"] == "exact"
+    assert paths["index.html"]["body_behind_redirect"] == "edge-modified"
+    assert paths["site-styles.css"]["result"] == "exact"
+    assert "Status 404" in paths["results/summary.json"]["reason"]
+    assert json.loads(raw)["evidence"] == "fixture" and b"fixture-secret" not in raw and b"cookie" not in raw.lower()
+    assert {method for method, _, _ in server.requests} == {"GET"}
+    allowed = {readback._address(name) for name in EXPECTED.files} | {"/example", "/", "/examples/demo/"}
+    assert {path for _, path, _ in server.requests} <= allowed
+    assert all(set(headers) == {"Host", "User-Agent", "Accept-Encoding"} for _, _, headers in server.requests)
+
+
+@pytest.mark.parametrize("location", ["{other}/taken", "//{host}/taken", "/elsewhere", "/example?token=fixture-secret"])
+def test_collector_asks_no_address_that_the_server_chose(server, location):
+    other = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    host = f"127.0.0.1:{other.server_port}"
+    target = location.format(other=f"http://{host}", host=host)
+    server.replies["/example.html"] = lambda handler: send(handler, 302, b"", Location=target)
+    other.timeout, asked = 0.2, []
+    other.process_request = lambda *arguments: asked.append(arguments)
+    try:
+        raw, paths = collected(server)
+        other.handle_request()
+    finally:
+        other.server_close()
+    assert asked == [] and {path for _, path, _ in server.requests}.isdisjoint({"/elsewhere", "/example", "/taken"})
+    assert paths["example.html"]["result"] == "unexpected" and b"fixture-secret" not in raw
+
+
+def test_collector_stops_at_a_second_redirect(server):
+    server.replies["/example"] = lambda handler: send(handler, 302, b"", Location="/example.html")
+    _, paths = collected(server)
+    assert "Takes 2 redirects" in paths["example.html"]["reason"]
+    assert [path for _, path, _ in server.requests].count("/example.html") == 1
+
+
+def drip(handler, head):
+    """Never finish: one byte at a time, each well inside a socket timeout."""
+    handler.wfile.write(head)
+    try:
+        while True:
+            handler.wfile.write(b"a")
+            handler.wfile.flush()
+            time.sleep(0.02)
+    except OSError:
+        pass
+
+
+@pytest.mark.parametrize("head", [b"HTTP/1.0 200 OK\r\nContent-Type: text/css\r\n\r\n", b"HTTP/1.1 200 OK\r\nX-Slow: "])
+def test_collector_gives_up_on_an_answer_that_never_ends(server, head):
+    server.replies["/site-styles.css"] = lambda handler: drip(handler, head)
+    started = time.monotonic()
+    _, paths = collected(server, seconds=0.4)
+    assert time.monotonic() - started < 5
+    assert paths["site-styles.css"]["result"] == "not observed" and "timeout" in paths["site-styles.css"]["reason"]
+    assert paths["example.html"]["result"] == "redirected"
+
+
+def test_collector_limits_bytes_and_notices_a_cut_answer(server):
+    server.replies["/site-styles.css"] = lambda handler: send(handler, 200, b"a" * 5000, **{"Content-Type": "text/css"})
+    raw, paths = collected(server, max_bytes=1000)
+    size = next(item["body"]["size"] for item in json.loads(raw)["observations"] if item["url"].endswith(".css"))
+    assert 1000 < size <= 5000 and paths["site-styles.css"]["result"] == "unexpected"
+    server.replies["/site-styles.css"] = lambda handler: send(
+        handler, 200, b"body {", **{"Content-Type": "text/css", "Content-Length": "22"})
+    _, paths = collected(server)
+    assert "cut short: 6 of 22 bytes" in paths["site-styles.css"]["reason"]
+
+
+def test_collector_leaves_files_unasked_when_the_run_is_over_its_limit(server):
+    raw, paths = collected(server, total_seconds=0)
+    assert server.requests == [] and json.loads(raw)["observations"] == []
+    assert {entry["result"] for entry in paths.values()} == {"not observed"}
+    raw, paths = collected(server, total_bytes=1)
+    assert len(json.loads(raw)["observations"]) < len(EXPECTED.files)
+
+
+def test_collector_can_ask_for_headers_only(server):
+    _, paths = collected(server, method="HEAD")
+    assert {method for method, _, _ in server.requests} == {"HEAD"}
+    assert "Only the headers" in paths["site-styles.css"]["reason"] and "Status 404" in paths["results/summary.json"]["reason"]
+
+
+def test_collector_refuses_other_methods_and_origins(server):
+    for options, origin in [({"method": "POST", "loopback_test": True}, server.origin),
+                            ({}, server.origin),
+                            ({}, SITE),
+                            ({"loopback_test": True}, "https://127.0.0.1"),
+                            ({"loopback_test": True}, SITE),
+                            ({"loopback_test": True}, "https://site.public-host.net")]:
+        with pytest.raises(readback.ArtifactError):
+            readback.collect(EXPECTED, origin, **options)
+    assert server.requests == []
+
+
+def test_collector_records_an_unreachable_server_as_no_answer():
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{unused.getsockname()[1]}"
+    data = readback.collect(EXPECTED, origin, loopback_test=True)
+    assert {item["failure"] for item in data["observations"]} == {"connection failed"}
+
+
+def test_collect_runs_only_when_asked_for_by_name(server, tmp_path, monkeypatch):
+    common = ["--release", RELEASE, "--manifest-sha256", PIN, "--origin", server.origin]
+    output = tmp_path / "observations.json"
+    assert run("collect", *common, "--output", output).returncode == 2 and not output.exists()
+    done = run("collect", *common, "--output", output, "--loopback-test")
+    assert done.returncode == 0 and "Recorded 12 of 12 files" in done.stdout
+    assert run("collect", *common, "--output", output, "--loopback-test").returncode == 2
+    assert run().returncode == 2
+
+    def no_network(*arguments, **options):
+        raise AssertionError("the report must not open a connection")
+
+    monkeypatch.setattr(socket, "socket", no_network)
+    monkeypatch.setattr(readback, "_request", no_network)
+    assert readback.main(["report", *map(str, common), "--observations", str(output), "--output", str(tmp_path / "out")]) == 1
+    assert (tmp_path / "out/site-readback.md").read_text().startswith("> **TEST FIXTURE.")

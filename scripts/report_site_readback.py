@@ -3,22 +3,28 @@
 `report` reads recorded answers and never uses the network. It says which files
 came back byte for byte, which pages were redirected to their short address,
 which pages carry additions made at the edge, and which are wrong or unknown.
-It does not verify a deployment. verify_demo_readback.py stays the strict comparison.
+`collect` is optional and is the only part that asks a Site. Neither one
+verifies a deployment. verify_demo_readback.py stays the strict comparison.
 """
 from __future__ import annotations
 
 import argparse
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timezone
 import html
+import http.client
 import json
 from pathlib import Path, PurePosixPath
 import re
+import socket
 import sys
+import threading
+import time
 from typing import NamedTuple
 from urllib.parse import quote, urljoin, urlsplit
 
-from package_demo import MAX_FILES, ArtifactError, _json, _read, _relative, sha256
+from package_demo import (MAX_FILE_BYTES, MAX_FILES, MAX_TOTAL_BYTES, ArtifactError,
+                          _json, _read, _relative, sha256)
 
 EXACT, REDIRECTED, EDGE, UNEXPECTED, UNOBSERVED = (
     "exact", "redirected", "edge-modified", "unexpected", "not observed")
@@ -579,6 +585,108 @@ def render_markdown(report):
     return "\n".join(lines) + "\n"
 
 
+# Optional live collector --------------------------------------------------------------------------------------------
+
+CLIENT = "paper2bench-site-readback"
+
+
+def _request(origin, path, method, seconds, max_bytes):
+    """Send one request without cookies, credentials or redirects. Return its answer, or a failure word."""
+    split = urlsplit(origin)
+    connect = http.client.HTTPSConnection if split.scheme == "https" else http.client.HTTPConnection
+    connection, expired, watchdog = connect(split.hostname, split.port, timeout=seconds), threading.Event(), None
+    body, complete = bytearray(), True
+    try:
+        connection.connect()
+        sock = connection.sock
+
+        def hang_up():
+            expired.set()
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        # The socket timeout alone never ends an answer that arrives one byte at a time.
+        watchdog = threading.Timer(seconds, hang_up)
+        watchdog.daemon = True
+        watchdog.start()
+        connection.request(method, path, headers={"User-Agent": CLIENT, "Accept-Encoding": "identity"})
+        with connection.getresponse() as answer:
+            try:
+                while complete and (chunk := answer.read1(65536)):
+                    body += chunk
+                    complete = len(body) <= max_bytes
+            except http.client.IncompleteRead:
+                complete = False
+    except (OSError, http.client.HTTPException) as error:
+        return "timeout" if expired.is_set() or isinstance(error, TimeoutError) else "connection failed"
+    finally:
+        if watchdog:
+            watchdog.cancel()
+        connection.close()
+    if expired.is_set():
+        return "timeout"
+    headers = {name: answer.getheader(name) for name in sorted(HEADERS) if answer.getheader(name) is not None}
+    length = headers.get("content-length", "")
+    if method == "GET" and re.fullmatch(r"[0-9]{1,15}", length) and int(length) > len(body):
+        complete = False
+    return answer.status, headers, answer.getheader("Location"), bytes(body), complete
+
+
+def collect(release, origin, *, method="GET", loopback_test=False,
+            seconds=20, total_seconds=600, max_bytes=MAX_FILE_BYTES, total_bytes=MAX_TOTAL_BYTES):
+    """Ask the approved Site once for each expected file and return the observations.
+
+    This is the only function here that uses the network, and nothing calls it by
+    default. It sends GET or HEAD to addresses worked out from the manifest, never
+    to one the server names: a redirect is followed only when it is a page's own
+    short address. When a limit for the whole run is reached, the files that are
+    left stay unasked and the report calls them not observed.
+    `loopback_test` allows http://127.0.0.1 only, and marks the result as a fixture.
+    """
+    if method not in {"GET", "HEAD"}:
+        raise ArtifactError("The collector sends only GET and HEAD")
+    origin = approved_origin(origin, fixture=loopback_test)
+    if loopback_test and not re.fullmatch(r"http://127\.0\.0\.1(?::\d+)?", origin):
+        raise ArtifactError("The loopback test asks only http://127.0.0.1")
+    deadline, received, observations = time.monotonic() + total_seconds, 0, []
+    for name in sorted(release.files):
+        redirects, address = [], _address(name)
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        item = {"url": origin + address, "method": method, "client": CLIENT, "observed_at": now, "redirects": redirects}
+        while True:
+            left = min(seconds, deadline - time.monotonic())
+            if left <= 0 or received >= total_bytes:
+                break
+            answer = _request(origin, address, method, left, min(max_bytes, total_bytes - received))
+            if isinstance(answer, str):
+                item["failure"] = answer
+                break
+            status, headers, location, body, complete = answer
+            received += len(body)
+            if 300 <= status <= 399 and location is not None:
+                redirects.append({"status": status, "location": _safe_location(location)})
+                if _redirect_problem(dict(item, name=name), origin) is None:
+                    address = _short_address(name)
+                    continue
+                item["failure"] = "redirect not followed"
+                break
+            item.update(status=status, headers=headers)
+            if method == "GET":
+                item["body"] = {"sha256": sha256(body), "size": len(body), "complete": complete}
+                if name.endswith(".html") and status == 200:
+                    try:
+                        item["body"]["text"] = body.decode("utf-8")
+                    except UnicodeDecodeError:
+                        pass  # The digest is kept; without the text the report cannot call it an edge change.
+            break
+        if "status" in item or "failure" in item:
+            observations.append(item)
+    return {"schema_version": 1, "kind": KIND, "evidence": FIXTURE if loopback_test else OBSERVED,
+            "observations": observations}
+
+
 # Command line -------------------------------------------------------------------------------------------------------
 
 
@@ -594,17 +702,30 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     report = commands.add_parser("report", help="Classify recorded answers; does not use the network")
-    report.add_argument("--release", required=True, type=Path,
-                        help="Approved dist folder: asset-manifest.json, build-provenance.json and the HTML pages")
-    report.add_argument("--manifest-sha256", required=True, help="SHA-256 of the approved asset-manifest.json")
-    report.add_argument("--origin", required=True, help="The one approved Site, such as https://site.example")
+    live = commands.add_parser("collect", help="Ask the approved Site once for each file and record the answers")
+    for command in (report, live):
+        command.add_argument("--release", required=True, type=Path,
+                             help="Approved dist folder: asset-manifest.json, build-provenance.json and the HTML pages")
+        command.add_argument("--manifest-sha256", required=True, help="SHA-256 of the approved asset-manifest.json")
+        command.add_argument("--origin", required=True, help="The one approved Site, such as https://site.example")
     report.add_argument("--observations", required=True, type=Path, help="File of recorded answers")
     report.add_argument("--edge-origin", action="append", default=[],
                         help="Another origin the host is known to add scripts from; repeat for each")
     report.add_argument("--output", required=True, type=Path, help="Folder for site-readback.json and site-readback.md")
+    live.add_argument("--method", choices=("GET", "HEAD"), default="GET")
+    live.add_argument("--output", required=True, type=Path, help="New file for the recorded answers")
+    live.add_argument("--loopback-test", action="store_true",
+                      help="Ask a test server on http://127.0.0.1 instead; the result is marked as a fixture")
     args = parser.parse_args(argv)
     try:
         release = load_release(args.release, args.manifest_sha256)
+        if args.command == "collect":
+            if args.output.exists():
+                raise ArtifactError(f"{args.output} already exists; keep it and choose another place")
+            recorded = collect(release, args.origin, method=args.method, loopback_test=args.loopback_test)
+            _write_new(args.output, json.dumps(recorded, indent=2, ensure_ascii=False) + "\n")
+            print(f"Recorded {len(recorded['observations'])} of {len(release.files)} files in {args.output}")
+            return 0
         raw = _file(args.observations)
         result = build_report(release, args.origin, raw, args.edge_origin)
         targets = args.output / "site-readback.json", args.output / "site-readback.md"

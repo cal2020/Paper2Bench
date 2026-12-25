@@ -164,7 +164,8 @@ def output_file(option, path, *, keep=(), new=False, in_place=False):
     for source in keep:
         if source and path.exists() and os.path.exists(source) and os.path.samefile(path, source):
             raise ValueError(f"{option} {path} would overwrite the input {source}; choose another name")
-    _can_create(option, path, path.parent)
+    if not (in_place and path.exists()):
+        _can_create(option, path, path.parent)
     if path.exists() and not os.access(path, os.W_OK):
         raise ValueError(f"{option} {path} cannot be written; check its permissions")
     path.parent.mkdir(parents=True, exist_ok=True)

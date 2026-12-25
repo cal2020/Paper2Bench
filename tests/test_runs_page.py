@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -782,7 +783,12 @@ def test_only_a_terminal_gets_colour(example_record, capsys, monkeypatch):
     assert "\x1b" not in capsys.readouterr().out
 
 
-def test_limit_and_state_say_what_was_left_out(example_record, capsys):
+def test_limit_and_state_say_what_was_left_out(example_record, capsys, monkeypatch):
+    class Then(datetime):          # The example's own time. A day later more of its runs have gone quiet.
+        @classmethod
+        def now(cls, zone=None):
+            return datetime.fromisoformat(SOON.replace("Z", "+00:00"))
+    monkeypatch.setattr(runs_page, "datetime", Then)
     assert command("runs", "--runs-dir", str(example_record), "--limit", "2") == 0
     out = capsys.readouterr().out
     assert out.startswith("12 runs in runs: 2 active, 4 need attention\n") and "The newest 2 of 12. Use --limit 10 to see more.\n" in out

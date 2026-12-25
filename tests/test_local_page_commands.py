@@ -12,6 +12,7 @@ import pytest
 
 from paper2bench.bundles import BundleError, validate_task
 from paper2bench.cli import main
+from paper2bench.cli_runtime import output_file
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -22,9 +23,7 @@ def page_data(path):
 
 @pytest.fixture
 def task(tmp_path):
-    source = next(path.parent for path in (FIXTURES / "review").rglob("task_config.yaml"))
-    shutil.copytree(source, tmp_path / "task")
-    return tmp_path / "task"
+    return Path(shutil.copytree(FIXTURES / "review/task", tmp_path / "task"))
 
 
 def test_check_draft_writes_the_same_findings_to_the_report_and_the_page(task, tmp_path, capsys):
@@ -83,6 +82,19 @@ def test_a_report_never_replaces_a_device_or_a_pipe(task, tmp_path, option, caps
         main(["check-draft", "--task", str(task), *words])
     assert stopped.value.code == 2 and (tmp_path / "pipe").is_fifo() and not (tmp_path / "check.json").exists()
     assert "is not a regular file" in capsys.readouterr().err
+
+
+def test_a_file_that_may_be_written_needs_no_right_to_its_folder(tmp_path, monkeypatch):
+    """/dev/stdout is such a file for everybody but root: it can be written, and no file can be made beside it."""
+    written = tmp_path / "written.txt"
+    written.touch()
+    allowed = os.access
+    monkeypatch.setattr(os, "access", lambda path, mode, **more: Path(path) != tmp_path and allowed(path, mode, **more))
+    assert output_file("--output", written, in_place=True) == written
+    with pytest.raises(ValueError, match="no permission to write in"):
+        output_file("--output", written)                                      # Another file takes its place, beside it first.
+    with pytest.raises(ValueError, match="no permission to write in"):
+        output_file("--output", tmp_path / "new.txt", in_place=True)
 
 
 def test_a_step_that_writes_into_its_file_can_still_print_it(task):

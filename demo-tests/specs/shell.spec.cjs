@@ -148,6 +148,19 @@ test('the page is never wider than the screen, from its first drawing on', async
   }
 });
 
+test('a page whose program never arrives says so, and only then', async ({ page }) => {
+  const message = page.getByText('This page has not loaded completely.', { exact: false });
+  await openHome(page);
+  await expect(message).toHaveCount(0);
+  await page.route('**/assets/*.js', route => route.abort());
+  for (const url of PAGES) {
+    await page.goto(url);
+    await expect(message).toBeHidden();
+    await expect(message).toBeVisible();
+    await expect(page.getByRole('link', { name: /on GitHub$/ })).toBeVisible();
+  }
+});
+
 test('the small-screen menu reaches every section from the keyboard', async ({ page }) => {
   await atWidth(page, 390);
   await openHome(page);

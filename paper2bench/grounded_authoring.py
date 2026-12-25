@@ -107,10 +107,31 @@ def reviewed_requirements(path) -> dict:
             "readiness": "needs_review"}
 
 
-def extract(index, options, *, model, api_key=None) -> dict:
-    """Extract requirements; an unreachable model is an error, not an empty paper."""
-    from .paper_context import extract_requirements
+def _author_budget() -> dict:
+    """What the active profile has left for the author model; empty without a profile."""
+    from .runtime_config import ROLE_POOLS, get_context
+    context = get_context()
+    if context is None:
+        return {}
+    snapshot, pool = context.ledger.snapshot(), ROLE_POOLS["author"]
+    used = snapshot["usage"].get(pool, {})
+    return {name: limit - used.get(name, 0) for name, limit in snapshot["limits"].get(pool, {}).items()
+            if name in {"requests", "input_tokens", "output_tokens"}}
+
+
+def extract(index, options, *, model, api_key=None, drafting_calls=4) -> dict:
+    """Extract requirements; an unreachable model is an error, not an empty paper.
+
+    ``drafting_calls`` still have to fit the same budget afterwards. A paper that
+    cannot be finished is refused here, before any of the budget is spent.
+    """
+    from .paper_context import extract_requirements, planned_calls
     from .providers import ProviderError
+    needed = planned_calls(index, model=model, chunk_bytes=options.chunk_bytes, max_chunks=options.max_chunks, max_tokens=options.max_tokens)
+    left = _author_budget().get("requests")
+    if left is not None and needed + drafting_calls > left:
+        raise GroundingError(f"Reading this paper takes {needed} model calls and drafting {drafting_calls} more, but the authoring budget "
+                             f"has {left} left. Raise budgets.authoring.requests or supply reviewed requirements")
     report = extract_requirements(index, model=model, chunk_bytes=options.chunk_bytes, max_chunks=options.max_chunks,
                                   max_tokens=options.max_tokens, api_key=api_key)
     if not report["requirements"]:
@@ -307,13 +328,20 @@ def ground_draft(index, extraction, draft, *, research_question, render: Callabl
     original_report = audit(draft)
     # The audit re-validates requirements, so labels always follow the checked list.
     current, report, history, refused = draft, original_report, [], []
+    stopped = "repair_limit_reached" if options.max_repairs else "repairs_disabled"
     for number in range(options.max_repairs):
         findings = [item for item in report["findings"] if item["severity"] == "error" and item["repairable"]][:MAX_FINDINGS_PER_ROUND]
         if not findings:
+            stopped = "no_finding_a_repair_can_fix"
             break
         message = repair_request(current, findings, requirements, refused)
 
         def request():
+            # A finished draft is worth more than its last repair: stop before the
+            # budget refuses the call and fails the whole run.
+            needs = {"requests": 1, "input_tokens": len((REPAIR_PROMPT + message).encode("utf-8")) + 128, "output_tokens": options.max_tokens}
+            if any(left < needs[name] for name, left in _author_budget().items()):
+                return {"error": "budget_exhausted"}
             try:
                 response = chat(model=model, messages=[{"role": "system", "content": REPAIR_PROMPT},
                                                        {"role": "user", "content": message}],
@@ -328,6 +356,7 @@ def ground_draft(index, extraction, draft, *, research_question, render: Callabl
         entry = {"round": number + 1, "errors_before": len(_errors(report)), "findings_sent": [item["id"] for item in findings]}
         if "error" in answer:
             history.append(dict(entry, errors_after=len(_errors(report)), outcome="no_usable_answer", reason=answer["error"], decisions=[]))
+            stopped = answer["error"]
             break
         groups, invalid = parse_edits(answer["content"], current, findings)
         current, report, decisions = choose_edits(current, report, groups, audit)
@@ -337,8 +366,10 @@ def ground_draft(index, extraction, draft, *, research_question, render: Callabl
         history.append(dict(entry, errors_after=len(_errors(report)), outcome="improved" if accepted else "no_accepted_change",
                             decisions=decisions, refused_edits=invalid, model=answer["model"], resolved_model=answer["resolved_model"]))
         if not accepted and not decisions and not invalid:
-            break                               # The model proposed nothing; asking again would repeat it.
-    return {"draft": current, "report": report, "original": draft, "original_report": original_report, "history": history}
+            stopped = "model_proposed_no_change"  # Asking again would repeat it.
+            break
+    return {"draft": current, "report": report, "original": draft, "original_report": original_report, "history": history,
+            "stopped_because": stopped if _errors(report) else None}
 
 
 def write_artifacts(directory, index, extraction, result) -> dict:
@@ -369,7 +400,7 @@ def summary(result, files) -> dict:
     return {"protocol": final["protocol"], "status": final["status"], "inconclusive_because": final["inconclusive_because"],
             "unedited_draft": {"status": original["status"], **original["summary"]},
             "final_draft": {"status": final["status"], **final["summary"]},
-            "repair_rounds": len(result["history"]),
+            "repair_rounds": len(result["history"]), "stopped_because": result["stopped_because"],
             "repairs_accepted": sum(item["accepted"] for entry in result["history"] for item in entry["decisions"]),
             "readiness": "blocked" if final["summary"]["errors"] else "needs_review",
             "scientific_verdict": "not_assessed", "files": files}

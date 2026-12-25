@@ -143,7 +143,8 @@ def _run(
         from .evidence import index_paper
         index = index_paper(pdf_path)
         extraction = (grounded_authoring.reviewed_requirements(grounding.requirements) if grounding.requirements
-                      else stage("requirements", lambda: grounded_authoring.extract(index, grounding, model=model, api_key=api_key)))
+                      else stage("requirements", lambda: grounded_authoring.extract(index, grounding, model=model, api_key=api_key,
+                                                                                     drafting_calls=4 if paper_type is None else 3)))
         from .grounding import checked_requirements
         extraction = dict(extraction, requirements=checked_requirements(extraction["requirements"], index))
 

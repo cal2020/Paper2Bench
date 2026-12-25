@@ -120,9 +120,12 @@ def _entry(index, span, start=0, end=None):
 
 
 def _render_entry(entry):
+    # A paper can contain text shaped like the header below, which would hide the
+    # passage after it. Indenting such a line keeps its words but not its shape.
+    text = re.sub(r"(?mi)^(?=\[span-)", " ", entry["text"])
     return (f"[{entry['span_id']} page={entry['page']} section={entry['section']} "
             f"excerpt_start={entry['excerpt_start']} excerpt_end={entry['excerpt_end']}]\n"
-            + entry["text"] + "\n")
+            + text + "\n")
 
 
 def _coverage(index, entries, required_sections):
@@ -363,6 +366,27 @@ def _visible_requirements(parsed, index, entries):
     return requirements, unresolved, rejected, repairs
 
 
+def _source_overhead(index):
+    """Instructions sent with every chunk: the fixed text and its size in bytes."""
+    fixed_user = "Source SHA256: " + index["source"]["sha256"] + "\nExtract draft requirements from these exact excerpts:\n"
+    return fixed_user, len(_SYSTEM.encode("utf-8")) + len(fixed_user.encode("utf-8")) + 128
+
+
+def _chunk_budget(index, ref, chunk_bytes, max_tokens):
+    budget = chunk_bytes
+    if ref and ref.context_tokens is not None:
+        budget = min(budget, ref.context_tokens - max_tokens - _source_overhead(index)[1])
+    if budget < 256:
+        raise EvidenceError("Configured model context cannot fit bounded evidence plus extraction instructions/output")
+    return budget
+
+
+def planned_calls(index, *, model, chunk_bytes, max_chunks, max_tokens):
+    """Model calls a complete extraction of this paper would make."""
+    budget = _chunk_budget(index, _binding(model)[1], chunk_bytes, max_tokens)
+    return min(max_chunks, sum(1 for _ in _chunk_entries(index, budget)))
+
+
 def _extract_requirements(index, *, model="gpt-4o", checkpoint_path=None, chunk_bytes=12000,
                           max_chunks=64, max_tokens=2048, api_key=None, retry_failed=False):
     """Extract every bounded chunk, retaining errors and explicit omissions.
@@ -381,13 +405,8 @@ def _extract_requirements(index, *, model="gpt-4o", checkpoint_path=None, chunk_
     if not isinstance(model, str) or not model or len(model) > 512:
         raise EvidenceError("Model identity must be bounded text")
     identity, ref = _binding(model)
-    effective_budget = chunk_bytes
-    fixed_user = "Source SHA256: " + index["source"]["sha256"] + "\nExtract draft requirements from these exact excerpts:\n"
-    overhead = len(_SYSTEM.encode("utf-8")) + len(fixed_user.encode("utf-8")) + 128
-    if ref and ref.context_tokens is not None:
-        effective_budget = min(effective_budget, ref.context_tokens - max_tokens - overhead)
-    if effective_budget < 256:
-        raise EvidenceError("Configured model context cannot fit bounded evidence plus extraction instructions/output")
+    effective_budget = _chunk_budget(index, ref, chunk_bytes, max_tokens)
+    fixed_user = _source_overhead(index)[0]
     header = {"schema_version": 1, "index_sha256": index["index_sha256"],
               "source_sha256": index["source"]["sha256"], "prompt_version": PROMPT_VERSION,
               "prompt_sha256": sha256(_SYSTEM.encode("utf-8")),

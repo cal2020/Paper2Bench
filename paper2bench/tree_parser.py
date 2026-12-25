@@ -390,7 +390,8 @@ def detect_rq_quality(
 ) -> dict:
     """LLM-judge the RQ on self-containment + methodology/finding neutrality.
     Returns ``{"valid": bool, "issues": [str, ...]}``. On any error returns
-    ``{"valid": True, "issues": []}`` so callers fall through gracefully."""
+    ``{"valid": True, "issues": [], "reviewed": False}`` so callers fall
+    through gracefully but can tell that nobody judged the question."""
     try:
         response = chat(
             model=model,
@@ -413,7 +414,7 @@ def detect_rq_quality(
         return verdict
     except Exception as e:
         print(f"[detect-rq] failed for {rq_text[:60]!r}: {e}")
-        return {"valid": True, "issues": []}
+        return {"valid": True, "issues": [], "reviewed": False}
 
 
 def polish_until_valid(
@@ -432,7 +433,7 @@ def polish_until_valid(
         verdict = detect_rq_quality(current, model=model, api_key=api_key)
         if verdict.get("valid"):
             return {"text": current, "iterations": iterations,
-                    "final_issues": []}
+                    "final_issues": [] if verdict.get("reviewed", True) else ["it was not reviewed"]}
         last_issues = verdict.get("issues") or []
         if iterations >= max_iters:
             break

@@ -126,3 +126,12 @@ def test_experiments_count_as_context_however_they_are_typed(model, kind):
     prompts = model(NEUTRAL)
     assert polish_research_question({"node": SPOILER, "children": [leaf]}) == NEUTRAL
     assert "Train" in prompts[0] and "12% better" not in prompts[0]
+
+
+@pytest.mark.parametrize("reply", ["I think it is fine.", "{}", "[true]"])
+def test_a_question_nobody_reviewed_is_not_reported_as_clean(model, capsys, reply):
+    model(reply)
+    [task] = extract_rqs_from_tree(tree({"node": SPOILER, "children": [LEAF]}))
+    assert task["rq_text"] == SPOILER and task["open_issues"] == ["it was not reviewed"]
+    assert "not reviewed" in capsys.readouterr().out
+    assert detect_rq_quality(SPOILER)["valid"] is True  # Documented: callers go on.

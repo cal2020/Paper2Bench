@@ -134,7 +134,7 @@ generation is unchanged.
 | Draft the configuration and plan | author model, given the requirements without results | `original/` |
 | Audit the draft | controller only | `original/report.json` |
 | Propose line edits for errors and `repairable` warnings | author model, up to `--max-repairs` rounds | `repairs.json`, including every refusal |
-| Accept or refuse each edit, then audit again | controller only | `report.json`, `report.md`, `plan_with_citations.md` |
+| Accept or refuse each edit, then audit again | controller only | `report.json`, `report.md`, `review.html`, `plan_with_citations.md` |
 
 The audit compares values, units, names, model and dataset identifiers, table and
 figure references, limits, negations, metrics and critical requirements with the

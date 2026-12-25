@@ -400,6 +400,8 @@ def check_draft(args):
     output_file("--output", args.output, keep=inputs)
     if args.markdown:
         output_file("--markdown", args.markdown, keep=[*inputs, args.output])
+    if args.html:
+        output_file("--html", args.html, keep=[*inputs, args.output, *([args.markdown] if args.markdown else [])])
     paper = args.pdf or args.index or saved / "evidence_index.json"
     with naming("--pdf" if args.pdf else "--index", paper):
         index = index_pdf(paper) if args.pdf else load_index(paper)
@@ -421,7 +423,11 @@ def check_draft(args):
     atomic_json(args.output, report)
     if args.markdown:
         atomic_bytes(args.markdown, report_markdown(report).encode("utf-8"))
-    _print({"report": str(args.output), "status": report["status"], "inconclusive_because": report["inconclusive_because"],
+    if args.html:
+        from .review_page import review_html
+        config_text = _read_regular_file(task / "task_config.yaml", 8 * 1024 * 1024).decode("utf-8")
+        atomic_bytes(args.html, review_html(index, extraction["requirements"], config_text, plan, instruction, report).encode("utf-8"))
+    _print({"report": str(args.output), **({"page": str(args.html)} if args.html else {}), "status": report["status"], "inconclusive_because": report["inconclusive_because"],
             **report["summary"], "findings": [
                 {"id": item["id"], "severity": item["severity"], "where": f"{item['artifact']} {item['location']}", "message": item["message"]}
                 for item in report["findings"] if item["severity"] != "info"][:50], "scientific_verdict": "not_assessed"})
@@ -552,6 +558,7 @@ def register(subparsers):
     draft.add_argument("--index", default=None, help="Evidence index from the index command")
     draft.add_argument("--requirements", default=None, help="Requirements JSON (default: the file saved by run --ground)")
     draft.add_argument("--markdown", default=None, help="Also write a short report for a reviewer")
+    draft.add_argument("--html", default=None, help="Also write a page that shows the draft next to the paper")
     draft.add_argument("-o", "--output", required=True)
     draft.set_defaults(func=check_draft)
     builder = subparsers.add_parser("build-task", help="Freeze a scored task from one reviewed file, without scoring code")

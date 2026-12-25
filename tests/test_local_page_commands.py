@@ -1,0 +1,63 @@
+"""The commands that write the two local pages."""
+
+import json
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+
+from paper2bench.bundles import BundleError, validate_task
+from paper2bench.cli import main
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def page_data(path):
+    return json.loads(re.search(r'<script type="application/json" id="data">(.*?)</script>', path.read_text(encoding="utf-8"), re.S)[1])
+
+
+@pytest.fixture
+def task(tmp_path):
+    source = next(path.parent for path in (FIXTURES / "review").rglob("task_config.yaml"))
+    shutil.copytree(source, tmp_path / "task")
+    return tmp_path / "task"
+
+
+def test_check_draft_writes_the_same_findings_to_the_report_and_the_page(task, tmp_path, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main(["check-draft", "--task", str(task), "--html", str(tmp_path / "check.html"), "-o", str(tmp_path / "check.json")])
+    assert stopped.value.code == 1
+    assert json.loads(capsys.readouterr().out)["page"] == str(tmp_path / "check.html")
+    report, shown = json.loads((tmp_path / "check.json").read_text()), page_data(tmp_path / "check.html")
+    assert [item["message"] for item in shown["findings"]] == [item["message"] for item in report["findings"]] != []
+
+
+@pytest.mark.parametrize("name", ["task_config.yaml", "instruction.txt", "instruction_gt.txt"])
+def test_the_page_never_replaces_the_draft_it_describes(task, tmp_path, name, capsys):
+    before = (task / name).read_bytes()
+    with pytest.raises(SystemExit) as stopped:
+        main(["check-draft", "--task", str(task), "--html", str(task / name), "-o", str(tmp_path / "check.json")])
+    assert stopped.value.code == 2 and (task / name).read_bytes() == before
+
+
+def test_a_task_that_lists_the_review_page_is_refused(tmp_path):
+    source = Path(__file__).parents[1] / "examples/tasks/linear-fit"
+    shutil.copytree(source, tmp_path / "fit")
+    (tmp_path / "fit/grounding").mkdir()
+    (tmp_path / "fit/grounding/review.html").write_text("the paper's results", encoding="utf-8")
+    manifest_path = tmp_path / "fit/task_manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    import hashlib
+    manifest["files"]["grounding/review.html"] = hashlib.sha256(b"the paper's results").hexdigest()
+    manifest_path.write_text(json.dumps(manifest))
+    with pytest.raises(BundleError):
+        validate_task(manifest_path)
+
+
+def test_runs_page_is_written_outside_the_record(tmp_path, capsys):
+    from paper2bench.journal import RunJournal
+    RunJournal(tmp_path / "runs").create({"kind": "execution", "task": "/home/someone/tasks/fit/task_manifest.json"}, limits={"wall_seconds": 5})
+    main(["runs", "--runs-dir", str(tmp_path / "runs"), "--html", str(tmp_path / "runs.html")])
+    page = (tmp_path / "runs.html").read_text(encoding="utf-8")
+    assert page_data(tmp_path / "runs.html")["totals"]["runs"] == 1 and "/home/someone" not in page

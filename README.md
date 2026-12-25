@@ -337,14 +337,15 @@ paper2bench run --pdf paper.pdf --task-id my_task --output-dir ./output/ \
    steps with the paper. No model takes part in this check.
 3. Problems a model can fix go back to it. A fix is kept only if it removes a problem and adds none.
 
-Start with `tasks/my_task/grounding/report.md`, which shows each problem next to the paper's own
-words. The draft as first written is kept in `grounding/original/`. A task with errors left is
+Open `tasks/my_task/grounding/review.html` in a browser. It shows each problem next to the line of
+the draft and the paper's own words, and works offline. `report.md` lists the same problems as text.
+Both show the paper's results, so keep them away from the tested agent. The draft as first written is kept in `grounding/original/`. A task with errors left is
 marked `blocked`, any other `needs_review`. Nothing is marked ready automatically.
 
 After editing a draft by hand, check it again:
 
 ```bash
-paper2bench check-draft --task ./output/tasks/my_task --markdown check.md -o check.json
+paper2bench check-draft --task ./output/tasks/my_task --html check.html -o check.json
 ```
 
 How far to trust it, counted on 20 papers it had never seen, with 253 planted mistakes and 40 correct plans:

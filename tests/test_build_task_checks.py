@@ -73,3 +73,44 @@ def test_the_best_constant_for_a_whole_list_is_still_tried(tmp_path):
     scoring = {**share_right(LABELS), "formulas": {"result": "mean(abs(answer - labels))"}, "pass_when": ["result <= 2.3"]}
     with pytest.raises(BundleError, match="every value is the average right value"):
         build(tmp_path, scoring, {"answer": LABELS}, {"answer": [90] * 8})
+
+
+# -- hidden answers in public files ------------------------------------------------------
+
+ROWS = [{"id": n, "label": value} for n, value in enumerate(LABELS)]
+
+
+@pytest.mark.parametrize(("name", "content"), [
+    ("notes.json", json.dumps({"deep": [{"labels": LABELS}]})), ("rows.json", json.dumps(ROWS)), ("pairs.json", json.dumps([[n, value] for n, value in enumerate(LABELS)])),
+    ("by_id.json", json.dumps({f"item{n}": value for n, value in enumerate(LABELS)})), ("rows.jsonl", "\n".join(map(json.dumps, ROWS)) + "\n"),
+    ("data.csv", "id,label\n" + "".join(f"{n},{value}\n" for n, value in enumerate(LABELS))), ("data.tsv", "".join(f"{n}\t{value}.0\r\n" for n, value in enumerate(LABELS))),
+    ("table.txt", "".join(f"{n:4d} {value:6.2f}\n" for n, value in enumerate(LABELS))), ("list.txt", "\n".join(map(str, LABELS))),
+    ("config.YAML", yaml.safe_dump({"labels": LABELS})), ("task.yaml", "")])
+def test_a_hidden_list_in_any_public_file_is_refused(tmp_path, name, content):
+    with pytest.raises(BundleError, match=f"hidden reference list labels is also in the public file {name}"):
+        build(tmp_path, share_right(LABELS), {"answer": LABELS}, {"answer": LABELS[::-1]}, files={name: content})
+    assert not (tmp_path / "task").exists()
+
+
+@pytest.mark.parametrize("content", ["id;label\n" + "".join(f"{n};{value}\n" for n, value in enumerate(NAMES)), "\n".join(NAMES),
+                                     "id,label\n" + "".join(f'{n},"{value}"\n' for n, value in enumerate(NAMES))])
+def test_hidden_text_labels_in_a_public_table_are_refused(tmp_path, content):
+    with pytest.raises(BundleError, match="also in the public file table.txt"):
+        build(tmp_path, share_right(NAMES), {"answer": NAMES}, {"answer": NAMES[::-1]}, files={"table.txt": content})
+
+
+def test_a_label_column_left_in_the_inputs_is_refused(tmp_path):
+    with pytest.raises(BundleError, match="hidden reference list labels is also in the public inputs"):
+        build(tmp_path, share_right(LABELS), {"answer": LABELS}, {"answer": LABELS[::-1]}, inputs={"rows": ROWS})
+
+
+def test_an_example_answer_in_another_layout_is_refused(tmp_path):
+    scoring = {"outputs": {"answer": {}}, "formulas": {"result": "answer * answer"}, "pass_when": ["abs(result - 9) <= 0.01"]}
+    with pytest.raises(BundleError, match="good.json is also a public file"):
+        build(tmp_path, scoring, {"answer": 3}, {"answer": 4}, files={"sample.json": '{\n  "answer": 3.0\n}\n'})
+
+
+def test_public_files_without_hidden_values_are_kept(tmp_path):
+    files = {"train.csv": "id,label\n" + "".join(f"{n},{value + 1}\n" for n, value in enumerate(LABELS)), "part.json": json.dumps(LABELS[:5]),
+             "notes.txt": "Plain words\n" * 8, "helper.py": "LIMIT = 3\n" * 8, "picture.bin.txt": "\x00\x01"}
+    assert build(tmp_path, share_right(LABELS), {"answer": LABELS}, {"answer": LABELS[::-1]}, files=files)["readiness"] == "ready"

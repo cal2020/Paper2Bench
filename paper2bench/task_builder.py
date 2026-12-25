@@ -6,6 +6,8 @@ rules cannot tell a right answer from a wrong one.
 """
 from __future__ import annotations
 
+import csv
+import json
 import os
 import re
 import shutil
@@ -142,13 +144,66 @@ def calibrate(inputs, declaration, good, bad):
 # -- building ----------------------------------------------------------------------------
 
 def _hidden_in(value, hidden):
-    """The name of a hidden list that a public JSON value contains, if any."""
-    if isinstance(value, list):
-        for name, items in hidden.items():
-            if value == items:
-                return name
-    children = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
-    return next((found for item in children if isinstance(item, (dict, list)) and (found := _hidden_in(item, hidden))), None)
+    """The name of a hidden list that public data contains, as a list or as one column of its rows."""
+    rows = list(value.values()) if isinstance(value, dict) else value
+    columns = [rows]
+    if rows and all(isinstance(row, dict) for row in rows):
+        columns += [[row.get(key) for row in rows] for key in rows[0]]
+    elif rows and all(isinstance(row, list) for row in rows):
+        columns += map(list, zip(*rows))
+    for name, items in hidden.items():
+        if items in columns:
+            return name
+    return next((found for item in rows if isinstance(item, (dict, list)) and (found := _hidden_in(item, hidden))), None)
+
+
+def _cell(text):
+    """One table cell: the number it spells, otherwise its text."""
+    for kind in (int, float):
+        try:
+            return kind(text)
+        except ValueError:
+            pass
+    return text.strip()
+
+
+def _public_data(name, raw, lengths):
+    """What an agent could read from a public file: JSON, lines of JSON, YAML or a table as long as a hidden list."""
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return
+    lines = [line for line in text.splitlines() if line.strip()]
+    for read in (lambda: json.loads(text), lambda: [json.loads(line) for line in lines]):
+        try:
+            yield read()
+            return
+        except (ValueError, RecursionError):
+            pass
+    if name.lower().endswith((".yaml", ".yml")):
+        import yaml
+        try:
+            yield yaml.safe_load(text)
+        except (yaml.YAMLError, ValueError, RecursionError):
+            pass
+    if {len(lines), len(lines) - 1} & lengths:  # With or without a header line.
+        for split in (csv.reader(lines), csv.reader(lines, delimiter=";"), csv.reader(lines, delimiter="\t"), map(str.split, lines)):
+            try:
+                columns = [list(map(_cell, column)) for column in zip(*split)]
+            except csv.Error:
+                continue
+            yield columns + [column[1:] for column in columns]
+
+
+def _refuse_exposed(name, raw, answers, hidden, place):
+    """Stop when a public file gives away an example answer or a hidden list."""
+    for value in _public_data(name, raw, set(map(len, hidden.values()))):
+        for example, answer in answers.items():
+            if value == answer:
+                raise BundleError(f"Example answer {example} is also a public file")
+        leaked = _hidden_in(value, hidden) if isinstance(value, (dict, list)) else None
+        if leaked:
+            raise BundleError(f"The hidden reference list {leaked} is also in the public {place}")
 
 
 def _located(entries, index):
@@ -196,10 +251,9 @@ def build_task(description, output, *, index=None):
     for name in answers:
         if digest(read_artifact(root, name)) in exposed:
             raise BundleError(f"Example answer {name} is also a public file")
-    leaked = _hidden_in(inputs, {name: value for name, value in (data["scoring"].get("data") or {}).items()
-                                 if isinstance(value, list) and len(value) > 1})
-    if leaked:
-        raise BundleError(f"The hidden reference list {leaked} is also in the public inputs")
+    hidden = {name: value for name, value in (data["scoring"].get("data") or {}).items() if isinstance(value, list) and len(value) > 1}
+    for name, raw in public.items():
+        _refuse_exposed(name, raw, answers, hidden, "inputs" if name == input_name else f"file {name}")
     evidence = None
     if data.get("evidence") is not None:
         if index is None:

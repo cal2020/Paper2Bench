@@ -100,7 +100,7 @@ def measure(directory):
                              "statements_supported": report["summary"]["statements_supported"],
                              "critical_requirements": report["summary"]["critical_requirements"],
                              "critical_requirements_reflected": report["summary"]["critical_requirements_reflected"],
-                             "alarms": [f"{item['severity']} {item['code']} {item['location']}: {item['message']}"
+                             "alarms": [f"{item['severity']} {item['kind']} {item['location']}: {item['message']}"
                                         for item in report["findings"] if item["severity"] != "info"]})
         for defect in case["defects"]:
             base = defect.get("base", "faithful")
@@ -114,7 +114,7 @@ def measure(directory):
             outcome = ("error" if errors and any(item["severity"] == "error" for item in on_target)
                        else "warning" if on_target else "off_target" if new else "missed")
             planted.append({"case": case["id"], "defect": defect["id"], "type": defect["type"],
-                            "recorded": bool(defect.get("recorded")), "outcome": outcome, "findings": [f"{item['severity']} {item['code']}: {item['message']}" for item in new]})
+                            "recorded": bool(defect.get("recorded")), "outcome": outcome, "findings": [f"{item['severity']} {item['kind']}: {item['message']}" for item in new]})
     by_type = {}
     for item in planted:
         entry = by_type.setdefault(item["type"], {"planted": 0, "error": 0, "warning": 0})
@@ -134,7 +134,8 @@ def measure(directory):
 
 # -- the recorded rounds -------------------------------------------------------------
 
-# A record holds the message of a finding, not its rule. Rules are told apart by how their messages began in those runs.
+# Rounds 1 to 5 hold the message of a finding, not its rule. Rules are told apart by how their messages began in those
+# runs. Newer records name the kind itself, such as "reversed_meaning:denial".
 _RULES = {
     "reversed_meaning": [
         ("denial", "The paper rules this out"), ("limit", "The paper makes "), ("exchanged", 'The paper says ".*?" here;'),
@@ -163,9 +164,10 @@ def recorded_findings(entry, case):
     written = [new for _, new in edits.get("plan", [])] + [yaml.safe_dump(new) for place, new in edits.get("config", []) if not _NAME_LISTS.match(place)]
     seen = Counter()
     for text in entry["findings"] if defect else entry["alarms"]:
-        severity, code, place, message = re.match(r"(\w+) (\w+)(?: (line [0-9]+|[^\s:]+))?: (.*)", text, re.S).groups()
-        rule = next(rule for rule, start in _RULES[code] if re.match(start, message, re.S)) if code in _RULES else ""
-        if code == "unsupported_name" and severity == "warning":
+        severity, code, rule, place, message = re.match(r"(\w+) (\w+)(?::(\w+))?(?: (line [0-9]+|[^\s:]+))?: (.*)", text, re.S).groups()
+        if not rule and code in _RULES:
+            rule = next(rule for rule, start in _RULES[code] if re.match(start, message, re.S))
+        if not rule and code == "unsupported_name" and severity == "warning":
             name = message.removeprefix("The paper does not mention ").removesuffix(".")
             # The same name can be flagged in running text and again in a list of names, in that order.
             in_text = not _NAME_LISTS.match(place) if place else "," not in name and seen[text] < sum(_mentions(new, name) for new in written)
@@ -173,10 +175,10 @@ def recorded_findings(entry, case):
         seen[text] += 1
         label = re.search(r"\bR(?:EQ-)?([0-9]+): ", message)
         about = case["requirements"][int(label[1]) - 1] if label else None
-        value = message.split(" ")[0]
+        value = message.removeprefix("The paper uses ").split(" ")[0]
         right = defect is not None and (
             code in DIRECT or about is not None and about["id"] == defect.get("about")
-            # "10 appears in the paper, but not about this" is right when the mistake put that 10 there.
+            # "The paper uses 10 for something else" is right when the mistake put that 10 there.
             or code == "value_out_of_context" and any(_mentions(new, value) for new in written) and not any(_mentions(old, value) for old in removed))
         yield severity, f"{code}:{rule}" if rule else code, right, about is None or about["critical"]
 

@@ -225,6 +225,17 @@ def test_the_record_in_the_checker_is_the_one_counted_from_the_recorded_rounds()
         assert sum(total["correct_plans"][key] for key in ("false_errors", "false_warnings")) == 35 + 57
 
 
+def test_records_of_new_rounds_can_be_counted_too():
+    script = _script("measure_draft_checker")
+    record = json.loads((ROOT / "docs/results/draft-checker/development.json").read_text())
+    cases = {path.stem: script.yaml.safe_load(path.read_text(encoding="utf-8")) for path in script.PAPERS.glob("*.yaml")}
+    counted = [(item, list(script.recorded_findings(item, cases[item["case"]]))) for item in record["planted"]]
+    assert {kind for _, found in counted for _, kind, _, _ in found} - set(TRACK_RECORD) == {"unverified_identifier"} | {
+        "reversed_meaning:" + rule for rule in ("unit", "function", "sign", "traded", "order", "lost_detail")}       # Never came up in rounds 1 to 5.
+    # Read back from the text of the record, every mistake is caught the way the run itself saw it.
+    assert [script.caught(found, None) for _, found in counted] == [item["outcome"] for item, _ in counted]
+
+
 def test_every_finding_says_how_sure_it_is(index):
     config = dict(CONFIG, baselines=["random forest", "SchNet"])
     report = audit(index, config=config, plan=PLAN.replace("0.01", "0.05").replace("Do not use", "Use").replace("(Table 1)", "(Table 4)")
@@ -473,9 +484,9 @@ def test_value_change_measurement_is_reproducible():
 
 
 def test_holdout_rounds_are_kept_as_first_run_records():
-    for number, detected in ((1, 30), (2, 34), (3, 42), (4, 35), (5, 32)):
+    for number, errors in ((1, 30), (2, 34), (3, 42), (4, 35), (5, 32)):
         record = json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text())
-        assert record["round"] == number and record["planted_mistakes"]["detected"] == detected
+        assert record["round"] == number and record["planted_mistakes"]["outcomes"]["error"] == errors
         assert "First and only run" in record["note"] and len(record["checker_commit"]) == 7
 
 

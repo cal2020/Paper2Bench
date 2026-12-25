@@ -43,7 +43,8 @@ often its kind was right.
 
 ## Before and after
 
-Before, the author of the checker chose what blocks. The five rounds, graded again:
+Before, the author of the checker chose what blocks. The table grades the five rounds again: the findings
+are the ones recorded then, with the severity each would have now. The checker was not run again.
 
 | | Before | Now | Now, each round judged by the other four |
 |---|---|---|---|

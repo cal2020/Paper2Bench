@@ -362,14 +362,14 @@ class BudgetStore:
 
 
 def failed_outcome(error: BaseException) -> Literal["rejected", "unknown"]:
-    """Only a request this side refused to send is known to have used nothing.
+    """Only a request that was never sent is known to have used nothing.
 
     The exact type matters: UnsupportedCapability is a subclass, and it also
     covers an answer that arrived and could not be used.
     """
-    from .providers import ProviderConfigurationError
+    from .providers import ProviderConfigurationError, ProviderUnreachable
 
-    return "rejected" if type(error) is ProviderConfigurationError else "unknown"
+    return "rejected" if type(error) in {ProviderConfigurationError, ProviderUnreachable} else "unknown"
 
 
 class BudgetedProviderClient:

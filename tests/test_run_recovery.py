@@ -362,3 +362,29 @@ def test_an_executor_that_may_not_record_its_jobs_is_never_assumed_idle(tmp_path
     assert run["state"] == "reconciling" and run["budget"]["reserved"]
     with pytest.raises(JournalError, match="unsafe"):
         workflow.reconcile(run["id"], runs_dir=runs, executor=Backend())
+
+
+@pytest.mark.parametrize("resumed_elsewhere", [False, True])
+def test_reconcile_in_the_moment_before_a_controller_takes_its_lock_starts_no_job(tmp_path, monkeypatch, resumed_elsewhere):
+    from test_scientific_recovery import LosesOneSeed
+    from test_workflow_adversarial import make_bundle
+    worker, runs, begin = LosesOneSeed(None), tmp_path / "runs", RunJournal.begin_attempt
+
+    def begin_and_reconcile(self, run_id):
+        attempt = begin(self, run_id)
+        assert workflow.reconcile(run_id, runs_dir=runs, executor=worker)["state"] == "blocked"
+        if resumed_elsewhere:
+            begin(self, run_id)
+        return attempt
+
+    monkeypatch.setattr(RunJournal, "begin_attempt", begin_and_reconcile)
+    with pytest.raises(JournalError, match="closed"):
+        workflow.execute(make_bundle(tmp_path), executor=worker, runs_dir=runs, seed=0)
+    assert worker.ran == []  # Otherwise a job runs whose run is blocked and may be started again.
+
+
+def test_a_controller_waits_while_its_run_is_being_closed(tmp_path):
+    with workflow._no_controller(tmp_path / "run") as idle:
+        assert idle and workflow._controller_active(tmp_path / "run")
+    with workflow._controller_lock(tmp_path / "run"), workflow._no_controller(tmp_path / "run") as idle:
+        assert not idle

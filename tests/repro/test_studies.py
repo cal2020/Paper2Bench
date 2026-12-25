@@ -113,7 +113,7 @@ def test_known_direction_and_paired_case_alignment(
 
 
 def test_seed_resampling_preserves_large_between_fit_variability(engine, monkeypatch):
-    plan_hash = freeze_study(engine, make_study(engine))
+    plan_hash = freeze_study(engine, make_study(engine, bootstrap_samples=5000))
     # Within each seed all cases agree; uncertainty must still include variability
     # between fits. Flattening seed/case cells would produce a falsely narrow CI.
     mock_predictions(monkeypatch, {2: 80, 7: 0, 11: 0}, 0)

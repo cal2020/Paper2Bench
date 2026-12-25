@@ -149,6 +149,39 @@ def test_study_end_between_two_equal_values_is_that_value():
     assert result["confidence_interval"]["lower"] == 0.052
 
 
+def test_upper_end_of_a_study_equal_to_the_minimum_effect_is_not_supported():
+    # The exact upper end is 147/200. Blending two draws gave 0.7350000000000004: "inconclusive".
+    correct = {
+        "candidate": ["1111011101", "1111111111", "0011110111"],
+        "baseline": ["1010100101", "1000100101", "0000001000"],
+    }
+    dataset = Dataset(
+        train=(Example(id="a", x=(0.0,), y="yes"), Example(id="b", x=(1.0,), y="no")),
+        test=tuple(Example(id=f"case-{index}", x=(0.0,), y="yes") for index in range(10)),
+    )
+    records = []
+    for role, rows in correct.items():
+        for seed, row in enumerate(rows):
+            labels = ["yes" if mark == "1" else "no" for mark in row]
+            predictions = {"ids": [item.id for item in dataset.test], "labels": labels}
+            trial = SimpleNamespace(role=role, seed=seed)
+            records.append((trial, {"result": {"predictions": predictions}}))
+    study = StudySpec(
+        candidate_spec_hash="a" * 64,
+        baseline_spec_hash="b" * 64,
+        seeds=(0, 1, 2),
+        minimum_effect=0.735,
+        confidence=0.9,
+        bootstrap_samples=300,
+        min_test_examples=10,
+    )
+    spec = SimpleNamespace(claim=ClaimSpec(target=1.0))
+    plan = SimpleNamespace(study=study, bootstrap_seed=1064685006)
+    result = _assessment(dataset, plan, {"candidate": spec, "baseline": spec}, records)
+    assert result["verdict"] == "not_supported"
+    assert result["confidence_interval"]["upper"] == 0.735
+
+
 def test_only_rounding_error_above_the_threshold_is_settled():
     assert evaluation.settle_tie(0.02000000000000001, 0.02) == 0.02
     assert evaluation.settle_tie(5.551115123125783e-18, 0.0) == 0.0

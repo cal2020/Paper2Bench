@@ -232,7 +232,8 @@ def certify_runtime(config, *, roles=None, output_path=None, probe_max_tokens=32
             started = time.monotonic()
             try:
                 ref = context.resolve(role)
-                cloud_alias = ref.provider == "ollama" and (":cloud" in ref.model.lower() or ref.model.lower().endswith("-cloud"))
+                # Ollama forwards these names to its hosted service, also from its OpenAI-compatible local endpoint.
+                cloud_alias = ":cloud" in ref.model.lower() or ref.model.lower().endswith("-cloud")
                 local = (ref.provider in {"ollama", "openai_compatible"}
                          and ref.hosting in {"on_device", "local_server"}
                          and ref.locality_assurance != "unknown"

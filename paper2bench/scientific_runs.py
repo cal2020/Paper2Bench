@@ -246,10 +246,10 @@ def execute_scientific(task, *, evaluation_bundle, runs_dir="./runs", executor=N
     """Execute one fresh child per fixed seed and evaluate protected evidence.
 
     Scientific failure does not retry a seed. Resume only recovers already-known
-    outcomes or dispatches seeds for which no child submission ever existed.
+    outcomes or dispatches seeds for which no job ever existed.
     """
     from .executor_factory import build_executor, executor_selection
-    from .workflow import execute as execute_child
+    from .workflow import execute as execute_child, never_started
 
     if evaluation_profile not in {"reproduction/v1", "transfer/v1"}:
         raise BundleError("Scientific runner requires reproduction/v1 or transfer/v1")
@@ -402,7 +402,9 @@ def execute_scientific(task, *, evaluation_bundle, runs_dir="./runs", executor=N
                         unknown = True
                         blocked_reason = "child_resource_usage_requires_reconciliation"
                         break
-                    continue
+                    if not never_started(journal, child):
+                        continue
+                    intent = None  # The worker was lost before this seed had a job: dispatch it now.
                 if journal.get(run_id)["state"] == "cancellation_requested":
                     blocked_reason = "cancellation_requested"
                     break
@@ -446,6 +448,9 @@ def execute_scientific(task, *, evaluation_bundle, runs_dir="./runs", executor=N
                     elif not _settle_parent(journal, run_id, intent, child):
                         unknown = True
                         blocked_reason = "child_outcome_requires_reconciliation"
+                    elif never_started(journal, child):
+                        # Stop here: a finished run could not be resumed to try this seed.
+                        blocked_reason = "child_preflight_failed_before_submission"
                     if isinstance(error, (KeyboardInterrupt, SystemExit)):
                         raise
                     if blocked_reason:

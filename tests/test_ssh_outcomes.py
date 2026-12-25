@@ -114,3 +114,14 @@ def test_worker_that_prints_nothing_keeps_the_plain_message(tmp_path):
             return [sys.executable, "-c", "raise SystemExit(1)"]
     with pytest.raises(RemoteProtocolError, match="exited without a valid final result$"):
         Silent(**ssh_config(tmp_path)).preflight()
+
+
+@pytest.mark.parametrize("running", [True, False])
+def test_a_running_call_keeps_the_name_of_its_job_after_a_confirmed_cancel(tmp_path, monkeypatch, running):
+    """The call compares the name with its own final result; without it a clean cancel looks like a lost job."""
+    executor, name = SSHExecutor(**ssh_config(tmp_path)), "p2b-" + "a" * 32
+    answer = {"request_id": "fixture", "result": {"container_name": name, "cleanup_confirmed": True}}
+    monkeypatch.setattr(executor, "_rpc", lambda *_, **__: answer)
+    executor._active, executor._running = name, running
+    assert executor.cancel() is True
+    assert executor._active == (name if running else None)

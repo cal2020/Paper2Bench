@@ -2,6 +2,7 @@
 
 import json
 
+import httpx
 import pytest
 
 from paper2bench.repro.budgets import BudgetedProviderClient, BudgetStore
@@ -10,8 +11,10 @@ from paper2bench.repro.demo import create_demo
 from paper2bench.repro.engine import Engine
 from paper2bench.repro.providers import (
     ProviderClient,
+    OutcomeUnknown,
     ProviderConfigurationError,
     ProviderProfile,
+    ProviderUnreachable,
     UnsupportedCapability,
 )
 
@@ -39,6 +42,30 @@ def test_request_refused_before_sending_releases_its_reservation(tmp_path, monke
     assert store.get("shared")["used_calls"] == 0
     assert store.get("shared")["used_output_tokens"] == 0
     assert store.events("shared")[-1]["data"]["outcome"] == "rejected"
+
+
+@pytest.mark.parametrize(
+    "failure,raised,used",
+    [
+        (httpx.ConnectError("refused"), ProviderUnreachable, 0),
+        (httpx.ConnectTimeout("no answer"), ProviderUnreachable, 0),
+        (httpx.ReadTimeout("sent, then silence"), OutcomeUnknown, 1),
+        (httpx.ReadError("sent, then cut off"), OutcomeUnknown, 1),
+        (httpx.WriteError("partly sent"), OutcomeUnknown, 1),
+    ],
+)
+def test_only_a_connection_that_was_never_made_uses_no_quota(tmp_path, failure, raised, used):
+    def fail(_):
+        raise failure
+
+    store = BudgetStore(tmp_path / "budgets.sqlite3")
+    store.create("shared", 1, 10)
+    provider = ProviderClient(ProviderProfile(**LOCAL), transport=httpx.MockTransport(fail))
+    client = BudgetedProviderClient(provider, store, "shared")
+    with pytest.raises(raised):
+        client.generate(**request())
+    assert store.get("shared")["used_calls"] == used
+    assert store.get("shared")["used_output_tokens"] == 10 * used
 
 
 def test_unsupported_answer_was_sent_and_keeps_its_reservation(tmp_path, monkeypatch):

@@ -36,6 +36,14 @@ from .runtime import (
 from .storage import ArtifactStore, RunStore, StorageError
 
 
+# Replay refuses a result that does not say this. Keep an older text valid there when it changes.
+RUN_LIMITATIONS = (
+    "Numerical agreement does not verify implementation or protocol fidelity.",
+    "Wilson intervals assume independent test cases, conditional on this fit.",
+    "This version does not estimate variation across independent training runs.",
+)
+
+
 class InvalidExperiment(ValueError):
     """The declared experiment cannot be executed faithfully."""
 
@@ -245,11 +253,7 @@ class Engine:
                     "provider_calls": receipts,
                     "authoring_receipt_sha256": spec.authoring_receipt_sha256,
                     "assumptions": list(spec.assumptions),
-                    "limitations": [
-                        "Numerical agreement does not verify implementation or protocol fidelity.",
-                        "Wilson intervals assume independent test cases, conditional on this fit.",
-                        "This version does not estimate variation across independent training runs.",
-                    ],
+                    "limitations": list(RUN_LIMITATIONS),
                 }
             )
             state = "completed"

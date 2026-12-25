@@ -5,7 +5,7 @@ import pytest
 
 from paper2bench import workflow
 from paper2bench.bundles import BundleError, atomic_json, read_json
-from paper2bench.executors import ExecutionResult
+from paper2bench.executors import DockerExecutor, ExecutionResult, ExecutionUnavailable
 from paper2bench.journal import JournalError, RunJournal
 from paper2bench.runtime_config import runtime_scope
 from paper2bench.scientific_runs import execute_scientific, resume_scientific
@@ -146,3 +146,69 @@ def test_a_sample_count_that_can_never_be_met_is_refused_before_any_seed(tmp_pat
     with pytest.raises(BundleError, match="metric needs 3 samples per run, but its scorer counts every run as one sample"):
         execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=tmp_path / "runs")
     assert worker.calls == []
+
+
+class LosesOneSeed(DockerExecutor):
+    """Names its jobs like the Docker worker. The engine stops just before the job of one seed."""
+    def __init__(self, lost, *, after_the_name=False):
+        super().__init__()
+        self.lost, self.after_the_name, self.ran = lost, after_the_name, []
+
+    def preflight(self, **_):
+        return {"image_id": "sha256:" + "1" * 64}
+
+    def execute(self, request):
+        job = {"container_name": f"p2b-{request.seed:032x}"}
+        if request.seed == self.lost and not self.after_the_name:
+            raise ExecutionUnavailable("synthetic: the engine stopped")
+        self._notify("job_intent", job)
+        if request.seed == self.lost:
+            raise ExecutionUnavailable("synthetic: the engine stopped")
+        self.ran.append(request.seed)
+        atomic_json(request.workspace / "predictions.json", {"predictions": [9, 11, 21]})
+        return ExecutionResult("succeeded", 0, "", "", 0.01, evidence={"cleanup_confirmed": True, **job})
+
+
+@pytest.mark.parametrize("lost", [0, 1, 2])
+def test_a_seed_that_never_had_a_job_is_run_when_the_run_is_resumed(tmp_path, lost):
+    task, curator = make_task(tmp_path)
+    worker, runs = LosesOneSeed(lost), tmp_path / "runs"
+    report = execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=runs)
+    # Going on would spend the other seeds on a run that can only end without a verdict.
+    assert report["run_state"] == "blocked" and worker.ran == list(range(lost))
+    assert report["orchestration_reason"] == "child_preflight_failed_before_submission"
+    worker.lost = None
+    assert workflow.reproduce(report["run_id"], runs_dir=runs, executor=worker)["pass"]
+    worker.ran.clear()
+    resumed = workflow.resume(report["run_id"], runs_dir=runs, executor=worker)
+    assert resumed["pass"] and resumed["run_state"] == "succeeded" and worker.ran == list(range(lost, 3))
+    assert len(resumed["child_run_ids"]) == 3 and not any(resumed["resource_budget"]["reserved"].values())
+
+
+def test_a_seed_whose_job_was_named_is_never_run_twice(tmp_path):
+    task, curator = make_task(tmp_path)
+    worker, runs = LosesOneSeed(1, after_the_name=True), tmp_path / "runs"
+    report = execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=runs)
+    assert report["run_state"] == "reconciling" and worker.ran == [0]
+    worker.lost = None
+    with pytest.raises(JournalError, match="reconciled"):
+        workflow.resume(report["run_id"], runs_dir=runs, executor=worker)
+    assert worker.ran == [0]
+
+
+def test_a_blocked_seed_is_only_run_again_when_it_had_no_job(tmp_path):
+    class Refused(LosesOneSeed):
+        def execute(self, request):
+            result = super().execute(request)
+            if request.seed == 1:  # It had a job, whatever the worker says about it.
+                return ExecutionResult("blocked", None, "", "", 0.01, evidence=result.evidence)
+            return result
+
+    task, curator = make_task(tmp_path)
+    worker, runs = Refused(None), tmp_path / "runs"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(workflow, "never_started", lambda journal, run: False)
+        report = execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=runs)
+    journal = RunJournal(runs)
+    child = next(run for run in journal.children(report["run_id"]) if run["spec"]["seed"] == 1)
+    assert child["state"] == "blocked" and not workflow.never_started(journal, child)

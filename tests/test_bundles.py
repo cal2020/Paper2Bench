@@ -146,3 +146,30 @@ def test_identity_preserving_export_rejects_invalid_scientific_protocol(tmp_path
     with pytest.raises(BundleError, match="Scientific protocol is invalid"):
         export_bundle(root, destination, audience="curator")
     assert not destination.exists()
+
+
+@pytest.mark.parametrize("audience", ["candidate", "curator"])
+def test_a_failed_export_leaves_no_folder_that_blocks_the_next_try(tmp_path, monkeypatch, audience):
+    from paper2bench import bundles
+    source = tmp_path / "source"
+    shutil.copytree(EXAMPLE, source)
+    real = bundles.atomic_json
+
+    def disk_full(path, data):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(bundles, "atomic_json", disk_full)
+    with pytest.raises(OSError, match="No space"):
+        export_bundle(source, tmp_path / "out", audience=audience)
+    assert not (tmp_path / "out").exists()
+    monkeypatch.setattr(bundles, "atomic_json", real)
+    assert export_bundle(source, tmp_path / "out", audience=audience).is_file()
+
+
+def test_a_refused_export_never_removes_a_folder_that_was_there(tmp_path):
+    kept = tmp_path / "out" / "mine.txt"
+    kept.parent.mkdir()
+    kept.write_text("keep")
+    with pytest.raises(BundleError, match="must not already exist"):
+        export_bundle(EXAMPLE, tmp_path / "out")
+    assert kept.read_text() == "keep"

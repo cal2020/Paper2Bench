@@ -25,7 +25,8 @@ def _curator(path, task_digest):
     data = read_json(path)
     if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
             or data["schema_version"] != 1 or data.get("task_manifest_sha256") != task_digest
-            or data.get("scorer") not in SCORERS or not isinstance(data.get("reference", {}), dict)):
+            or not isinstance(data.get("scorer"), str) or data["scorer"] not in SCORERS
+            or not isinstance(data.get("reference", {}), dict)):
         raise BundleError("Protected evaluator is unsupported or does not match the task")
     if data["scorer"] == DECLARED_SCORER:
         read_declaration(data.get("reference", {}))  # Refuse a broken scoring file before anything runs.
@@ -71,6 +72,23 @@ def _controller_active(run_dir):
         os.close(descriptor)
 
 
+@contextmanager
+def _no_controller(run_dir):
+    """Whether no controller works on the run. One that starts now waits until this block ends."""
+    import fcntl
+    run_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor = os.open(run_dir / "controller.lock", os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+    finally:
+        os.close(descriptor)
+
+
 def _records_jobs_first(spec):
     """Docker and SSH workers create a job only after its name is in the journal.
 
@@ -101,7 +119,7 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
 
 def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation_profile, image,
              _run_id, parent_run, seed, executor_config):
-    from .executors import DockerExecutor, ExecutionRequest
+    from .executors import DockerExecutor, ExecutionRequest, ExecutionUnavailable
 
     if evaluation_profile in {"reproduction/v1", "transfer/v1"}:
         if seed is not None:
@@ -175,6 +193,8 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     workspace = attempt_dir / "workspace"
     try:
         controller.enter_context(_controller_lock(run_dir))
+        if next(a["state"] for a in journal.get(run_id)["attempts"] if a["id"] == attempt) != "submission_intent":
+            raise JournalError("This attempt was closed before it started; resume the run to try again")
         workspace.mkdir(parents=True, mode=0o700)
         for name in manifest["files"]:
             source = safe_file(path.parent, name)
@@ -201,7 +221,8 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     except BaseException as error:
         # Nothing was dispatched and nothing was reserved: this is a known blocked
         # preparation failure, not an ambiguous remote execution.
-        journal.finish(run_id, attempt, "blocked", {"reason": "preparation_failed", "error_type": type(error).__name__})
+        with suppress(JournalError):  # 'reconcile' may have closed the attempt already.
+            journal.finish(run_id, attempt, "blocked", {"reason": "preparation_failed", "error_type": type(error).__name__})
         raise
     reservation = attempt + ":execution"
     try:
@@ -243,6 +264,9 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     started = time.monotonic()
     try:
         outcome = executor.execute(request)
+        if (outcome.evidence.get("cleanup_confirmed") is not True and _records_jobs_first(spec)
+                and not _recorded_jobs(journal, run_id, attempt)):
+            raise ExecutionUnavailable("The worker did not answer before it started a job; nothing ran, so the run can be resumed")
     except BaseException as error:
         if _records_jobs_first(spec) and not _recorded_jobs(journal, run_id, attempt):
             _close_unstarted(journal, run_id, attempt, {"reason": "backend_failed_before_job", "error_type": type(error).__name__})
@@ -283,7 +307,9 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     state = "succeeded" if successful else "failed"
     if outcome.status in {"cancelled", "blocked"}:
         state = outcome.status
-    report["execution"] = "pass" if successful else "fail"
+    # Without an exit code the submission never ran: that is a fault of the worker, not a result.
+    never_ran = outcome.status == "execution_error" and outcome.exit_code is None
+    report["execution"] = "pass" if successful else "inconclusive" if never_ran else "fail"
     if successful and curator:
         try:
             prediction_path = safe_file(workspace, manifest["predictions"])
@@ -340,7 +366,7 @@ def resume(run_id, *, runs_dir="./runs", executor=None):
         from .runtime_config import get_context
         context = get_context()
         result = resume_generation(run_id, model_runs_dir=runs_dir,
-                                   runtime_config=context.config if context else None)
+                                   runtime_config=context.config if context else None, executor=executor)
         return {"pass": True, "run_id": run_id, "scope": "authoring_artifact_generation",
                 "scientific_reproduction": "not_assessed", "task_id": result.task_id,
                 "instruction_path": str(result.instruction_path), "extras": result.extras}
@@ -406,6 +432,12 @@ def _recorded_jobs(journal, run_id, attempt_id):
     return names
 
 
+def never_started(journal, run):
+    """Whether a blocked run is known to have started no job in any attempt, so it was never tried."""
+    return (run["state"] == "blocked" and _records_jobs_first(run["spec"])
+            and not any(_recorded_jobs(journal, run["id"], attempt["id"]) for attempt in run["attempts"]))
+
+
 def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     """Inspect only controller-recorded job names; explicit termination is opt-in."""
     from .executors import DockerExecutor
@@ -428,16 +460,16 @@ def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     if run["spec"].get("kind") != "execution" or not run["attempts"]:
         raise JournalError("This run has no reconcilable Docker execution")
     attempt = run["attempts"][-1]
-    # Look for a live controller first: one that is gone cannot record a job afterwards.
-    unstarted = (_records_jobs_first(run["spec"]) and attempt["state"] in {"submission_intent", "running"}
-                 and not _controller_active(journal.root / run_id))
+    if _records_jobs_first(run["spec"]) and attempt["state"] in {"submission_intent", "running"}:
+        with _no_controller(journal.root / run_id) as idle:
+            # Read the jobs only now: a controller that is gone cannot record one afterwards.
+            if idle and not _recorded_jobs(journal, run_id, attempt["id"]):
+                if terminate:
+                    journal.request_cancel(run_id)
+                state = _close_unstarted(journal, run_id, attempt["id"], {"reason": "interrupted_before_job"})
+                return {"run_id": run_id, "termination_confirmed": True, "controller_active": False, "backend_jobs": [],
+                        "state": state, "budget": journal.get(run_id)["budget"]}
     names = _recorded_jobs(journal, run_id, attempt["id"])
-    if not names and unstarted:
-        if terminate:
-            journal.request_cancel(run_id)
-        state = _close_unstarted(journal, run_id, attempt["id"], {"reason": "interrupted_before_job"})
-        return {"run_id": run_id, "termination_confirmed": True, "controller_active": False, "backend_jobs": [],
-                "state": state, "budget": journal.get(run_id)["budget"]}
     if not names:
         raise JournalError("No recorded backend job identity; automatic reconciliation is unsafe")
     if terminate:

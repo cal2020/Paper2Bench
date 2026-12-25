@@ -40,6 +40,10 @@ class ProviderRequestError(ProviderError):
         self.status_code = status_code
 
 
+class ProviderUnreachable(ProviderRequestError):
+    """No connection was made, so nothing was sent and nothing was used."""
+
+
 class OutcomeUnknown(ProviderError):
     """Dispatch may have succeeded; do not retry without reconciliation."""
 
@@ -319,7 +323,7 @@ class ProviderClient:
                         raise ProviderRequestError("Provider response exceeds the size limit.")
                     chunks.extend(chunk)
         except (httpx.ConnectTimeout, httpx.PoolTimeout, httpx.ConnectError):
-            raise ProviderRequestError("Provider connection unavailable before dispatch.") from None
+            raise ProviderUnreachable("Provider connection unavailable before dispatch.") from None
         except TimeoutError:
             raise OutcomeUnknown(
                 "Provider total deadline exceeded after possible dispatch; completion and charges are unknown.",

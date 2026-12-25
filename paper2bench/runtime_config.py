@@ -68,17 +68,24 @@ def _boolean(value: Any, label: str) -> bool:
     return value
 
 
-_SECRET_NAME = re.compile(r"(?:^|_)(?:api_?key|access_?key|private_?key|secret_?key|token|secrets?|password|passwd|"
-                          r"passphrase|credentials?|authorization|auth|cookies?)$")
+_SECRET_NAME = re.compile(r"(?:^|_)(?:(?:api|access|private|secret)_?keys?|token|secrets?|passwords?|passwd|pwd|"
+                          r"passphrase|credentials?|(?:authorization|auth)(?:_header)?|cookies?)$")
 # Formats of issued keys: a known prefix, then a long random part. Repeats are bounded
 # where a match can start often, so that a long text cannot make a search slow.
 _ISSUED_KEY = re.compile(r"\bsk-(?=[\w-]{0,99}\d)[\w-]{16,}|\b(?:xai|xox[abeprs])-(?=[\w-]{0,99}\d)[\w-]{10,}|"
                          r"\b(?:sk|pk|rk|gsk|hf|gh[pousr]|github_pat)_(?:live_|test_)?[A-Za-z0-9]{16,}\w*|"
-                         r"\bAKIA[0-9A-Z]{16}\b|\bAIza[\w-]{30,}")
+                         r"\bAKIA[0-9A-Z]{16}\b|\bAIza[\w-]{30,}|\bglpat-[\w-]{16,}|"
+                         r"\beyJ[\w-]{10,999}\.eyJ[\w-]{10,9999}\.[\w-]{10,}")
+_LABEL = (r"(?:(?:api|access|secret|private)[_-]?keys?|token|secrets?|passwords?|passwd|pwd|passphrase|credentials?|"
+          r"cookies?|authorization)")
 _SECRET_IN_TEXT = (
+    (re.compile(r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----.*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|\Z)", re.S), "[redacted]"),
+    # A quoted value may hold spaces, and a value after a command-line flag has no sign in front.
+    (re.compile(r"(" + _LABEL + r"[\"']?\s*[:=]\s*([\"']))(?!\[redacted\])[^\"'\n]{1,999}(?=\2)", re.I), r"\1[redacted]"),
+    (re.compile(r"(--(?:[a-z]{1,20}-){0,4}" + _LABEL + r"\s+[\"']?)(?!\[redacted\]|-)[^\s\"']{4,}", re.I), r"\1[redacted]"),
     (re.compile(r"(\b[a-z][a-z0-9+.-]{0,20}://)[^/\s@\"'<>]{1,999}@", re.I), r"\1[redacted]@"),
     (re.compile(r"((?:api|access|secret|private)[_-]?key[\"']?\s*[:=]\s*[\"']?|"
-                r"(?:token|secret|password|passwd|authorization)[\"']?\s*[:=]\s*[\"']?"
+                r"(?:token|secrets?|passwords?|passwd|pwd|passphrase|credentials?|cookies?|authorization)[\"']?\s*[:=]\s*[\"']?"
                 r"(?!(?:(?:bearer|basic|token)\s+)?\[redacted\])(?:(?:bearer|basic|token)\s+)?|"
                 r"\bbearer\s+(?=[^\s\"']*\d))(?!\[redacted\])[^\s\"',;&]{4,}", re.I), r"\1[redacted]"),
     (_ISSUED_KEY, "[redacted]"),

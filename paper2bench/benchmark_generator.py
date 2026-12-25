@@ -111,6 +111,8 @@ _RESOURCE_SCHEMA_EMPIRICAL = """\
     "constraints": ["Do NOT use web search", "Run FULL end-to-end experiments"]
   }"""
 
+_VARIANT_TYPES = ("perturbation", "ablation", "future_work")
+
 _RESOURCE_SCHEMA_BY_TYPE = {
     "llm_evaluation": _RESOURCE_SCHEMA_LLM_EVAL,
     "novel_architecture": _RESOURCE_SCHEMA_NOVEL_ARCH,
@@ -350,6 +352,7 @@ def generate_variants(
     print(f"[generate] Got {len(instances)} instance(s)")
 
     _assign_ids(instances)
+    _tidy_labels(instances)
 
     # ---- Step 2: Sanitize task_configs (strip self-references / repo URLs) ----
     print("[generate] Sanitizing task_configs ...")
@@ -358,8 +361,8 @@ def generate_variants(
     # ---- Step 3: Validate datasets + models against HuggingFace; resolve unknowns ----
     print("[generate] Validating datasets and models ...")
     for inst in instances:
-        cfg = inst.get("task_config") or {}
-        if not cfg:
+        cfg = inst.get("task_config")
+        if not isinstance(cfg, dict) or not cfg:
             continue
         cfg = _revalidate_task_config(cfg, model, api_key)
         _validate_hf_models(cfg)
@@ -369,15 +372,17 @@ def generate_variants(
     # ---- Step 4: Render each task_config into a detailed instruction.txt ----
     print("[generate] Rendering detailed instructions ...")
     for inst in instances:
-        cfg = inst.get("task_config") or {}
-        if not cfg:
+        cfg = inst.get("task_config")
+        if not isinstance(cfg, dict) or not cfg:
             inst["instruction"] = ""
             continue
-        # Ensure required fields exist before rendering
-        cfg.setdefault("research_question",
-                       inst.get("scientific_question", ""))
-        cfg.setdefault("paper_type", paper_type)
+        # A variant needs a question, and always has the type of its paper:
+        # the type selects the template.
+        cfg["research_question"] = cfg.get("research_question") or inst.get("scientific_question")
+        cfg["paper_type"] = paper_type
         try:
+            if not cfg["research_question"]:
+                raise ValueError("no research question")
             inst["instruction"] = render_instruction(cfg)
         except Exception as e:
             print(f"  [{inst.get('id', '?')}] render failed: {e}")
@@ -389,21 +394,17 @@ def generate_variants(
     print("[generate] Running leakage checks ...")
     paper_digest = _build_paper_digest(spec)
     for inst in instances:
-        if not inst.get("instruction"):
-            # Nothing to read is not the same as nothing leaked.
-            inst["leakage_check"] = _not_checked("no_instruction")
-        else:
-            try:
-                inst["leakage_check"] = _check_leakage(
-                    inst["instruction"],
-                    inst.get("task_config") or {},
-                    paper_digest,
-                    model, api_key,
-                )
-            except (ProviderError, BudgetExceeded) as error:
-                # The variants are written and paid for: one refused call leaves
-                # its variant ungraded instead of throwing all of them away.
-                inst["leakage_check"] = _not_checked(error.code)
+        try:
+            inst["leakage_check"] = _check_leakage(
+                inst["instruction"],
+                inst.get("task_config") or {},
+                paper_digest,
+                model, api_key,
+            )
+        except (ProviderError, BudgetExceeded) as error:
+            # The variants are written and paid for: one refused call leaves
+            # its variant ungraded instead of throwing all of them away.
+            inst["leakage_check"] = _not_checked(error.code)
         check = inst["leakage_check"]
         if check["leaked"] is None:
             status = f"NOT CHECKED ({check['reason']})"
@@ -441,6 +442,9 @@ def _check_leakage(
     api_key: Optional[str],
 ) -> dict:
     """Run the leakage-check LLM judge on a single instruction."""
+    if not instruction.strip():
+        # Nothing to read is not the same as nothing leaked.
+        return _not_checked("no_instruction")
     user_msg = (
         "SOURCE PAPER DIGEST:\n"
         f"{paper_digest or '(unavailable)'}\n\n"
@@ -513,6 +517,15 @@ def _assign_ids(instances: list) -> None:
             inst["task_config"]["task_id"] = ident
 
 
+def _tidy_labels(instances: list) -> None:
+    """Write "Future-work" and "Easy" the one way that counting and filtering expect."""
+    for inst in instances:
+        for field, known in (("type", _VARIANT_TYPES), ("difficulty", ("easy", "medium", "hard"))):
+            label = re.sub(r"[\s-]+", "_", str(inst.get(field) or "").strip().lower())
+            if label in known:
+                inst[field] = label
+
+
 def _drop_repeated(instances: list) -> list:
     """Drop a variant whose instruction repeats an earlier one word for word.
 
@@ -569,7 +582,9 @@ def _strip_self_references(spec: dict, instances: list) -> None:
     title_tokens = {t for t in re.findall(r"[a-z0-9]{4,}", title_lc)}
 
     for inst in instances:
-        cfg = inst.get("task_config") or {}
+        cfg = inst.get("task_config")
+        if not isinstance(cfg, dict):
+            continue
 
         # 1. Strip self-citations from references
         refs = cfg.get("references") or []
@@ -690,11 +705,11 @@ def _bump_difficulty_for_unresolved(inst: dict, cfg: dict) -> None:
     if not isinstance(items, list) or not items:
         return
     if not all(
-        isinstance(d, dict) and (d.get("source") or "").lower() == "unknown"
+        isinstance(d, dict) and str(d.get("source")).lower() == "unknown"
         for d in items
     ):
         return
-    cur = (inst.get("difficulty") or "").lower()
+    cur = str(inst.get("difficulty")).lower()
     bumped = {"easy": "medium", "medium": "hard"}.get(cur)
     if bumped:
         inst["difficulty"] = bumped
@@ -711,9 +726,9 @@ def _report_coverage(instances: list) -> None:
     from collections import Counter
     counts = Counter((i.get("type") or "?") for i in instances)
     line = " | ".join(f"{k}: {counts.get(k, 0)}" for k in
-                      ("perturbation", "ablation", "future_work"))
+                      _VARIANT_TYPES)
     print(f"[generate] Coverage -- {line}")
-    sparse = [k for k in ("perturbation", "ablation", "future_work")
+    sparse = [k for k in _VARIANT_TYPES
               if counts.get(k, 0) < 2]
     if sparse:
         print(f"[generate] WARN: under-covered transformation type(s): "

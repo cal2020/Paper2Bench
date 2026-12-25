@@ -45,12 +45,13 @@ def generate(tmp_path, monkeypatch):
 
 
 def test_a_variant_without_an_instruction_is_never_clean(generate, capsys):
-    # One config cannot be rendered, the other variant has no config at all.
+    # A config that cannot be rendered, none at all, and one given as plain text.
     broken = variant("broken", datasets=["GSM8K"])
-    instances = generate({"instances": [broken, {"id": "empty", "type": "ablation"}, variant("good")]})
+    text = dict(variant("text"), task_config="models: gpt-4o")
+    instances = generate({"instances": [broken, {"id": "empty", "type": "ablation"}, text, variant("good")]})
     verdicts = {item["id"]: item["leakage_check"] for item in instances}
-    assert [verdicts[name]["leaked"] for name in ("broken", "empty", "good")] == [None, None, False]
-    assert verdicts["broken"]["reason"] == verdicts["empty"]["reason"] == "no_instruction"
+    assert [verdicts[name]["leaked"] for name in ("broken", "empty", "text", "good")] == [None, None, None, False]
+    assert {verdicts[name]["reason"] for name in ("broken", "empty", "text")} == {"no_instruction"}
     assert len(generate.calls) == 2  # Generation and the one variant that can be checked.
     printed = capsys.readouterr().out
     assert "[broken] NOT CHECKED (no_instruction)" in printed and "[broken] clean" not in printed
@@ -149,3 +150,32 @@ def test_a_variant_that_differs_only_in_name_is_dropped(generate, capsys):
     assert [item["id"] for item in instances] == ["a", "c"]
     assert len(generate.calls) == 3
     assert "[b] dropped: same instruction as a" in capsys.readouterr().out
+
+
+def test_a_variant_keeps_the_type_of_its_paper(generate):
+    # The wrong type would render the instruction with another template.
+    wrong = variant("a", paper_type="novel architecture", proposed_method={"name": "X"})
+    instances = generate({"instances": [wrong]})
+    assert instances[0]["task_config"]["paper_type"] == "llm_evaluation"
+
+
+def test_a_variant_without_a_question_is_not_checked(generate):
+    blank = dict(variant("a", research_question=None), scientific_question="")
+    asked = variant("b", research_question="")
+    instances = generate({"instances": [blank, asked]})
+    assert [item["leakage_check"].get("reason") for item in instances] == ["no_instruction", None]
+    assert "Question b?" in instances[1]["instruction"]
+
+
+def test_labels_are_written_one_way(generate, capsys):
+    kinds = ["Perturbation", "perturbation", "ablation", "Ablation ", "future-work", "Future Work"]
+    replies = [dict(variant(f"v{number}"), type=kind, difficulty="Easy") for number, kind in enumerate(kinds)]
+    instances = generate({"instances": replies})
+    assert [item["type"] for item in instances] == ["perturbation"] * 2 + ["ablation"] * 2 + ["future_work"] * 2
+    assert {item["difficulty"] for item in instances} == {"easy"}
+    assert "under-covered" not in capsys.readouterr().out
+
+
+def test_the_public_leak_check_never_calls_an_empty_text_clean(monkeypatch):
+    monkeypatch.setattr(generator, "chat", lambda **kwargs: pytest.fail("Nothing to check"))
+    assert generator.check_leakage("  ")["leaked"] is None

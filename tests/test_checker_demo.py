@@ -123,7 +123,7 @@ def expected(files):
     for kind in ("facts", "wording"):
         types = [entry for item in files for name, entry in item["planted_mistakes"]["by_type"].items()
                  if (name in {"reversed_meaning", "altered_method", "altered_metric"}) == (kind == "wording")]
-        totals[kind] = {"planted": sum(entry["planted"] for entry in types), "error": sum(entry["detected"] for entry in types)}
+        totals[kind] = {"planted": sum(entry["planted"] for entry in types), "error": sum(entry["error"] if "error" in entry else entry["detected"] for entry in types)}  # Named "detected" up to round 5.
     totals["warnings"] = sum(item["planted_mistakes"]["outcomes"].get("warning", 0) for item in files)
     totals["false_errors"] = sum(item["faithful_drafts"]["errors"] for item in files)
     totals["plans"] = sum(item["faithful_drafts"]["drafts"] for item in files)

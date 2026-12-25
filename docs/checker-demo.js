@@ -110,8 +110,8 @@ window.P2B_CHECKER_DEMO = {
    },
    "covered_by": null,
    "summary": {
-    "errors": 2,
-    "warnings": 0,
+    "errors": 1,
+    "warnings": 1,
     "statements_supported": 12,
     "critical_requirements": 10,
     "critical_requirements_reflected": 9
@@ -138,9 +138,9 @@ window.P2B_CHECKER_DEMO = {
     },
     {
      "id": "F2",
-     "severity": "error",
+     "severity": "warning",
      "code": "incomplete_requirement",
-     "message": "The draft only partly reflects REQ-2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests It is missing 4.",
+     "message": "The draft only partly reflects REQ-2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests. It is missing 4.",
      "artifact": "plan",
      "location": "line 4",
      "line": 4,
@@ -165,7 +165,7 @@ window.P2B_CHECKER_DEMO = {
    "id": "invented-baseline",
    "label": "A baseline the paper never names",
    "kind": "facts",
-   "outcome": "error",
+   "outcome": "warning",
    "line": {
     "artifact": "instruction",
     "number": 13,
@@ -192,8 +192,8 @@ window.P2B_CHECKER_DEMO = {
    },
    "covered_by": null,
    "summary": {
-    "errors": 1,
-    "warnings": 0,
+    "errors": 0,
+    "warnings": 1,
     "statements_supported": 13,
     "critical_requirements": 10,
     "critical_requirements_reflected": 10
@@ -201,7 +201,7 @@ window.P2B_CHECKER_DEMO = {
    "findings": [
     {
      "id": "F1",
-     "severity": "error",
+     "severity": "warning",
      "code": "unsupported_name",
      "message": "The paper does not mention TinyLFU.",
      "artifact": "config",
@@ -221,7 +221,7 @@ window.P2B_CHECKER_DEMO = {
    "id": "missing-baseline",
    "label": "Two baselines left out",
    "kind": "facts",
-   "outcome": "error",
+   "outcome": "warning",
    "line": {
     "artifact": "plan",
     "number": 14,
@@ -256,8 +256,8 @@ window.P2B_CHECKER_DEMO = {
    },
    "covered_by": null,
    "summary": {
-    "errors": 1,
-    "warnings": 0,
+    "errors": 0,
+    "warnings": 1,
     "statements_supported": 11,
     "critical_requirements": 10,
     "critical_requirements_reflected": 9
@@ -265,9 +265,9 @@ window.P2B_CHECKER_DEMO = {
    "findings": [
     {
      "id": "F1",
-     "severity": "error",
+     "severity": "warning",
      "code": "incomplete_requirement",
-     "message": "The draft only partly reflects REQ-8: Compare against plain LRU, FIFO and ARC It is missing ARC, FIFO.",
+     "message": "The draft only partly reflects REQ-8: Compare against plain LRU, FIFO and ARC. It is missing ARC, FIFO.",
      "artifact": "plan",
      "location": "line 14",
      "line": 14,
@@ -338,7 +338,7 @@ window.P2B_CHECKER_DEMO = {
      "id": "F1",
      "severity": "error",
      "code": "result_leak",
-     "message": "Text the tested agent can read gives away a result: FilterCache raises the hit rate on W1 from 41.7% to 49.3%",
+     "message": "Text the tested agent can read gives away a result: FilterCache raises the hit rate on W1 from 41.7% to 49.3%.",
      "artifact": "instruction",
      "location": "line 6",
      "line": null,
@@ -363,7 +363,7 @@ window.P2B_CHECKER_DEMO = {
    "id": "inverted-admission",
    "label": "Admits when the count is lower",
    "kind": "wording",
-   "outcome": "error",
+   "outcome": "warning",
    "line": {
     "artifact": "plan",
     "number": 5,
@@ -398,8 +398,8 @@ window.P2B_CHECKER_DEMO = {
    },
    "covered_by": null,
    "summary": {
-    "errors": 1,
-    "warnings": 0,
+    "errors": 0,
+    "warnings": 1,
     "statements_supported": 13,
     "critical_requirements": 10,
     "critical_requirements_reflected": 9
@@ -407,9 +407,9 @@ window.P2B_CHECKER_DEMO = {
    "findings": [
     {
      "id": "F1",
-     "severity": "error",
+     "severity": "warning",
      "code": "reversed_meaning",
-     "message": "The paper says \"exceeds\"; the draft says \"lower than\". REQ-1: Admit a new object only if its estimated count exceeds that of the object it would evict",
+     "message": "The paper says \"exceeds\"; the draft says \"lower than\". REQ-1: Admit a new object only if its estimated count exceeds that of the object it would evict.",
      "artifact": "plan",
      "location": "line 5",
      "line": 5,
@@ -480,7 +480,7 @@ window.P2B_CHECKER_DEMO = {
      "id": "F1",
      "severity": "warning",
      "code": "reversed_meaning",
-     "message": "The paper uses us; the draft uses ms. REQ-11: Measure 99th percentile latency in microseconds",
+     "message": "The paper uses µs; the draft uses ms. REQ-11: Measure 99th percentile latency in microseconds.",
      "artifact": "plan",
      "location": "line 22",
      "line": 22,
@@ -559,70 +559,71 @@ window.P2B_CHECKER_DEMO = {
   }
  ],
  "measured": {
-  "independent": false,
+  "independent": true,
   "rounds": [
-   3,
-   4,
-   5
+   6
   ],
-  "papers": 12,
-  "planted": 155,
+  "papers": 5,
+  "planted": 70,
   "facts": {
-   "planted": 55,
-   "error": 54,
-   "warning": 0,
-   "missed": 1
+   "planted": 26,
+   "error": 15,
+   "warning": 5,
+   "missed": 6
   },
   "wording": {
-   "planted": 100,
-   "error": 55,
-   "warning": 14,
-   "missed": 31
+   "planted": 44,
+   "error": 0,
+   "warning": 18,
+   "missed": 26
   },
   "correct_plans": {
    "plain": {
-    "plans": 12,
+    "plans": 5,
     "blocked": 1,
     "false_errors": 1
    },
    "loose": {
-    "plans": 12,
-    "blocked": 11,
-    "false_errors": 22
+    "plans": 10,
+    "blocked": 4,
+    "false_errors": 8
    }
   },
   "others": {
    "rounds": [
     1,
-    2
+    2,
+    3,
+    4,
+    5
    ],
-   "papers": 8,
-   "planted": 98,
+   "papers": 20,
+   "planted": 253,
    "facts": {
-    "planted": 44,
-    "error": 40,
+    "planted": 99,
+    "error": 94,
     "warning": 1,
-    "missed": 3
+    "missed": 4
    },
    "wording": {
-    "planted": 54,
-    "error": 24,
-    "warning": 3,
-    "missed": 27
+    "planted": 154,
+    "error": 79,
+    "warning": 17,
+    "missed": 58
    },
    "correct_plans": {
     "plain": {
-     "plans": 8,
-     "blocked": 4,
-     "false_errors": 6
+     "plans": 20,
+     "blocked": 5,
+     "false_errors": 7
     },
     "loose": {
-     "plans": 8,
-     "blocked": 5,
-     "false_errors": 6
+     "plans": 20,
+     "blocked": 16,
+     "false_errors": 28
     }
    },
-   "missed_fewer": false
+   "missed_fewer": true
   }
  }
 };

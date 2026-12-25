@@ -60,11 +60,14 @@ def test_shared_yaml_blocks_still_work(tmp_path):
     ("[3, 1, 4, 1]", '["3", "1", "4", "1"]', r"Text is compared with numbers.*\(formula right\)"),
     ("mean(answer == labels)", "'mean(answer - [1, 2, 3])'", r"Lists of different lengths: 4 and 3 \(formula right\)"),
     ("right >= 0.9", "right / (right - 1) < 0", r"Division by zero in a scoring formula \(pass_when 1\)"),
-    ("length: labels", "length: size", "Output answer: length must name an input or reference list")])
+    ("length: labels", "length: size", "Output answer: length must name an input or reference list"),
+    ("mean(answer == labels)", "mean(answer == class)", "Formula right uses class, a word formulas cannot use as a name; rename it")])
 def test_errors_name_the_place_to_repair(tmp_path, old, new, message):
     scoring = SCORING.replace(old, new)
     if "size" in new:
         scoring = scoring.replace("labels: [", "size: 4, labels: [")
+    if "class" in new:
+        scoring = scoring.replace("labels: [", "class: [2, 2, 2, 2], labels: [")
     with pytest.raises(BundleError, match=message):
         build(tmp_path, scoring)
 

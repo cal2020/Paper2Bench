@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import decimal
+import keyword
 import math
 import operator
 import re
@@ -492,6 +493,9 @@ def read_declaration(reference):
         raise BundleError("Every output, input, reference value and formula needs its own name")
 
     def read(text, label):
+        reserved = [name for name in names if keyword.iskeyword(name) and isinstance(text, str) and re.search(rf"\b{name}\b", text)]
+        if reserved:
+            raise BundleError(f"{label} uses {reserved[0]}, a word formulas cannot use as a name; rename it")
         tree, used = parse(text, label)
         if used - set(names):
             raise BundleError(f"{label} uses an undeclared name: {', '.join(sorted(used - set(names)))[:200]}")

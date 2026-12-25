@@ -69,3 +69,15 @@ def test_local_only_refuses_a_hosted_model_behind_a_local_server(provider, endpo
                                                locality_assurance="operator_trusted"), policy={"data_egress": "local_only"}))
     with pytest.raises(PolicyDenied):
         RunContext(cfg).resolve("author")
+
+
+@pytest.mark.parametrize("key", ["gsk_" + "a1" * 20, "hf_" + "Ab3" * 11, "ghp_" + "a1" * 18, "sk_live_" + "a1" * 12])
+def test_a_pasted_key_is_refused_as_a_reference_without_repeating_it(key):
+    with pytest.raises(RuntimeConfigError, match="never a key value") as caught:
+        RuntimeConfig.from_dict(profile(credential_ref=key))
+    assert key not in str(caught.value)
+
+
+@pytest.mark.parametrize("name", ["HF_TOKEN", "hf_token_for_the_judge_model", "OPENAI_API_KEY", "gsk_key"])
+def test_names_of_environment_variables_are_still_accepted(name):
+    assert RuntimeConfig.from_dict(profile(credential_ref=name)).models["local"].credential_ref == name

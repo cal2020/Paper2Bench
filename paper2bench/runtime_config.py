@@ -68,18 +68,43 @@ def _boolean(value: Any, label: str) -> bool:
     return value
 
 
+_SECRET_NAME = re.compile(r"(?:^|_)(?:api_?key|access_?key|private_?key|secret_?key|token|secrets?|password|passwd|"
+                          r"passphrase|credentials?|authorization|auth|cookies?)$")
+# Formats of issued keys: a known prefix, then a long random part. Repeats are bounded
+# where a match can start often, so that a long text cannot make a search slow.
+_ISSUED_KEY = re.compile(r"\bsk-(?=[\w-]{0,99}\d)[\w-]{16,}|\b(?:xai|xox[abeprs])-(?=[\w-]{0,99}\d)[\w-]{10,}|"
+                         r"\b(?:sk|pk|rk|gsk|hf|gh[pousr]|github_pat)_(?:live_|test_)?[A-Za-z0-9]{16,}\w*|"
+                         r"\bAKIA[0-9A-Z]{16}\b|\bAIza[\w-]{30,}")
+_SECRET_IN_TEXT = (
+    (re.compile(r"(\b[a-z][a-z0-9+.-]{0,20}://)[^/\s@\"'<>]{1,999}@", re.I), r"\1[redacted]@"),
+    (re.compile(r"((?:api|access|secret|private)[_-]?key[\"']?\s*[:=]\s*[\"']?|"
+                r"(?:token|secret|password|passwd|authorization)[\"']?\s*[:=]\s*[\"']?"
+                r"(?!(?:(?:bearer|basic|token)\s+)?\[redacted\])(?:(?:bearer|basic|token)\s+)?|"
+                r"\bbearer\s+(?=[^\s\"']*\d))(?!\[redacted\])[^\s\"',;&]{4,}", re.I), r"\1[redacted]"),
+    (_ISSUED_KEY, "[redacted]"),
+)
+
+
+def is_secret_name(name: Any) -> bool:
+    """Whether a field with this name holds a secret: OPENAI_API_KEY, x-api-key, accessToken; not max_tokens."""
+    words = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name)).lower()
+    return bool(_SECRET_NAME.search(re.sub(r"[^a-z0-9]+", "_", words)))
+
+
+def redact_text(text: str) -> str:
+    """Hide keys, passwords and logins inside a text such as a header, a URL or an error message."""
+    for pattern, replacement in _SECRET_IN_TEXT:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 def _public_copy(value: Any) -> Any:
-    """Copy configuration metadata while redacting accidental execution secrets."""
+    """Copy metadata while redacting accidental secrets, by field name and inside text."""
     if isinstance(value, Mapping):
-        result = {}
-        for key, item in value.items():
-            normalized = str(key).lower()
-            secret = normalized in {"api_key", "apikey", "password", "secret", "secrets", "credentials", "authorization", "access_token", "token"} or normalized.endswith(("_api_key", "_password", "_secret", "_access_token"))
-            result[key] = "[redacted]" if secret else _public_copy(item)
-        return result
+        return {key: "[redacted]" if is_secret_name(key) else _public_copy(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [_public_copy(item) for item in value]
-    return value
+    return redact_text(value) if isinstance(value, str) else value
 
 
 def is_loopback_endpoint(endpoint: str) -> bool:
@@ -156,7 +181,8 @@ class ModelRef:
             if set(credential) != {"env"}:
                 raise RuntimeConfigError("credential_ref supports only an env reference")
             credential = credential["env"]
-        if credential is not None and (not isinstance(credential, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", credential)):
+        if credential is not None and (not isinstance(credential, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", credential)
+                                       or _ISSUED_KEY.search(credential)):
             raise RuntimeConfigError("credential_ref must name an environment variable, never a key value")
         insecure = _boolean(data.get("allow_insecure_http", False), "allow_insecure_http")
         endpoint = validate_endpoint(data.get("endpoint", DEFAULT_ENDPOINTS.get(provider)), allow_insecure_http=insecure)

@@ -14,8 +14,7 @@ import os
 from pathlib import Path
 
 from .journal import JournalError, RunJournal
-
-_SECRET = {"api_key", "apikey", "token", "secret", "password", "authorization", "auth"}
+from .runtime_config import _public_copy, redact_text
 
 
 def open_journal() -> RunJournal:
@@ -29,18 +28,12 @@ def open_journal() -> RunJournal:
 
 
 def redact(value):
-    if isinstance(value, dict):
-        return {
-            key: "[redacted]" if key.lower().replace("-", "_") in _SECRET else redact(item)
-            for key, item in value.items()
-        }
-    if isinstance(value, list):
-        return [redact(item) for item in value]
-    return value
+    """Hide fields named like secrets, and keys, passwords and logins inside text."""
+    return _public_copy(value)
 
 
 def list_payload():
-    return open_journal().summaries()
+    return redact(open_journal().summaries())
 
 
 def get_payload(run_id: str):
@@ -71,7 +64,7 @@ def serve() -> None:
         try:
             return _dump(fn(*args))
         except JournalError as exc:
-            raise ToolError(str(exc)) from exc
+            raise ToolError(redact_text(str(exc))) from exc
 
     @journal_tools.tool(annotations=read_only)
     def list_runs() -> str:

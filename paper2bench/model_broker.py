@@ -256,6 +256,7 @@ class ModelBroker:
         role_config["models"][binding_name]["max_response_bytes"] = min(
             ref.max_response_bytes, self.max_response_bytes * 6 + 8192)
         with runtime_scope(role_config, budget_journal=context.budget_journal,
+                           offline_verifier=context.offline_verifier,
                            budget_run_id=context.budget_run_id) as target_context:
             try:
                 selected = target_context.resolve("agent")

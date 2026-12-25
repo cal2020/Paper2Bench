@@ -1,7 +1,11 @@
 """The broker calls an outcome unknown only when a request may have been sent."""
+import pytest
+
 from paper2bench import model_broker
 from paper2bench.bundles import read_json
+from paper2bench.journal import RunJournal
 from paper2bench.providers import ProviderError
+from paper2bench.runtime_config import runtime_scope
 from test_model_broker import active, batch, broker, config, fake_chat, subject_server
 
 
@@ -54,3 +58,24 @@ def test_error_after_a_reservation_stays_unknown(tmp_path, monkeypatch):
         first = broker(tmp_path).process(workspace)
         second = broker(tmp_path).process(workspace)
     assert first["unknown_outcomes"] == second["unknown_outcomes"] == 1 and len(calls) == 1
+
+
+@pytest.mark.parametrize("accepted", [True, False])
+def test_offline_verifier_of_the_operator_also_decides_about_target_models(tmp_path, accepted):
+    workspace = tmp_path / "workspace"
+    batch(workspace)
+    checked = []
+
+    def verifier(ref):
+        checked.append(ref.model)
+        return accepted
+    with subject_server() as (url, calls):
+        cfg = config(url)
+        cfg["policy"]["verified_offline_required"] = True
+        journal = RunJournal(tmp_path / "runs")
+        run_id = journal.create({}, limits={f"{pool}.{name}": value for pool, budget in cfg["budgets"].items()
+                                            for name, value in budget.items()})
+        with runtime_scope(cfg, budget_journal=journal, budget_run_id=run_id, offline_verifier=verifier):
+            report = broker(tmp_path).process(workspace)
+    assert set(checked) == {"subject-model"}
+    assert len(calls) == int(accepted) and report["status"] == ("complete" if accepted else "partial")

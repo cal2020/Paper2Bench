@@ -683,6 +683,12 @@ _TEMPLATE_BY_TYPE = {
 }
 
 
+_CODE_LINK = re.compile(r"://|\bwww\.|\bgit@|\b(?:github|gitlab|huggingface|bitbucket|hf)\.(?:com|org|co|io)\b", re.IGNORECASE)
+_CODE_PATH = re.compile(r"[\w.-]+/[\w.-]+")  # "author/widget" is a repository, "PyTorch/XLA" is not.
+_FRAMEWORKS = frozenset("""pytorch torch tensorflow keras jax flax numpy scipy scikit-learn sklearn python theano mxnet
+ caffe matlab julia spark cuda java r""".split())
+
+
 def _text(value) -> str:
     """One line of text for a field of any YAML type; empty when there is nothing to show."""
     if value is None:
@@ -741,12 +747,8 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
             # Defense-in-depth: even though the extract prompt forbids
             # URLs/repos in reference_implementation, the LLM occasionally
             # ignores it. Drop anything that looks like a link.
-            lowered = ref_clean.lower()
-            if (lowered.startswith(("http://", "https://", "www.", "github.com/",
-                                    "huggingface.co/"))
-                    or "://" in lowered
-                    or "github.com/" in lowered
-                    or "huggingface.co/" in lowered):
+            owner, slash, _ = ref_clean.lower().partition("/")
+            if _CODE_LINK.search(ref_clean) or (slash and owner not in _FRAMEWORKS and _CODE_PATH.fullmatch(ref_clean)):
                 continue
             models_lines.append(f"- Reference hint: {ref_clean}")
     elif config.get("analytical_tools"):
@@ -820,13 +822,17 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
     ]
     constraints_section = "\n".join(f"- {_text(c)}" for c in constraints)
 
-    return template.format(
-        research_question=question,
-        models_section=models_section,
-        budget_per_model=_text(config.get("budget_per_model")) or 1000,
-        datasets_section=datasets_section,
-        constraints_section=constraints_section,
-    )
+    try:
+        return template.format(
+            research_question=question,
+            models_section=models_section,
+            budget_per_model=_text(config.get("budget_per_model")) or 1000,
+            datasets_section=datasets_section,
+            constraints_section=constraints_section,
+        )
+    except (KeyError, IndexError, ValueError) as error:
+        raise ValueError(f"The template {tpl_path} has a brace that is not a placeholder ({error}); "
+                         "write a literal brace as {{ or }}") from error
 
 
 # ---------------------------------------------------------------------------

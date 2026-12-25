@@ -195,3 +195,31 @@ datasets: [{name: QM9, source: Unknown, description: Molecules, loader: load_dat
 """)
     assert "- QM9: Molecules  [loader unverified -- locate the data yourself]" in text
     assert not any("made/up" in line for line in text)
+
+
+@pytest.mark.parametrize("hint", ["https://github.com/author/widget", "git@github.com:author/widget.git", "gitlab.com/author/widget",
+                                  "Official code: bitbucket.org/author/widget", "hf.co/author/widget", "author/widget", "txie-93/cgcnn"])
+def test_a_link_to_code_is_never_given_as_a_framework_hint(hint):
+    text = lines("paper_type: novel_architecture\nproposed_method: {name: Widget, summary: A layer.}",
+                 reference_implementation=[hint, "PyTorch", "TensorFlow/Keras", "PyTorch/XLA", "JAX/Flax", "C/C++"])
+    assert [line for line in text if line.startswith("- Reference hint: ")] == [
+        "- Reference hint: " + name for name in ("PyTorch", "TensorFlow/Keras", "PyTorch/XLA", "JAX/Flax", "C/C++")]
+
+
+@pytest.mark.parametrize("template", ['Answer {research_question} as {"answer": 1}', "{research_question} {unknown}", "{research_question} {}", "{research_question} {"])
+def test_a_template_with_a_stray_brace_says_so(tmp_path, template):
+    path = tmp_path / "template.txt"
+    path.write_text(template)
+    with pytest.raises(ValueError, match=r"template.txt.*\{\{"):
+        render_instruction({"research_question": QUESTION}, template_path=str(path))
+
+
+def test_braces_in_the_paper_text_are_printed_as_they_are():
+    text = lines("paper_type: llm_evaluation\ndatasets: [{name: 'Set {a, b}', source: unknown, description: 'uses {models_section}'}]")
+    assert "- Set {a, b}: uses {models_section}  [loader unverified -- locate the data yourself]" in text
+
+
+@pytest.mark.parametrize("config", [None, [], {}, {"research_question": None}, {"research_question": " "}])
+def test_a_config_without_a_question_is_refused_in_plain_words(config):
+    with pytest.raises(ValueError, match="research_question"):
+        render_instruction(config)

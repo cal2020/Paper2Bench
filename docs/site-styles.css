@@ -12,7 +12,9 @@
   --accent: #c2552b;
   --accent-bg: rgba(194, 85, 43, 0.10);
   --accent-soft: #f7e3d4;
+  --on-accent: #fffaf2;
   --paper-ams-color: #23766c;
+  color-scheme: light;
 
   --display: 'Fraunces', 'Newsreader', Georgia, serif;
   --sans: 'Inter Tight', 'Inter', -apple-system, system-ui, sans-serif;
@@ -34,7 +36,30 @@
   --paper-ams-color: #72c8b7;
 }
 
+  --on-accent: #1d1916;
 * { box-sizing: border-box; }
+  color-scheme: dark;
+}
+
+/* The same dark colours for a visitor who has not chosen a theme, so that the
+   first paint follows the system without waiting for a script. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) {
+    --bg: #161310;
+    --surface: #1d1916;
+    --surface-2: #221d18;
+    --rule: #2e2823;
+    --rule-strong: #463d33;
+    --fg: #f0ebe2;
+    --muted: #a89e8c;
+    --faint: #918477;
+    --accent: #e8814b;
+    --accent-bg: rgba(232, 129, 75, 0.14);
+    --accent-soft: #3a2418;
+    --on-accent: #1d1916;
+    --paper-ams-color: #72c8b7;
+    color-scheme: dark;
+  }
 
 html, body {
   margin: 0; padding: 0;
@@ -50,7 +75,7 @@ html, body {
 a { color: inherit; text-decoration: none; }
 button { font-family: inherit; }
 
-::selection { background: var(--accent); color: #fff; }
+::selection { background: var(--accent); color: var(--on-accent); }
 
 code, pre { font-family: var(--mono); }
 .label {
@@ -67,6 +92,19 @@ code, pre { font-family: var(--mono); }
 
 /* ---- Nav ---- */
 .nav {
+/* Sections set their own padding in shorthand; the margin beside the text has to win over it. */
+.container.container { padding-left: var(--gutter); padding-right: var(--gutter); }
+
+/* ---- Skip link ---- */
+.skip-link {
+  position: fixed; z-index: 60; top: 8px; left: var(--gutter);
+  padding: 10px 16px; border-radius: 2px;
+  background: var(--fg); color: var(--bg); font-size: 14px; font-weight: 500;
+}
+.skip-link:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+#content { outline: none; }
+.no-script { max-width: 62ch; margin: 80px auto; padding: 0 var(--gutter); }
+.no-script a { color: var(--accent); text-decoration: underline; }
   position: sticky; top: 0; z-index: 50;
   background: color-mix(in srgb, var(--bg) 90%, transparent);
   backdrop-filter: saturate(150%) blur(10px);
@@ -278,8 +316,14 @@ code, pre { font-family: var(--mono); }
   text-transform: uppercase; letter-spacing: 0.5px;
   transition: background .15s, color .15s;
 }
-.copy-btn:hover { background: var(--accent); color: #fff; }
-.copy-btn.copied { background: #5a7a5a; color: #fff; border-color: #5a7a5a; }
+.copy-btn:hover, .copy-btn.copied { background: var(--accent); color: var(--on-accent); }
+/* Always present, so that a screen reader hears it change. Shown only when there is something to do. */
+.copy-message { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.code-block.blocked .copy-message {
+  position: static; width: auto; height: auto; clip-path: none; white-space: normal;
+  grid-column: 1 / -1; margin-left: -13px; padding: 9px 13px; border-top: 1px solid var(--accent);
+  font-family: var(--sans); font-size: 14px; line-height: 1.5;
+}
 
 /* ---- Section header ---- */
 .section {
@@ -433,7 +477,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible {
 .demo-facts dt { font-size: 12px; color: var(--muted); }
 .demo-facts dd { font: 12px / 1.7 var(--mono); margin: 0; overflow-wrap: anywhere; }
 .demo-action-row, .release-links { display: flex; align-items: center; flex-wrap: wrap; gap: 22px; }
-.primary-button { display: inline-flex; align-items: center; justify-content: space-between; gap: 24px; padding: 13px 18px; background: var(--accent); color: var(--surface); border: 1px solid var(--accent); font: 12px var(--mono); cursor: pointer; line-height: 1.6; transition: filter 0.15s; }
+.primary-button { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 11px 18px; background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); font: 13px var(--mono); cursor: pointer; line-height: 1.5; transition: filter 0.15s; }
 .primary-button:hover { filter: brightness(1.08); }
 .text-link { font: 12px / 1.6 var(--mono); color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
 .demo-result { margin-top: 22px; padding: 18px 20px; background: var(--surface-2); border: 1px solid var(--rule); min-height: 122px; }

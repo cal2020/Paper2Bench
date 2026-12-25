@@ -1,10 +1,29 @@
 <!doctype html>
-<html lang="en" data-mode="light">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Paper2Bench 0.4.0a2 — papers, protocols, execution evidence</title>
-<meta name="description" content="Turn papers into reviewable benchmark drafts. Explore local and cloud model routing, isolated execution, source evidence, and recorded verification fixtures.">
+<title>Paper2Bench: research papers into reviewed benchmark tasks</title>
+<meta name="description" content="Paper2Bench turns a research paper into a draft benchmark task for AI coding agents. A person reviews the draft, an isolated worker runs the task, and separate code scores the result.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Paper2Bench">
+<meta property="og:title" content="Paper2Bench: research papers into reviewed benchmark tasks">
+<meta property="og:description" content="Paper2Bench turns a research paper into a draft benchmark task for AI coding agents. A person reviews the draft, an isolated worker runs the task, and separate code scores the result.">
+<meta property="og:url" content="https://paper2bench-portable-demo.escape4242.chatgpt.site/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' width='32' height='32'%3E%3Crect width='32' height='32' rx='6' fill='%23a74925'/%3E%3Cpath d='M9 6h9l5 5v15H9z' fill='%23fdfaf3'/%3E%3Cpath d='M12.5 18l3 3 5-6.5' fill='none' stroke='%23a74925' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+
+<!-- With no choice of theme the style sheet follows the system, before any script runs. -->
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161310" media="(prefers-color-scheme: dark)">
+<script data-inline>
+  // A theme picked on an earlier visit has to be in place before the first paint.
+  try {
+    const mode = localStorage.getItem('p2b-mode');
+    if (mode === 'dark' || mode === 'light') document.documentElement.setAttribute('data-mode', mode);
+  } catch {}
+</script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,14 +51,11 @@
 </head>
 <body>
 <div id="root"></div>
+<noscript>
+  <p class="no-script">This page needs JavaScript to draw its demos. The same source, records and instructions are in the <a href="https://github.com/cal2020/Paper2Bench">Paper2Bench repository on GitHub</a>.</p>
+</noscript>
 
 <script type="text/babel">
-  // Apply saved mode before paint to avoid flash
-  try {
-    const m = localStorage.getItem('p2b-mode');
-    if (m) document.documentElement.setAttribute('data-mode', m);
-  } catch {}
-
   // Render after the babel-transpiled scripts have all evaluated.
   function tryMount() {
     if (!window.App || !window.Walkthrough || !window.FullDiff) {

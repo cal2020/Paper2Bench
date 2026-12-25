@@ -412,6 +412,12 @@ def _recorded_jobs(journal, run_id, attempt_id):
     return names
 
 
+def never_started(journal, run):
+    """Whether a blocked run is known to have started no job in any attempt, so it was never tried."""
+    return (run["state"] == "blocked" and _records_jobs_first(run["spec"])
+            and not any(_recorded_jobs(journal, run["id"], attempt["id"]) for attempt in run["attempts"]))
+
+
 def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     """Inspect only controller-recorded job names; explicit termination is opt-in."""
     from .executors import DockerExecutor

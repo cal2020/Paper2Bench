@@ -99,7 +99,7 @@ for (const paper of papers) {
     expect(String(paper.year)).toBe(files.tree.paper.year);
     expect(files.config).toContain(`research_question: ${paper.rq}\n`);
     await expect(top).toContainText(paper.rq);
-    await expect(page.getByText('This upstream-derived content has not been validated as a reproduction of the published paper.', { exact: false })).toBeVisible();
+    await expect(page.getByText('It comes from the original project and has not been validated as a reproduction of the published paper.', { exact: false })).toBeVisible();
 
     // The comparison is the recorded text, line for line.
     const brief = page.locator('.diff-col.brief .diff-line .text');

@@ -331,13 +331,122 @@ def test_without_errors_the_last_step_is_the_whole_draft(show):
     assert page.locator("#sheet .lines").is_visible() and page.get_by_role("button", name="Back to the list").is_visible()
 
 
+def long_paper():
+    """Sixty pages. "Admission" stands on two of them, once in capitals and once cut at the end of a line."""
+    document = review()
+    document["paper"]["pages"] += [{"page": n, "text": f"Page {n}.\nNothing else is said here.\n"} for n in range(3, 61)]
+    document["paper"]["pages"][6]["text"] = "The ADMISSION filter\nworks. An admis-\nsion test runs.\n"
+    document["paper"]["pages"][57]["text"] = "No admission here.\n"
+    return document
+
+
+def test_finds_a_word_on_every_page_of_the_paper(show):
+    page = show(long_paper())
+    box, found, here = page.get_by_role("searchbox", name="Find a word in the paper"), page.locator("#found"), page.locator("#paper-text mark.here")
+    box.fill("admission")                               # Typing is enough: the count and the pages, and the first place.
+    sync_api.expect(found).to_have_text("Place 1 of 3, on page 7. Found on pages 7 and 58.")
+    assert page.locator("#paper-text mark").all_inner_texts() == ["ADMISSION", "admis-sion"] and here.inner_text() == "ADMISSION"
+    places = []
+    for key in ("Enter", "Enter", "Enter", "Shift+Enter", "Shift+Enter"):
+        box.press(key)
+        places.append((found.inner_text().split(".")[0], here.inner_text(), page.get_by_role("combobox", name="Page of the paper").input_value()))
+    assert places == [("Place 2 of 3, on page 7", "admis-sion", "7"), ("Place 3 of 3, on page 58", "admission", "58"), ("Place 1 of 3, on page 7", "ADMISSION", "7"),
+                      ("Place 3 of 3, on page 58", "admission", "58"), ("Place 2 of 3, on page 7", "admis-sion", "7")]
+    page.get_by_role("button", name="Next place").click()
+    assert found.inner_text().startswith("Place 3 of 3")
+    page.get_by_role("button", name="Previous place").click()
+    assert found.inner_text().startswith("Place 2 of 3") and here.is_visible()
+    box.press("j")                                      # A letter in the box is a letter, not a command.
+    assert page.locator(".finding.open").get_attribute("id") == "F1"
+    page.locator("#F3 a").click()                       # The next finding shows its own passage again.
+    assert found.inner_text() == "" and marked(page)[1] == ["A new object enters the cache only if its count exceeds that of the object it would evict."]
+
+
+def test_says_that_a_word_is_on_no_page(show):
+    page = show(long_paper())
+    page.get_by_role("searchbox", name="Find a word in the paper").fill("TinyLFU")
+    answer = "Not found on any of the 60 pages. Figures and tables may be missing from this text."
+    sync_api.expect(page.get_by_role("status").filter(has_text="Not found")).to_have_text(answer)          # Seen, and read out.
+    assert page.locator("#paper-text mark").count() == 0 and page.get_by_role("button", name="Next place").get_attribute("aria-disabled") == "true"
+    page.get_by_role("searchbox", name="Find a word in the paper").fill("")
+    sync_api.expect(page.locator("#found")).to_have_text("")
+    assert marked(page)[1] == ["The sketch uses 4 hash functions and is halved after every 10 million requests."]
+
+
+def test_finds_words_however_the_paper_writes_them(show):
+    document = review()
+    document["paper"]["pages"].append({"page": 3, "text": "The \ufb01lter keeps a count-min\nsketch, a na\u00efve bound and pre-\ntraining for 10\u201320 hours in \u0130zmir. It\u2019s a|b.\nZero\u200bwidth re\u00adsult.\n"})
+    page = show(document)
+    box, found = page.get_by_role("searchbox", name="Find a word in the paper"), page.locator("#found")
+    for words, shown in (("FILTER keeps", "\ufb01lter keeps"), ("count-min sketch", "count-min sketch"), ("naive", "na\u00efve"), ("pretraining", "pre-training"), ("pre-training", "pre-training"),
+                         ("10-20 hours", "10\u201320 hours"), ("izmir", "\u0130zmir"), ("it's", "It\u2019s"), ("a|b.", "a|b."), ("zerowidth", "Zerowidth"), ("result", "re\u00adsult")):
+        box.fill(words)
+        box.press("Enter")
+        assert (words, found.inner_text(), " ".join(page.locator("#paper-text mark.here").inner_text().split())) == (words, "Found once, on page 3.", shown)
+    for words in ("1020", ".*", "[a-z]+", "a|c"):        # Numbers keep their dash, and nothing typed is a pattern.
+        box.fill(words)
+        box.press("Enter")
+        assert found.inner_text().startswith("Not found on any of the 3 pages.")
+
+
+def test_one_tap_confirms_that_the_paper_never_mentions_a_name(show):
+    page = show(long_paper())
+    page.locator("#F2 a").click()
+    page.get_by_role("button", name="Search the paper for TinyLFU").click()
+    assert page.get_by_role("searchbox", name="Find a word in the paper").input_value() == "TinyLFU"
+    assert page.locator("#found").inner_text().startswith("Not found on any of the 60 pages.")
+    page.locator("#F3 a").click()
+    assert page.get_by_role("button", name=re.compile("Search the paper")).count() == 0          # A finding with a quote shows the quote.
+
+
+@pytest.mark.parametrize("width", [320, 390])
+def test_the_one_tap_check_works_on_a_phone(show, width):
+    page = show(long_paper(), viewport={"width": width, "height": 700})
+    page.locator("#F2 a").click()
+    page.get_by_role("button", name="Search the paper for TinyLFU").click()
+    assert page.locator("#sheet #found").inner_text().startswith("Not found on any of the 60 pages.") and page.locator("#found").is_visible()
+    assert page.evaluate("document.activeElement.closest('dialog') !== null") and page.locator("#paper-text").bounding_box()["height"] > 100
+    assert page.evaluate("[document.documentElement, document.getElementById('sheet'), document.getElementById('sources')].every((node) => node.scrollWidth <= innerWidth)")
+    page.get_by_role("button", name="Back to F2").click()
+    page.locator("#sheet").wait_for(state="hidden")
+    page.locator("#F2 .link:focus").wait_for()
+
+
+def test_searching_for_hostile_text_is_only_searching(show):
+    document = review()
+    document["paper"]["pages"][0]["text"] += HOSTILE
+    document["findings"][1]["subject"] = HOSTILE
+    page = show(document)
+    page.locator("#F2 a").click()
+    page.get_by_role("button", name="Search the paper for </script>").click()
+    assert page.locator("#found").inner_text() == "Found once, on page 1."
+    assert page.locator("#paper-text mark").inner_text().startswith("</script><script>window.pwned=1</script><img src=x onerror=window.pwned=1>[U+202E]")
+    assert page.evaluate("typeof window.pwned") == "undefined" and page.locator("img").count() == 0
+
+
+def test_the_letter_keys_can_be_turned_off(show):
+    page = show(review())
+    page.get_by_role("heading", name="Keys", exact=True).click()
+    switch = page.get_by_role("switch", name="Use the keys j and k to move between findings")
+    assert switch.is_checked()
+    switch.press("Space")
+    page.keyboard.press("j")
+    assert page.locator(".finding.open").get_attribute("id") == "F1" and page.locator("kbd").first.is_hidden() and page.locator("[aria-keyshortcuts]").count() == 0
+    page.reload()                                       # Remembered in this browser.
+    page.keyboard.press("j")
+    assert page.locator(".finding.open").get_attribute("id") == "F1"
+    page.get_by_role("heading", name="Keys", exact=True).click()
+    switch.click()
+    page.keyboard.press("j")
+    assert page.locator(".finding.open").get_attribute("id") == "F2" and page.locator("kbd").first.is_visible()
+
+
 def test_what_was_checked_is_in_the_readers_words(show):
     page = show(review())
     for title in ("What the paper requires", "Settings that no requirement cites", "What the repair rounds did", "What this check cannot tell you"):
         page.get_by_role("heading", name=title).click()
-    body = page.locator("#about").inner_text()
     for words in ("Says the opposite (1)", "Only partly (1)", "Left out (1)", "Missing: 4.", "from 6 errors to 4", "2 changes kept, 1 refused", "Text extraction can lose figures."):
-        assert words in body
+        sync_api.expect(page.locator("#about")).to_contain_text(words)          # Built when it is opened, a moment later.
     page.locator("#about blockquote", has_text="is fixed before any request").locator("..").get_by_role("button", name="Page 1").click()
     assert marked(page)[1] == ["The size \U0001d458 is fixed before any request is served by the cache."]
 
@@ -357,6 +466,7 @@ def test_paper_copy_opens_everything(show):
     page.emulate_media(media="print")
     sync_api.expect(page.locator(".detail")).to_have_count(5)
     assert page.locator("#F3 h3").is_visible() and page.locator("#F3 .print-only").first.is_visible() and page.locator("details:not([open])").count() == 0
+    assert page.get_by_role("heading", name="Files this page describes").is_visible() and page.get_by_text("Use the keys j and k").is_hidden()          # A switch is no use on paper.
     page.emulate_media(media="screen")
     sync_api.expect(page.locator(".detail")).to_have_count(1)
 

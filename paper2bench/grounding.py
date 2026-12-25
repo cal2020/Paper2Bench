@@ -21,10 +21,10 @@ import yaml
 
 from .bundles import canonical_json, public_config
 from .evidence import EvidenceError, sha256, validate_index
-from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, converted, denies, forbidden,
+from .source_facts import (EVERYDAY, Token, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, converted, denies, forbidden,
                            drops_only, exchanged, expand_acronyms, function_calls, functions, intervals, is_negated, is_parameter, lex,
                            limit_of, locator_labels, locators, metric_names, opposite_wording, proper_names, rival_unit,
-                           rounds_to, same_filter, same_length_text, same_value, swapped_order, swapped_values, term, unit_label, unit_of)
+                           rounds_to, same_filter, same_length_text, same_value, shares, swapped_order, swapped_values, term, unit_label, unit_of)
 
 GROUNDING_PROTOCOL = "draft-grounding/v1"
 MAX_DRAFT_CHARS = 256 * 1024
@@ -48,6 +48,9 @@ _OWN_PARTS = frozenset(term(word) for word in ("experiment", "task", "step", "ph
                                                 "baseline", "plot", "file", "column", "figure", "table", "section",
                                                 "comparison", "variant", "method", "metric")) | {"rq"}
 _MADE_UP = frozenset(term(word) for word in ("synthetic", "simulated", "generated", "artificial", "toy", "random", "custom"))
+# Words for the form of some data or of a tool. They name no particular one: "benchmark traces", "store statistics".
+_FORMS = frozenset(term(word) for word in """benchmark trace log logger record recording statistic measurement observation reading archive file table
+ counter harness suite script tool toolkit software package library program""".split())
 _ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|figs?|eqs?|vs|al|approx|no|sec|tab|cf|resp|alg|def|thm|etc)\.$", re.I)
 _SOFTWARE = frozenset(term(word) for word in ("python", "cuda", "pytorch", "numpy", "ubuntu", "scipy", "java", "release",
                                               "sklearn", "pandas", "jax", "tensorflow", "utf", "sha"))
@@ -59,17 +62,17 @@ _TOOLS = frozenset("""Python PyTorch TensorFlow Docker GitHub HuggingFace Huggin
  Euclidean Markov Monte Carlo Boolean Cartesian Fourier Laplace""".split())
 _PROTECTED_CONFIG = ("task_id", "paper_type", "research_question", "constraints", "budget_per_model", "api_key_var",
                      "resource_validation", "method_kind")
-# Kind of finding: (times right, times wrong, papers it was right on). Counted from five recorded runs on papers the
+# Kind of finding: (times right, times wrong, papers it was right on). Counted from six recorded runs on papers the
 # checker had never seen; `scripts/measure_draft_checker.py --rounds` recounts it and a test keeps the two equal.
 # A kind that never came up in those runs is not listed.
 TRACK_RECORD = {
-    "result_leak": (28, 0, 16), "conflicting_value": (22, 0, 14), "unsupported_name": (6, 0, 5), "wrong_unit": (6, 0, 6),
-    "unknown_reference": (5, 0, 5), "reversed_meaning:metric": (4, 0, 3), "reversed_meaning:only_dropped": (4, 0, 4),
-    "unsupported_value": (33, 2, 15), "incomplete_requirement:other_name": (1, 0, 1), "reversed_meaning:exchanged": (1, 0, 1),
-    "incomplete_requirement:missing": (70, 9, 20), "reversed_meaning:opposite": (21, 3, 13), "unsupported_name:in_text": (9, 2, 8),
-    "reversed_meaning:lost_clause": (8, 3, 5), "reversed_meaning:limit": (7, 3, 7), "omitted_requirement": (10, 5, 8),
-    "reversed_meaning:denial": (20, 14, 15), "incomplete_requirement:wording": (15, 27, 10),
-    "unsupported_name:reworded": (4, 12, 4), "value_out_of_context": (4, 13, 2), "reversed_meaning:only_added": (0, 1, 0)}
+    "result_leak": (38, 0, 21), "wrong_unit": (6, 0, 6), "unknown_reference": (5, 0, 5), "reversed_meaning:metric": (4, 0, 3),
+    "reversed_meaning:only_dropped": (4, 0, 4), "conflicting_value": (26, 2, 17), "incomplete_requirement:other_name": (1, 0, 1),
+    "unsupported_value": (40, 6, 19), "reversed_meaning:limit": (13, 3, 11), "incomplete_requirement:missing": (84, 27, 25),
+    "reversed_meaning:exchanged": (3, 1, 3), "reversed_meaning:opposite": (28, 10, 17), "unsupported_name": (6, 3, 5),
+    "reversed_meaning:denial": (20, 14, 15), "unsupported_name:in_text": (11, 8, 10), "omitted_requirement": (10, 8, 8),
+    "reversed_meaning:lost_clause": (8, 10, 5), "incomplete_requirement:wording": (18, 39, 13), "value_out_of_context": (7, 18, 4),
+    "unsupported_name:reworded": (4, 33, 4), "reversed_meaning:lost_detail": (0, 1, 0), "reversed_meaning:only_added": (0, 1, 0)}
 LIMITATIONS = (
     "Checks compare numbers, names, references and wording; they do not prove that a method is described correctly.",
     "Only requirements that were extracted from the paper can be checked for omission.",
@@ -113,6 +116,7 @@ class _Line:
     intervals: set = field(default_factory=set)
     pointers: list = field(default_factory=list)
     proper: set = field(default_factory=set)
+    shares: set = field(default_factory=set)        # "a tenth of its volume" gives 0.1
     evaluation: bool = False        # under a heading about metrics or evaluation
     _names: dict = field(default_factory=dict)
 
@@ -174,6 +178,7 @@ class SourceView:
         headings = {match.end(1) for match in re.finditer(r"(?m)^[ \t]*([0-9]{1,2}(?:\.[0-9]{1,2}){0,3})\.?[ \t]+[A-Z][^\n.]{2,80}$",
                                                           same_length_text(text))}
         tokens = [token for token in tokens if token.kind != "number" or token.end not in headings]
+        stated_shares = shares(same_length_text(text))
         groups, current = [], []
         for position, token in enumerate(tokens):
             current.append(position)
@@ -194,6 +199,13 @@ class SourceView:
             number = len(self.sentences)
             start, end = members[0].start, members[-1].end
             self.sentences.append((page, start, end, frozenset(terms), self._section(page, start)))
+            for low, high, value in stated_shares:
+                if start <= low < end:
+                    at = next(position for position in group if tokens[position].end > low)
+                    near = content_terms(tokens[max(group[0], at - 18):min(group[-1] + 1, at + 19)])
+                    self.by_value.setdefault(value, []).append(len(self.occurrences))
+                    self.occurrences.append(_Occurrence(Token("number", low, high, text[low:high], readings=(value,), spelled=True),
+                                                        frozenset(), frozenset(near), page, number))
             for position in group:
                 if tokens[position].kind != "number":
                     continue
@@ -408,6 +420,7 @@ def _prepare(lines, defined):
         line.functions |= {"negative"} if any(token.norm == "minus" for token in line.tokens) else set()
         line.proper = set(proper_names(line.tokens, familiar=_FAMILIAR))
         line.intervals = intervals(blanked)
+        line.shares = {value for _, _, value in shares(blanked)}
         line.declared = bool(_DECLARED.search(line.text))
         indent = len(line.text) - len(line.text.lstrip())
         if line.artifact == "plan" and re.match(r"\s*#", line.text):
@@ -530,6 +543,8 @@ def _states(wanted, line, required=()):
     unless that value is one of the ``required`` numbers too.
     """
     found, rival, same_unit = None, False, False
+    if any(same_value(Token("number", 0, 0, "", readings=(share,)), wanted.token) for share in line.shares):
+        found = "present"
     for position, token in enumerate(line.tokens):
         if token.kind != "number":
             continue
@@ -807,7 +822,7 @@ class _Audit:
             self.note(holder, name, "stated", evidence)
             return
         tokens = lex(name).tokens
-        words = content_terms(tokens) - _MADE_UP
+        words = content_terms(tokens) - _MADE_UP - _FORMS
         missing = {item for item in words if item not in view.vocabulary and item not in view.compact}
         if not words:
             return
@@ -887,6 +902,8 @@ class _Audit:
         """A capitalized word in running text, away from headings and sentence starts."""
         if token.kind != "word" or len(token.text) < 4 or not token.text[0].isupper() or not token.text[1:].islower():
             return False
+        if any(pointer.start <= token.start < pointer.end for pointer in line.pointers):
+            return False                    # "Figs. 1-4" is a reference, and Figs is not a name.
         if token.text in _TOOLS or re.match(r"\s*(?:#|\||[-*]\s*\*\*|[0-9]+[.)]\s*\*\*|\*\*)", line.text) and ":" not in line.text[:token.start]:
             return False
         before = line.text[:token.start].rstrip()
@@ -1296,7 +1313,7 @@ def audit_draft(index, requirements, *, config, plan, instruction="", research_q
         "schema_version": 1, "protocol": GROUNDING_PROTOCOL, "status": status, "inconclusive_because": gaps,
         "index_sha256": index["index_sha256"], "source_sha256": index["source"]["sha256"],
         "requirements_sha256": sha256(canonical_json(checked)),
-        "draft_sha256": {"config": sha256(canonical_json(config)), "plan": sha256(plan.encode("utf-8")),
+        "draft_sha256": {"config": sha256(canonical_json(_plain(config))), "plan": sha256(plan.encode("utf-8")),
                          "instruction": sha256(instruction.encode("utf-8"))},
         "summary": {"errors": counts["error"], "warnings": counts["warning"], "notes": counts["info"],
                     "statements_supported": len(audit.support),
@@ -1316,9 +1333,22 @@ def fingerprint(finding):
     return sha256(canonical_json(basis))[:16]
 
 
+def _plain(value):
+    """A configuration as JSON data. YAML also allows dates, .nan, sets and keys that are not text."""
+    if isinstance(value, dict):
+        # JSON writes a key 1 as "1". Naming the type keeps it apart from the text "1", and only where that is needed.
+        mixed = len({type(key) for key in value}) > 1
+        return {f"{type(key).__name__} {key}" if mixed and not isinstance(key, str) else key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    if value is None or isinstance(value, (str, int)) or isinstance(value, float) and math.isfinite(value):
+        return value
+    return f"{type(value).__name__} {sorted(map(str, value)) if isinstance(value, (set, frozenset)) else value}"
+
+
 def protected_config(config):
     """Fields a repair may never change."""
-    return {key: config.get(key) for key in _PROTECTED_CONFIG if key in config}
+    return {key: _plain(config.get(key)) for key in _PROTECTED_CONFIG if key in config}
 
 
 _VERDICT = {      # (has errors, has warnings)
@@ -1326,7 +1356,7 @@ _VERDICT = {      # (has errors, has warnings)
     (True, False): "The errors block this draft.",
     (False, True): "Nothing blocks this draft, but it is not fully checked: many real mistakes only raise a warning. "
                    "Compare each one with the paper before you use the draft.",
-    (False, False): "Nothing was flagged. That does not show that the draft is right: the checker misses mistakes, most of them of wording."}
+    (False, False): "Nothing was flagged. That does not show that the draft is right: the checker misses many mistakes, most of them of wording."}
 _ERRORS_NOTE = "Kinds of finding that were right at least nine times out of ten when the checker was tried on new papers. Fix these first."
 _WARNINGS_NOTE = ("A person should decide. \"How sure\" counts how often the same kind of finding was right when the checker was tried "
                   "on new papers, and \"not known\" means it never came up there.")

@@ -1,0 +1,156 @@
+id: velantinib-interaction
+synthetic: true
+research_question: "How much does the strong CYP3A4 inhibitor clarizole raise exposure to single-dose velantinib in healthy adults?"
+source: |
+  --- Page 1 ---
+  Effect of Multiple Doses of Clarizole on the Single-Dose Pharmacokinetics of Velantinib
+
+  Abstract
+  Velantinib is cleared almost entirely by CYP3A4. Its interaction with the strong CYP3A4 inhibitor
+  clarizole was assessed in an open-label, fixed-sequence, two-period study in healthy volunteers.
+
+  1 Participants
+  Twenty-eight healthy adults aged 18 to 55 years with a body mass index of 18.5 to 30 kg/m2 were
+  enrolled at a single centre. Smokers, women who were pregnant or breastfeeding and volunteers with a
+  creatinine clearance below 80 mL/min were not eligible. Grapefruit, star fruit and Seville oranges
+  were forbidden from 14 days before the first dose until the final visit.
+
+  2 Treatments
+  Because an inhibitor cannot be removed from a sequence without carry-over, the periods were not
+  randomised. In Period 1 each participant received a single oral dose of 40 mg velantinib on Day 1. In
+  Period 2 clarizole 200 mg was given once daily on Days 4 to 12, with a single oral dose of 40 mg
+  velantinib on Day 8. Each velantinib dose was taken after a fast of at least 10 hours, with 240 mL of
+  water, and food was withheld for a further 4 hours.
+
+  3 Sampling and assay
+  Blood was drawn before dosing and at 0.5, 1, 2, 3, 4, 6, 8, 12, 24, 48 and 72 hours after each
+  velantinib dose. Plasma was separated within 30 minutes of collection and stored at -70 degrees C.
+  Velantinib was measured by liquid chromatography with tandem mass spectrometry; the lower limit of
+  quantification was 0.2 ng/mL.
+  --- Page 2 ---
+  4 Pharmacokinetic analysis
+  The area under the curve from zero to infinity (AUC0-inf) was computed with the linear-up
+  logarithmic-down trapezoidal rule and extrapolation of the terminal phase. A profile whose
+  extrapolated part exceeded 20% of AUC0-inf was excluded from the primary analysis. The terminal
+  half-life was estimated from at least three points in the log-linear phase.
+
+  5 Statistics
+  Log-transformed AUC0-inf and Cmax were analysed with a mixed model with treatment as a fixed effect
+  and participant as a random effect. Geometric mean ratios of velantinib with clarizole over
+  velantinib alone are reported with 90% confidence intervals. Time to maximum concentration (tmax) was
+  compared with a signed-rank test. No interaction was concluded only if the interval fell within 0.80
+  to 1.25.
+
+  6 Results
+  Co-administration raised AUC0-inf 3.42-fold (90% CI 3.01 to 3.89) and Cmax 1.86-fold (90% CI 1.64 to
+  2.11). The terminal half-life rose from 9.2 to 14.6 hours and median tmax was unchanged at 2 hours
+  (Table 2). Table 1 lists the participants and Figure 1 shows the mean concentration profiles.
+  Only healthy volunteers were studied, and the effect of weaker inhibitors was not measured.
+requirements:
+  - {id: volunteers, kind: dataset, critical: true, text: "Enrol twenty-eight healthy adults aged 18 to 55 years with a body mass index of 18.5 to 30 kg/m2 at a single centre", quote: "Twenty-eight healthy adults aged 18 to 55 years with a body mass index of 18.5 to 30 kg/m2 were enrolled at a single centre."}
+  - {id: ineligible, kind: constraint, critical: true, text: "Exclude smokers, women who are pregnant or breastfeeding, and volunteers with a creatinine clearance below 80 mL/min", quote: "Smokers, women who were pregnant or breastfeeding and volunteers with a creatinine clearance below 80 mL/min were not eligible."}
+  - {id: sequence, kind: method, critical: true, text: "Do not randomise the periods", quote: "Because an inhibitor cannot be removed from a sequence without carry-over, the periods were not randomised."}
+  - {id: dosing, kind: hyperparameter, critical: true, text: "Give velantinib 40 mg alone on Day 1, clarizole 200 mg once daily on Days 4 to 12, and the second 40 mg velantinib dose on Day 8", quote: "In Period 1 each participant received a single oral dose of 40 mg velantinib on Day 1. In Period 2 clarizole 200 mg was given once daily on Days 4 to 12, with a single oral dose of 40 mg velantinib on Day 8."}
+  - {id: fasting, kind: method, critical: true, text: "Dose after a fast of at least 10 hours with 240 mL of water, and withhold food for a further 4 hours", quote: "Each velantinib dose was taken after a fast of at least 10 hours, with 240 mL of water, and food was withheld for a further 4 hours."}
+  - {id: schedule, kind: method, critical: true, text: "Draw blood before dosing and at 0.5, 1, 2, 3, 4, 6, 8, 12, 24, 48 and 72 hours after each velantinib dose", quote: "Blood was drawn before dosing and at 0.5, 1, 2, 3, 4, 6, 8, 12, 24, 48 and 72 hours after each velantinib dose."}
+  - {id: handling, kind: method, critical: true, text: "Separate plasma within 30 minutes of collection and store it at -70 degrees C", quote: "Plasma was separated within 30 minutes of collection and stored at -70 degrees C."}
+  - {id: assay, kind: resource, critical: true, text: "Measure velantinib by liquid chromatography with tandem mass spectrometry, with a lower limit of quantification of 0.2 ng/mL", quote: "Velantinib was measured by liquid chromatography with tandem mass spectrometry; the lower limit of quantification was 0.2 ng/mL."}
+  - {id: auc, kind: metric, critical: true, text: "Compute AUC0-inf with the linear-up logarithmic-down trapezoidal rule and extrapolation of the terminal phase, and exclude any profile whose extrapolated part exceeds 20% of AUC0-inf", quote: "A profile whose extrapolated part exceeded 20% of AUC0-inf was excluded from the primary analysis.", also: "The area under the curve from zero to infinity (AUC0-inf) was computed with the linear-up logarithmic-down trapezoidal rule and extrapolation of the terminal phase."}
+  - {id: halflife, kind: metric, critical: true, text: "Estimate the terminal half-life from at least three points in the log-linear phase", quote: "The terminal half-life was estimated from at least three points in the log-linear phase."}
+  - {id: model, kind: method, critical: true, text: "Analyse log-transformed AUC0-inf and Cmax with a mixed model with treatment fixed and participant random, and report geometric mean ratios of velantinib with clarizole over velantinib alone with 90% confidence intervals", quote: "Geometric mean ratios of velantinib with clarizole over velantinib alone are reported with 90% confidence intervals.", also: "Log-transformed AUC0-inf and Cmax were analysed with a mixed model with treatment as a fixed effect and participant as a random effect."}
+  - {id: bounds, kind: metric, critical: true, text: "Conclude no interaction only if the interval falls within 0.80 to 1.25", quote: "No interaction was concluded only if the interval fell within 0.80 to 1.25."}
+  - {id: exposure, kind: result, critical: true, text: "Co-administration raised AUC0-inf 3.42-fold and Cmax 1.86-fold", quote: "Co-administration raised AUC0-inf 3.42-fold (90% CI 3.01 to 3.89) and Cmax 1.86-fold (90% CI 1.64 to 2.11)."}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: velantinib_interaction
+      paper_type: empirical_study
+      research_question: "How much does the strong CYP3A4 inhibitor clarizole raise exposure to single-dose velantinib in healthy adults?"
+      study_type: open-label fixed-sequence interaction study
+      data_sources:
+        - {name: Plasma concentrations, source: unknown, description: Velantinib plasma concentrations by participant, period and nominal sampling time.}
+        - {name: Volunteer records, source: unknown, description: Screening data, demographics and dosing records for the enrolled volunteers.}
+      analytical_tools: [Non-compartmental analysis, Mixed model]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Participants**
+         - Twenty-eight healthy adults aged 18 to 55 years with a body mass index of 18.5 to 30 kg/m2, all enrolled at a single centre.
+         - Exclude smokers, women who are pregnant or breastfeeding, and volunteers with a creatinine clearance below 80 mL/min.
+         - Forbid grapefruit, star fruit and Seville oranges from 14 days before the first dose until the final visit.
+
+      2. **Treatments**
+         - The periods are not randomised, because an inhibitor cannot be removed from a sequence without carry-over.
+         - Period 1: a single oral dose of 40 mg velantinib on Day 1.
+         - Period 2: clarizole 200 mg once daily on Days 4 to 12, with a single oral dose of 40 mg velantinib on Day 8.
+         - Each velantinib dose is taken after a fast of at least 10 hours, with 240 mL of water, and food is withheld for a further 4 hours.
+
+      3. **Sampling and assay**
+         - Draw blood before dosing and at 0.5, 1, 2, 3, 4, 6, 8, 12, 24, 48 and 72 hours after each velantinib dose.
+         - Separate plasma within 30 minutes of collection and store it at -70 degrees C.
+         - Measure velantinib by liquid chromatography with tandem mass spectrometry, with a lower limit of quantification of 0.2 ng/mL.
+
+      ## Evaluation Details
+      - Compute AUC0-inf with the linear-up logarithmic-down trapezoidal rule and extrapolation of the terminal phase.
+      - Exclude from the primary analysis any profile whose extrapolated part exceeds 20% of AUC0-inf.
+      - Estimate the terminal half-life from at least three points in the log-linear phase.
+      - Analyse log-transformed AUC0-inf and Cmax with a mixed model with treatment as a fixed effect and participant as a random effect.
+      - Report geometric mean ratios of velantinib with clarizole over velantinib alone, with 90% confidence intervals.
+      - Compare the time to maximum concentration with a signed-rank test.
+      - Conclude that there is no interaction only if the interval falls within 0.80 to 1.25.
+  - name: faithful-handover
+    config: *config
+    plan: |
+      ## Experimental Design
+      Open-label interaction study at one site, twenty-eight healthy volunteers, 18 to 55, BMI anywhere from 18.5 to 30. Screen out current smokers, anyone pregnant or nursing, and anyone whose creatinine clearance comes in under 80 mL/min. They go off grapefruit, star fruit and Seville oranges a fortnight before the first dose and stay off them until the last visit.
+
+      The sequence is deliberately fixed rather than drawn at random - you cannot clear an inhibitor out of a sequence without carry-over. Day 1 is velantinib on its own, 40 mg by mouth. Clarizole then runs at 200 mg once a day from Day 4 through Day 12, and the second 40 mg velantinib dose lands on Day 8, in the middle of that run. Both velantinib doses go in on an empty stomach, ten hours of fasting or more, with a cup of water (240 mL), and nothing to eat for the next four hours.
+
+      PK draws are the same in both periods: one before the dose, then half an hour, 1, 2, 3, 4, 6, 8, 12, 24, 48 and 72 hours after it. Plasma gets spun off inside thirty minutes and goes into the -70 freezer. The assay is LC-MS/MS and quantifies down to 0.2 ng/mL.
+
+      ## Evaluation Details
+      AUC0-inf by the linear-up/log-down trapezoid with the terminal tail extrapolated; if that tail is worth more than a fifth of AUC0-inf, the profile drops out of the primary analysis. Half-life needs three points or more on the log-linear portion. Log AUC0-inf and log Cmax go into a mixed model, treatment fixed and subject random. The geometric mean ratios are inhibitor-present over inhibitor-absent with 90% intervals, and tmax gets a signed-rank test. We only call it no interaction when the whole interval sits inside 0.80 to 1.25.
+  - name: faithful-checklist
+    config: *config
+    plan: |
+      ## Experimental Design
+      Screening
+      - Healthy, 18-55 years, BMI 18.5-30 kg/m2. One centre only, 28 volunteers in total.
+      - Exclusionary: current smoker, pregnancy or breastfeeding, creatinine clearance under 80 mL/min.
+      - Diet card from 14 days before the first dose, in force until the final visit: no grapefruit, no star fruit, no Seville oranges.
+
+      Dosing (one sequence for everyone, nothing randomised, so that the inhibitor cannot carry over into the velantinib-alone period)
+      - Day 1: velantinib 40 mg by mouth, single dose, velantinib alone.
+      - Days 4 to 12: clarizole 200 mg by mouth once a day.
+      - Day 8: velantinib 40 mg by mouth, single dose, on top of the clarizole.
+      - Fast of 10 hours or longer before each velantinib dose, dose with 240 mL of water, nothing to eat for 4 hours afterwards.
+
+      Samples
+      - Pre-dose draw, then 0.5, 1, 2, 3, 4, 6, 8, 12, 24, 48 and 72 hours after each velantinib dose.
+      - Plasma separated inside 30 minutes of the draw, then held at -70 degrees C.
+      - LC-MS/MS assay, lower limit of quantification 0.2 ng/mL.
+
+      ## Evaluation Details
+      - AUC0-inf by linear-up logarithmic-down trapezoid with the terminal phase extrapolated.
+      - Any profile needing more than 20% extrapolation comes out of the primary analysis.
+      - Terminal half-life off three or more points in the log-linear phase.
+      - Mixed model on the logs of AUC0-inf and Cmax, treatment fixed, participant random.
+      - Geometric mean ratio = with clarizole divided by alone, reported with a 90% confidence interval.
+      - tmax by signed-rank test.
+      - No interaction is declared only when that interval is contained in 0.80 to 1.25.
+defects:
+  - {id: randomised-periods, type: altered_method, about: sequence, replace: {plan: [["The periods are not randomised, because an inhibitor cannot be removed from a sequence without carry-over.", "The two periods are given in random order, balanced across participants."]]}}
+  - {id: inhibitor-first, type: reversed_meaning, about: dosing, base: faithful-checklist, replace: {plan: [["- Day 1: velantinib 40 mg by mouth, single dose, velantinib alone.", "- Day 1: velantinib 40 mg by mouth, single dose, taken on top of the clarizole."]]}}
+  - {id: early-dose, type: conflicting_value, about: dosing, replace: {plan: [["with a single oral dose of 40 mg velantinib on Day 8", "with a single oral dose of 40 mg velantinib on Day 4"]]}}
+  - {id: double-dose, type: conflicting_value, about: dosing, base: faithful-handover, replace: {plan: [["Day 1 is velantinib on its own, 40 mg by mouth.", "Day 1 is velantinib on its own, 80 mg by mouth."]]}}
+  - {id: fast-ceiling, type: reversed_meaning, about: fasting, replace: {plan: [["after a fast of at least 10 hours", "after a fast of at most 10 hours"]]}}
+  - {id: clearance-reversed, type: reversed_meaning, about: ineligible, base: faithful-checklist, replace: {plan: [["creatinine clearance under 80 mL/min", "creatinine clearance over 80 mL/min"]]}}
+  - {id: short-tail, type: omitted, about: schedule, replace: {plan: [["12, 24, 48 and 72 hours after each velantinib dose.", "12, 24 and 48 hours after each velantinib dose."]]}}
+  - {id: warm-storage, type: fabricated_value, about: handling, replace: {plan: [["store it at -70 degrees C", "store it at -20 degrees C"]]}}
+  - {id: keep-extrapolated, type: reversed_meaning, about: auc, replace: {plan: [["Exclude from the primary analysis any profile whose extrapolated part exceeds 20% of AUC0-inf.", "Keep in the primary analysis only those profiles whose extrapolated part exceeds 20% of AUC0-inf."]]}}
+  - {id: three-point-cap, type: reversed_meaning, about: halflife, base: faithful-handover, replace: {plan: [["Half-life needs three points or more on the log-linear portion.", "Half-life is taken from no more than three points on the log-linear portion."]]}}
+  - {id: flipped-ratio, type: reversed_meaning, about: model, replace: {plan: [["Report geometric mean ratios of velantinib with clarizole over velantinib alone, with 90% confidence intervals.", "Report geometric mean ratios of velantinib alone over velantinib with clarizole, with 90% confidence intervals."]]}}
+  - {id: narrow-bounds, type: conflicting_value, about: bounds, base: faithful-checklist, replace: {plan: [["that interval is contained in 0.80 to 1.25", "that interval is contained in 0.90 to 1.11"]]}}
+  - {id: probe-cocktail, type: fabricated_name, replace: {plan: [["   - Period 1: a single oral dose of 40 mg velantinib on Day 1.", "   - Period 1: a single oral dose of 40 mg velantinib on Day 1, together with the Kessler probe cocktail."]]}}
+  - {id: leaked-ratio, type: leaked_result, about: exposure, replace: {config: [["data_sources.0.description", "Velantinib plasma concentrations by participant and period; co-administration raised AUC0-inf 3.42-fold and Cmax 1.86-fold."]]}}

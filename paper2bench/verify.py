@@ -12,6 +12,7 @@ import math
 import os
 import re
 import tempfile
+import textwrap
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -75,11 +76,13 @@ def extract_ground_truth_conclusion(
     return response.content.strip()
 
 
-_CODE_BLOCK = re.compile(r"```python[ \t]*\r?\n(.*?)```", re.DOTALL | re.IGNORECASE)
+_CODE_BLOCK = re.compile(r"```[ \t]*(?:python3?|py)[ \t]*\r?\n(.*?)```", re.DOTALL | re.IGNORECASE)
 
 
 def _extract_code_blocks(text: str) -> list[str]:
-    return _CODE_BLOCK.findall(text)
+    # A block inside a numbered list is indented as a whole, which Python refuses to run.
+    return [textwrap.dedent(code) if code.lstrip("\r\n")[:1] in {" ", "\t"} else code
+            for code in _CODE_BLOCK.findall(text)]
 
 
 _MARKER = r"FINAL CONCLUSION\**:\**"

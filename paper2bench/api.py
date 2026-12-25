@@ -446,8 +446,8 @@ def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, a
     from .generation import GenerationCheckpoint, pipeline_identity, task_output_lock, read_verification_data
     from .bundles import digest, _read_regular_file
     from .runtime_config import load_runtime_config
-    journal = RunJournal(model_runs_dir)
-    run_record = journal.get(run_id)
+    # Reading only: opening a mistyped folder for writing would make a journal there.
+    run_record = RunJournal(model_runs_dir, read_only=True).get(run_id)
     plan = run_record["spec"].get("generation")
     if run_record["spec"].get("kind") != "authoring" or not isinstance(plan, dict):
         raise JournalError("Run has no generation checkpoint")
@@ -468,6 +468,7 @@ def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, a
     with task_output_lock(Path(plan["output_dir"]) / "tasks" / plan["task_id"]):
         # The output lock also covers live controllers between model calls. A
         # settled budget alone cannot distinguish that interval from a crash.
+        journal = RunJournal(model_runs_dir)
         run_record = journal.get(run_id)
         if run_record["state"] in {"cancelled", "cancellation_requested"}:
             raise JournalError("Cancelled authoring cannot resume")

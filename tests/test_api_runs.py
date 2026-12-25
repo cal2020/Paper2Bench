@@ -8,7 +8,7 @@ import yaml
 
 from paper2bench import api, instruction_generator, plan_generator, verify
 from paper2bench.executors import DockerExecutor
-from paper2bench.journal import RunJournal
+from paper2bench.journal import JournalError, RunJournal
 from paper2bench.llm import ChatResponse, ProviderError
 from paper2bench.runtime_config import get_context
 
@@ -263,3 +263,20 @@ def test_a_file_that_may_not_be_staged_is_named(author):
     with pytest.raises(ValueError, match=r"\.DS_Store"):
         author.run(task_id="study", verify=True, executor=Executor())
     assert author.calls == []
+
+
+def test_resuming_from_a_mistyped_folder_creates_nothing(author):
+    author.run(runtime_config=PROFILE)
+    [run] = RunJournal(author.root / "runs").summaries()
+    with pytest.raises(JournalError, match="No run journal in .*rnus"):
+        api.resume_generation(run["id"], model_runs_dir=author.root / "rnus")
+    assert not (author.root / "rnus").exists()
+
+
+def test_a_resume_that_is_refused_does_not_open_the_journal_for_writing(author, monkeypatch):
+    author.run(runtime_config=PROFILE)
+    (author.root / "paper.pdf").write_bytes(b"%PDF-another paper")
+    run = RunJournal(author.root / "runs").summaries()[-1]
+    monkeypatch.setattr(RunJournal, "_transaction", lambda self: pytest.fail("the journal was opened for writing"))
+    with pytest.raises(JournalError, match="Source paper changed"):
+        api.resume_generation(run["id"], model_runs_dir=author.root / "runs")

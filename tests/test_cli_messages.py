@@ -312,9 +312,38 @@ def test_no_variant_replaces_another(place, run, monkeypatch):
     assert {path.name: (path / "instruction.txt").read_text() for path in (place / "variants").iterdir() if path.is_dir()} == {"v1": "first", "v4": "fourth"}
     assert json.loads((place / "variants/instances.json").read_text()) == made and not (place / "out").exists()
     made[1:3] = []
-    assert run(*base)[0] == 0
+    assert run(*base[:-1], "second")[0] == 0
     made.clear()
-    assert run(*base)[0] == 1
+    assert run(*base[:-1], "third")[0] == 1
+
+
+def test_variants_of_two_runs_never_share_a_folder(place, run, paid):
+    base = ["generate", "--spec", "fields.json", "--pdf", "paper.pdf", "-o"]
+    (place / "mine").mkdir()
+    (place / "mine/notes.txt").write_text("written by a person")
+    assert run(*base, "mine")[0] == 0 and [name for name, _ in paid] == ["generate"]
+    (place / "mine/v1/review.txt").write_text("written by a person too")
+    before = {path: path.read_bytes() for path in (place / "mine").rglob("*") if path.is_file()}
+    for _ in ("with the list", "without it"):  # Moving only the list away leaves the old variants, so that is refused too.
+        code, out, err = run(*base, "mine")
+        assert code == 2 and not out and err.count("\n") == 1 and "mine holds variants of an earlier run" in err and "-o" in err
+        assert [name for name, _ in paid] == ["generate"]  # Refused before the model is paid again.
+        assert {path: path.read_bytes() for path in (place / "mine").rglob("*") if path.is_file()} == before
+        if place / "mine/instances.json" in before:
+            (place / "mine/instances.json").rename(place / "list.json")
+            del before[place / "mine/instances.json"]
+    (place / "list").mkdir()
+    (place / "list/instances.json").write_text("[]")  # A run may leave a list and no folder.
+    assert run(*base, "list")[0] == 2 and (place / "list/instances.json").read_text() == "[]"
+    assert run(*base, "mine-2")[0] == 0
+
+
+def test_a_variant_is_not_written_into_a_folder_that_a_person_made(place, run, paid):
+    (place / "mine/v1").mkdir(parents=True)
+    (place / "mine/v1/instruction.txt").write_text("written by a person")
+    code, out, _ = run("generate", "--spec", "fields.json", "--pdf", "paper.pdf", "-o", "mine")
+    assert code == 1 and "an already taken ID, 'v1'" in out and json.loads((place / "mine/instances.json").read_text())
+    assert [(path.name, path.read_text()) for path in (place / "mine/v1").iterdir()] == [("instruction.txt", "written by a person")]
 
 
 def test_an_input_is_never_overwritten(place, run, paid):
@@ -434,6 +463,39 @@ def test_a_draft_that_fails_its_check_exits_1_like_check_draft(run, drafted, mon
         monkeypatch.setattr(api, "run", lambda **options: original)
         shown = run("run", "--task-id", "t", "--pdf", "paper.pdf", "--research-question", "q", "--ground")
         assert shown[0] == code and ("report.md" in shown[2]) == bool(code)
+
+
+def unchecked(shown):
+    """The lines that say a draft was not checked. They never belong on stdout."""
+    assert "not compared" not in shown[1]
+    return [line for line in shown[2].splitlines() if "not compared with the paper" in line]
+
+
+def test_a_draft_made_without_ground_says_that_it_was_not_checked(place, run, drafted, monkeypatch):
+    base = ["run", "--task-id", "t", "--pdf", "paper.pdf", "--research-question", "q", "--paper-type", "empirical_study"]
+    shown = run(*base)
+    [line] = unchecked(shown)
+    assert shown[0] == 0 and "output/tasks/t/instruction.txt may give away a result" in line and "--ground" in line and json.loads(shown[1])
+    drafted.update({"pass": False, "f1": 62.5})
+    assert len(unchecked(run(*base, "--verify"))) == 1
+    monkeypatch.setattr(api, "extract_yaml_from_pdf", lambda *args, **options: "- not a mapping")
+    shown = run(*base)
+    assert shown[0] == 2 and not unchecked(shown)  # There is no draft to speak of.
+    checked = type("Result", (), {"task_id": "t", "instruction_path": Path("i"), "instruction_gt_path": Path("g"), "verify_metrics": None,
+                                  "extras": {"grounding": {"status": "clean", "files": {"report_markdown": "report.md"}}}})
+    monkeypatch.setattr(api, "run", lambda **options: checked)
+    assert not unchecked(run(*base, "--ground"))
+
+
+def test_split_and_resumed_drafts_say_that_they_were_not_checked(place, run, paid, monkeypatch):
+    monkeypatch.setattr("paper2bench.tree_parser.extract_rqs_from_tree", lambda tree, **options: [{"index": n, "rq_text": "Q", "subtree": {}} for n in (1, 2)])
+    [line] = unchecked(run("run", "--task-id", "t", "--pdf", "paper.pdf", "--split-rqs", "--paper-type", "empirical_study"))
+    assert "--research-question" in line and "--ground" in line  # --ground does not go together with --split-rqs.
+    run_id = RunJournal("runs").create({"kind": "authoring"})
+    drafted = {"pass": True, "scope": "authoring_artifact_generation", "instruction_path": "out/instruction.txt"}
+    for report, lines in ((dict(drafted, extras={}), 1), (dict(drafted, extras={"grounding": {"status": "clean"}}), 0), ({"pass": True, "execution": "pass"}, 0)):
+        monkeypatch.setattr("paper2bench.workflow.resume", lambda *args, **options: report)
+        assert len(unchecked(run("resume", "--run", run_id))) == lines
 
 
 def test_split_runs_report_missing_and_unscored_tasks(place, run, paid, monkeypatch):
@@ -556,8 +618,92 @@ def test_doctor_reports_the_calls_that_a_probe_made(place, run, monkeypatch):
     monkeypatch.setattr("paper2bench.certification.certify_runtime", lambda *args, **options: {"status": "failed", "model_calls": 1})
     code, out, _ = run("doctor", "--runtime-config", "runtime.yaml", "--probe", "--role", "author")
     assert code == 1 and json.loads(out)["model_calls"] == 1 and json.loads(out)["model_endpoint_health"] == "failed"
+    assert json.loads(out)["next_steps"]["use_models"]["state"] == "failed"
     code, _, err = run("doctor", "--runtime-config", "runtime.yaml", "--role", "author")
     assert code == 2 and "only used together with --probe" in err
+
+
+ABSENT = """
+import builtins
+real_import = builtins.__import__
+def without(name, *args, **kwargs):
+    if name in {"pymupdf", "fitz"}: raise ModuleNotFoundError("absent", name=name)
+    return real_import(name, *args, **kwargs)
+builtins.__import__ = without
+"""
+REFUSES_EMPTY = """
+import sys, types
+class EmptyFileError(RuntimeError): pass
+def refuse(**options): raise EmptyFileError("nothing to open")
+sys.modules["pymupdf"] = types.SimpleNamespace(open=refuse)
+"""
+OPENS_EMPTY = """
+import contextlib, sys, types
+class Empty(list): needs_pass, page_count = False, 0
+sys.modules["pymupdf"] = types.SimpleNamespace(open=lambda **options: contextlib.nullcontext(Empty()))
+"""
+KEY = "Zq7Xw9Vt3Rk5"
+
+
+@pytest.fixture
+def library(monkeypatch):
+    """Start the real PDF reader with a stand-in for its library, so that the result does not depend on this machine."""
+    from paper2bench import pdf_utils
+    worker = pdf_utils._WORKER
+    return lambda stand_in: monkeypatch.setattr(pdf_utils, "_WORKER", stand_in + worker)
+
+
+def next_steps(shown):
+    code, out, err = shown
+    result = json.loads(out)
+    assert code == 0 and not err and result["status"] == "configuration_valid" and result["model_calls"] == 0
+    assert all(KEY[start:start + 4] not in out for start in range(len(KEY) - 3))
+    assert all(len(sentence) <= 120 for step in result["next_steps"].values() for sentence in step["note"].split(". "))
+    return {name: (step["state"], step["note"]) for name, step in result["next_steps"].items()}
+
+
+def test_doctor_says_what_the_next_steps_still_need(place, run, paid, monkeypatch, library):
+    monkeypatch.setattr(socket, "socket", lambda *args, **options: pytest.fail("doctor uses the network"))
+    monkeypatch.delenv("OPENAI_API_KEY")
+    library(ABSENT)
+    steps = next_steps(run("doctor"))
+    assert steps["read_papers"][0] == "missing" and "pip install pymupdf" in steps["read_papers"][1]
+    default = cli.build_parser().parse_args(["run", "--task-id", "t", "--pdf", "p"]).model
+    assert steps["use_models"][0] == "missing" and f"{default}, needs OPENAI_API_KEY, which is not set" in steps["use_models"][1]
+    assert "--runtime-config" in steps["use_models"][1]
+    assert steps["isolated_runs"][0] == "not_checked" and "--execution" in steps["isolated_runs"][1]
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+    state, note = next_steps(run("doctor"))["use_models"]
+    assert state == "missing" and "ANTHROPIC_API_KEY is set" in note and "--model" in note
+    monkeypatch.setenv("OPENAI_API_KEY", KEY)
+    for stand_in in (REFUSES_EMPTY, OPENS_EMPTY):
+        library(stand_in)
+        steps = next_steps(run("doctor", "--execution"))
+        assert [steps[name][0] for name in ("read_papers", "use_models", "isolated_runs")] == ["ready", "set_up", "ready"]
+        assert "not called" in steps["use_models"][1]
+    assert not paid
+
+
+def test_doctor_names_the_keys_that_a_profile_lacks(place, run, monkeypatch):
+    (place / "runtime.yaml").write_text(json.dumps({
+        "models": {"team": {"provider": "openai", "model": "x", "credential_ref": "TEAM_VARIABLE"}, "other": {"provider": "anthropic", "model": "claude-x"},
+                   "local": {"provider": "ollama", "model": "y"}},
+        "roles": {"author": "team", "judge": "team", "reference": "other", "agent": "local"}}))
+    monkeypatch.delenv("TEAM_VARIABLE", raising=False)
+    state, note = next_steps(run("doctor", "--runtime-config", "runtime.yaml"))["use_models"]
+    assert state == "missing" and "TEAM_VARIABLE is not set. These roles need it: author, judge." in note
+    assert "ANTHROPIC_API_KEY is not set. These roles need it: reference." in note
+    assert "agent" not in note and "OPENAI_API_KEY" not in note  # A local model needs no key, and the profile does not use this one.
+    monkeypatch.setenv("TEAM_VARIABLE", KEY)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", KEY)
+    state, note = next_steps(run("doctor", "--runtime-config", "runtime.yaml"))["use_models"]
+    assert state == "set_up" and "--probe" in note
+
+
+def test_doctor_checks_the_reader_that_papers_go_through(place, run):
+    """No stand-in here. The reader runs apart and does not see every package that this process can import."""
+    loads = any(subprocess.run([sys.executable, "-I", "-c", f"import {name}"], capture_output=True).returncode == 0 for name in ("pymupdf", "fitz"))
+    assert next_steps(run("doctor"))["read_papers"][0] == ("ready" if loads else "missing")
 
 
 def child(tmp_path, code, *, shell=""):

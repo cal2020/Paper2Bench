@@ -181,6 +181,13 @@ def output_folder(option, path, *, new=False):
 _OTHER_MODELS = re.compile(r"(?:llama|codellama|gemini|gemma|mistral|mixtral|qwen|deepseek|grok|command-r)", re.I)
 
 
+def _missing_key(model):
+    """The environment variable that a hosted model needs and that is not set, if there is one."""
+    from .llm import detect_provider
+    name = "ANTHROPIC_API_KEY" if detect_provider(model) == "anthropic" else "OPENAI_API_KEY"
+    return None if os.environ.get(name) else name
+
+
 def hosted_models(args):
     """Refuse a model that has nowhere to go before the paper is read or sent. A runtime profile checks its own."""
     from .llm import detect_provider
@@ -197,14 +204,19 @@ def hosted_models(args):
             raise ValueError(f"--{option.replace('_', '-')} is empty; give a model name")
         if provider != "anthropic" and ("/" in name or _OTHER_MODELS.match(name)):
             raise ValueError(f"{shown} is not an OpenAI or Anthropic model, and nothing else is set up; {advice}")
-        key = "ANTHROPIC_API_KEY" if provider == "anthropic" else "OPENAI_API_KEY"
-        if not os.environ.get(key):
+        key = _missing_key(name)
+        if key:
             raise ValueError(f"{shown} needs an API key; set {key}, or to use a local model, {advice}")
 
 
 def draft_is_clean(extras):
     """Whether a draft made with --ground passed its check, by the rule that check-draft uses. True without --ground."""
     return extras.get("grounding", {}).get("status", "clean") == "clean"
+
+
+def say_unchecked(command, instruction, how, drafts="the draft was"):
+    """Only --ground looks for results of the paper in what the tested agent reads. Say so when it was not used."""
+    print(f"paper2bench {command}: {drafts} not compared with the paper, so {instruction} may give away a result. {how}", file=sys.stderr)
 
 
 def progress_on_stderr():
@@ -227,6 +239,39 @@ def _journal(args):
     return journal
 
 
+def _reads_papers():
+    """Start the reader that papers go through. It runs apart and does not see every package that this process sees."""
+    from .pdf_utils import PDFLimits, _parse_in_worker
+    try:
+        _parse_in_worker(b"", PDFLimits())
+    except Exception as error:  # Whatever is wrong is the answer. It must not stop the other checks.
+        if "rejected the input" not in str(error):  # An empty input is refused only once the library has loaded.
+            return {"state": "missing", "note": str(error)}
+    return {"state": "ready", "note": "The PDF library loads."}
+
+
+def _uses_models(context):
+    """Name the keys that are not set. Never calls a model, and never shows any part of a key."""
+    from .runtime_config import RuntimeConfigError
+    if context is None:
+        missing = _missing_key("gpt-4o")
+        if not missing:
+            return {"state": "set_up", "note": "OPENAI_API_KEY is set for the default model, gpt-4o. The model was not called."}
+        other = ("For a local model, pass --runtime-config (see examples/runtime.local.yaml)." if _missing_key("claude-")
+                 else "ANTHROPIC_API_KEY is set, so you can name a claude model with --model.")
+        return {"state": "missing", "note": f"The default model, gpt-4o, needs {missing}, which is not set. {other}"}
+    missing = {}
+    for role in sorted(context.config.roles):
+        ref = context.resolve(role)
+        try:
+            context.credential(ref)
+        except RuntimeConfigError:
+            missing.setdefault(ref.credential_ref or f"{ref.provider.upper()}_API_KEY", []).append(role)
+    if missing:
+        return {"state": "missing", "note": " ".join(f"{name} is not set. These roles need it: {', '.join(roles)}." for name, roles in missing.items())}
+    return {"state": "set_up", "note": "Every role in the profile has a model and any key it needs. Add --probe to call one."}
+
+
 def doctor(args):
     from . import __version__
     from .runtime_config import get_context
@@ -235,7 +280,9 @@ def doctor(args):
     if not args.probe and (args.role or args.probe_output is not None or args.allow_cloud):
         raise ValueError("--role, --probe-output and --allow-cloud are only used together with --probe")
     result = {"version": __version__, "status": "configuration_valid", "model_calls": 0,
-              "model_endpoint_health": "not_probed", "offline_enforcement": "not_attested"}
+              "model_endpoint_health": "not_probed", "offline_enforcement": "not_attested",
+              "next_steps": {"read_papers": _reads_papers(), "use_models": _uses_models(context),
+                             "isolated_runs": {"state": "not_checked", "note": "Not checked. Add --execution to check Docker or the worker."}}}
     if context:
         for role in context.config.roles:
             context.resolve(role)
@@ -245,6 +292,7 @@ def doctor(args):
     if args.execution:
         from .executor_factory import build_executor
         result["execution"] = build_executor(image=args.execution_image).preflight()
+        result["next_steps"]["isolated_runs"] = {"state": "ready", "note": "The worker answered."}
     if args.probe:
         if context is None:
             raise ValueError("Live probes require an explicit bounded runtime profile; pass one with --runtime-config")
@@ -254,6 +302,8 @@ def doctor(args):
         result["certification"] = certify_runtime(context.config, roles=args.role,
             output_path=args.probe_output, probe_max_tokens=args.max_probe_tokens, allow_cloud=args.allow_cloud)
         result.update(model_calls=result["certification"]["model_calls"], model_endpoint_health=result["certification"]["status"])
+        passed = result["certification"]["status"] == "passed"
+        result["next_steps"]["use_models"] = {"state": "ready" if passed else "failed", "note": "See certification for what the probe found."}
     _print(result)
     if args.probe:
         return 0 if result["certification"]["status"] == "passed" else 1
@@ -311,6 +361,8 @@ def resume(args):
     with progress_on_stderr():
         report = run(args.run, runs_dir=args.runs_dir)
     _print(report)
+    if report.get("scope") == "authoring_artifact_generation" and "grounding" not in report["extras"]:
+        say_unchecked("resume", report["instruction_path"], "To check it, draft it again with run --ground.")
     return 0 if report["pass"] and draft_is_clean(report.get("extras", {})) else 1
 
 

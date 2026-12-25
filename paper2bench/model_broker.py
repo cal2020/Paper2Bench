@@ -26,6 +26,8 @@ _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 _RECEIPT = re.compile(r"[a-f0-9]{64}\.json")
 _CORE_LIMITS = {"requests", "input_tokens", "output_tokens"}
 _MAX_RECEIPT_BYTES = 16 * 1024 * 1024
+# The provider raises these only after it has read a whole reply.
+_ANSWERED = {"truncated", "refusal"}
 
 
 class ModelBrokerError(ValueError):
@@ -285,6 +287,14 @@ class ModelBroker:
                     # request was refused here and no model has seen it.
                     path.unlink()
                     return self._public_error(request, code)
+                if isinstance(error, ProviderError) and code in _ANSWERED:
+                    # The outcome is known: a reply came back, but not a usable one.
+                    # It is kept like any reply, so the request is not sent again.
+                    result = self._public_error(request, code)
+                    result["request_dispatched"] = True
+                    intent.update(state="completed", response=result, response_sha256=_hash(result), finished_at=time.time())
+                    atomic_json(path, intent)
+                    return result
                 # Even an error with a nominally known HTTP status may have billed
                 # work. Keep its intent unresolved and never replay automatically.
                 intent.update(state="unknown", error_code=code, finished_at=time.time())

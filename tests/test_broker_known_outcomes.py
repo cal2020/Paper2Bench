@@ -79,3 +79,28 @@ def test_offline_verifier_of_the_operator_also_decides_about_target_models(tmp_p
             report = broker(tmp_path).process(workspace)
     assert set(checked) == {"subject-model"}
     assert len(calls) == int(accepted) and report["status"] == ("complete" if accepted else "partial")
+
+
+@pytest.mark.parametrize("code", ["truncated", "refusal"])
+def test_reply_that_was_received_but_is_not_usable_is_a_known_outcome(tmp_path, monkeypatch, code):
+    """The model answered: a reply cut at max_tokens leaves nothing to reconcile."""
+    workspace = tmp_path / "workspace"
+    batch(workspace, max_tokens=8)
+    calls = []
+    monkeypatch.setattr(model_broker, "chat", fake_chat(calls, error=ProviderError(code, "safe")))
+    with active(tmp_path) as (_, journal, run_id):
+        limits = {"max_tokens_per_request": 8, "max_total_output_tokens": 12}
+        first = broker(tmp_path, **limits).process(workspace)
+        answer = answers(workspace)[0]
+        second = broker(tmp_path, **limits).process(workspace)
+        repeated = answers(workspace)[0]
+        batch(workspace, identifier="trial_2", max_tokens=8)
+        broker(tmp_path, **limits).process(workspace)
+        assert journal.get(run_id)["budget"]["reserved"]["experiments.requests"] == 1
+    assert first["unknown_outcomes"] == second["unknown_outcomes"] == 0
+    assert first["model_calls"] == 1 and second["model_calls"] == 0
+    assert answer["status"] == "blocked" and answer["error_code"] == code and answer["request_dispatched"] is True
+    assert "content" not in answer
+    # The same request is not sent again, and its whole output allowance stays used.
+    assert len(calls) == 1 and repeated["error_code"] == code and repeated["cache_hit"] is True
+    assert answers(workspace)[0]["error_code"] == "broker_output_token_limit"

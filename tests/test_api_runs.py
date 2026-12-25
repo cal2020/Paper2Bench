@@ -106,6 +106,9 @@ def test_a_faithful_extraction_is_saved_exactly_as_written(author):
 
 
 @pytest.mark.parametrize("reply", ["research_question: \"unclosed\ndatasets: [", "Sorry, I cannot do that.",
+                                   # Neither the manifest nor the run record can hold these two.
+                                   yaml.safe_dump(CONFIG) + "budget_per_model: .inf\n",
+                                   yaml.safe_dump(CONFIG) + "note: !!set {a, b}\n",
                                    yaml.safe_dump({**CONFIG, "datasets": "a shape that cannot be rendered"})])
 def test_an_unusable_extraction_can_be_resumed(author, monkeypatch, reply):
     render = instruction_generator.render_instruction

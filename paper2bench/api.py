@@ -178,6 +178,7 @@ def _run(
         paper_type = classification.get("type", "llm_evaluation")
 
     # Stage 2: extract task config YAML (validator runs inside on HF loaders).
+    from .bundles import canonical_json, public_config
     config_path = tasks_dir / "task_config.yaml"
 
     def validated_extraction():
@@ -195,8 +196,11 @@ def _run(
             # that is missing or changed must not send the agent after another question.
             kept = {**_dates_as_text(data), "task_id": task_id, "paper_type": paper_type,
                     "research_question": research_question}
-            # Rendering is the next step; a section of the wrong shape must fail here, where a resume asks again.
+            # The instruction, the manifest and the run record are made from this later. What
+            # they cannot take must fail here, where a resume asks the model again.
             instruction_generator.render_instruction(kept)
+            public_config(kept)
+            canonical_json(kept)
         except (yaml.YAMLError, ValueError, TypeError, AttributeError, KeyError) as error:
             config_path.write_text(value, encoding="utf-8")
             raise ValueError(f"The model's task_config.yaml cannot be used ({type(error).__name__}: {error}). "

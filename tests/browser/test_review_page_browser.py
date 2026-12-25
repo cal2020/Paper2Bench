@@ -320,6 +320,15 @@ def test_the_bar_at_the_bottom_never_covers_what_has_the_focus(show):
             assert not covered, (height, page.evaluate("document.activeElement.textContent"))
 
 
+def test_the_page_gives_the_command_for_the_next_check(show):
+    import shlex
+    from paper2bench.cli import build_parser
+    command = show(review()).locator("#next code").inner_text()
+    args = build_parser().parse_args(shlex.split(command)[1:])
+    assert command.startswith("paper2bench ") and (args.command, args.task, args.html, args.output) == ("check-draft", "TASK_FOLDER", "check.html", "check.json")
+    assert show(review(only=("warning",))).locator("#next code").count() == 0       # Nothing has to change, so nothing has to run.
+
+
 def test_a_paper_that_was_only_partly_read_has_no_full_count(show):
     document = dict(review(only=()), status="inconclusive", inconclusive_because=["extraction_incomplete"])
     words = show(document).locator("#next").inner_text()

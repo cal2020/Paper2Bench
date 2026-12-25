@@ -379,6 +379,8 @@ function head() {
   if (still.length === 1) $("quiet").replaceChildren(el("a", { href: address(still[0].id) }, el("bdi", null, taskName(still[0]))), ` is working, but it had recorded nothing for ${span(silence(still[0]))} when this snapshot was made. It may be stuck.`);
   else if (still.length) $("quiet").replaceChildren(el("a", { href: "#state=working" }, plural(still.length, "working run")), " had recorded nothing for over an hour when this snapshot was made. They may be stuck.");
   $("made-when").textContent = snapshotText();
+  const at = folder(), nearby = total && !/^'?[~\/]/.test(at);       /* A name that is not written out in full is only found from one place. */
+  $("made-where").hidden = !nearby; if (nearby) $("made-where").replaceChildren("The commands on this page work in the folder where ", el("bdi", null, spelled(at)), " is.");
   if (total) $("made-how").replaceChildren(commandBox("Make a new snapshot", renew()));   /* The empty page lists it as its last step. */
   setInterval(() => { $("made-when").textContent = snapshotText(); }, 30000);
 }
@@ -675,7 +677,7 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
   <div id="list" hidden>
     <div class="lead">
       <div><h1 id="answer" tabindex="-1">Reading the runs</h1><ul class="tally" id="tally" role="list"></ul><p class="quiet" id="partial" hidden></p><p class="quiet" id="quiet" hidden></p></div>
-      <div class="made"><p id="made-when"></p><div id="made-how"></div></div>
+      <div class="made"><p id="made-when"></p><div id="made-how"></div><p class="muted small" id="made-where" hidden></p></div>
     </div>
     <section class="block" id="needs" aria-labelledby="needs-title" hidden>
       <h2 id="needs-title">What needs you</h2>

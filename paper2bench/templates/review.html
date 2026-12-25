@@ -19,7 +19,7 @@ html { scroll-padding-bottom: 6rem; }      /* The bar at the bottom must not cov
 .subject { max-width: 44rem; padding-top: 0.6rem; color: var(--muted); } .subject b, .subject span { display: block; } .subject b { color: var(--fg); font-weight: 600; }
 #answer { max-width: 24ch; margin-top: 1.5rem; font-size: clamp(1.875rem, 1.3rem + 2.5vw, 3.125rem); line-height: 1.12; }
 #answer span { display: block; }
-#next { max-width: 40rem; margin-top: 0.9rem; }
+#next { max-width: 40rem; margin-top: 0.9rem; } #next code { display: block; margin-top: 0.5rem; color: var(--muted); }
 .work { padding-bottom: 4rem; }
 #findings { margin-top: 1.75rem; }
 .work > * { min-width: 0; }
@@ -852,6 +852,7 @@ bdi { unicode-bidi: isolate; }
   const parts = sentence.split('. ');                                 // Each sentence of the answer on its own line.
   byId('answer').replaceChildren(...parts.flatMap((part, index) => (index < parts.length - 1 ? [h('span', null, `${part}.`), ' '] : [h('span', null, part)])));
   byId('next').textContent = following.filter(Boolean).join(' ');
+  if (things.some((thing) => thing.group === GROUPS[0])) byId('next').append(h('code', null, 'paper2bench check-draft --task TASK_FOLDER --html check.html -o check.json'));
   const main = byId('findings'), supported = list(review.support), traced = supported.filter((item) => list(item.evidence).length).length;
   if (findings.length) {
     const button = (name, label, count) => h('button', { type: 'button', 'data-filter': name, 'aria-pressed': String(name === 'all'), click: () => setFilter(name) }, `${label} `, h('b', null, String(count)));

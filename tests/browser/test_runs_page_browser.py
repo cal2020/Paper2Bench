@@ -188,6 +188,18 @@ def test_a_page_with_only_some_of_the_runs_says_so(show):
     assert show(make_document(make_run(1))).locator("#partial").is_hidden()
 
 
+@pytest.mark.parametrize("folder, said", [("runs", True), ("'my runs'", True), ("work/runs", True), ("../runs", True), ("/data/runs", False), ("~/runs", False), ("~/'my runs'", False), ("'/data/my runs'", False)])
+def test_the_page_says_where_its_commands_work(show, folder, said):
+    """A folder that is not written out in full is only found from the right place."""
+    document = make_document(make_run(1, "failed"))
+    for item in document["runs"][0]["commands"]:
+        item["command"] = item["command"].replace("--runs-dir runs", f"--runs-dir {folder}")
+    note = show(document).locator("#made-where")
+    assert note.is_visible() == said
+    if said:
+        assert note.inner_text() == f"The commands on this page work in the folder where {folder} is."
+
+
 def test_the_command_for_a_new_snapshot_uses_the_folder_of_the_run_commands(show):
     run = make_run(1)
     run["commands"][0]["command"] = f"paper2bench status --run {ident(1)} --runs-dir ~/'my bench'/runs"

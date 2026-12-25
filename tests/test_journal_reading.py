@@ -105,6 +105,10 @@ def unwritable():
 def read_as_other_user(folder, code):
     """Folder permissions do not stop root, so root reads as an ordinary user here."""
     options = {"user": 65534, "group": 65534} if os.geteuid() == 0 else {}
+    try:
+        subprocess.run([sys.executable, "-c", ""], cwd="/", check=True, **options)
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("Only root can run this interpreter")
     source = tempfile.mkdtemp(prefix="p2b-source-")
     try:
         os.chmod(source, 0o755)

@@ -239,6 +239,9 @@ def lex(text):
             values = [literal]
             if power:
                 values = [_decimal(groups["body"], exponent + power), literal]
+            counted = None if percent else _COUNTED_IN.match(clean, start + len(groups["sign"] or "") + len(groups["body"]))
+            if counted:
+                values = [_decimal(groups["body"], 9 if counted[1] == "G" else 6 if counted[1] == "M" else 3)]
             number(start, end, values, percent=percent, negative=bool(groups["sign"]), suffix=suffix)
         elif groups["latex"] is not None:
             name = match.group("latex")[1:].lower()
@@ -255,7 +258,7 @@ def lex(text):
             _word(tokens, text, start, end)
         elif kind == "punct":
             tokens.append(Token("punct", start, end, text[start:end], norm=clean[start:end]))
-    return Reading(text, _join_subscripts(_read_spans(_join_number_words(_join_square_root(tokens), text), text), clean))
+    return Reading(text, _join_subscripts(_read_spans(_join_number_words(_read_parts_per(_join_square_root(tokens), text), text), text), clean))
 
 
 def _word(tokens, text, start, end):
@@ -288,27 +291,90 @@ def _join_square_root(tokens):
 
 
 def _join_number_words(tokens, text):
-    """Read "thirty-five" as 35 and "two hundred" as 200."""
-    result = []
-    for token in tokens:
-        previous = result[-1] if result else None
-        hyphen = previous is not None and previous.norm == "-" and len(result) > 1
-        anchor = result[-2] if hyphen else previous
-        if token.spelled and anchor is not None and anchor.spelled and token.start - anchor.end <= 2:
-            left, right = int(anchor.readings[0]), int(token.readings[0])
-            if 20 <= left <= 90 and left % 10 == 0 and 1 <= right <= 9:
-                value = left + right
-            elif right in {100, 1000, 10 ** 6, 10 ** 9} and 1 <= left <= 999 and left != 100 or left == 100 and right >= 1000:
-                value = left * right
-            else:
-                result.append(token)
-                continue
-            del result[-2 if hyphen else -1:]
-            result.append(Token("number", anchor.start, token.end, text[anchor.start:token.end], norm=str(value), spelled=True,
+    """Read "thirty-five" as 35, "a hundred and four" as 104 and "half a million" as 500,000."""
+    result, index = [], 0
+    while index < len(tokens):
+        value, stop = _spelled_number(tokens, text, index)
+        if stop > index + 1:
+            first, last = tokens[index], tokens[stop - 1]
+            result.append(Token("number", first.start, last.end, text[first.start:last.end], norm=str(value), spelled=True,
                                 readings=(Decimal(value).normalize() + 0,)))
         else:
-            result.append(token)
+            result.append(tokens[index])
+        index = max(stop, index + 1)
     return result
+
+
+# Without "second": a "thirty-second epoch" lasts 30 seconds.
+_ORDINALS = {"first": 1, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9}
+
+
+def _spelled_number(tokens, text, start):
+    """The value of the number written in words from ``start`` on, and the token after it."""
+    def word(index):
+        """The number word at ``index`` if it follows the one before it directly, else 0."""
+        if index >= len(tokens) or not tokens[index].spelled or index > start and tokens[index].start - tokens[index - 1].end > 2:
+            return 0
+        return int(tokens[index].readings[0])
+
+    def says(index, *words):
+        return [token.norm for token in tokens[index:index + len(words)] if token.kind == "word"] == list(words)
+
+    index = start
+    if tokens[start].kind == "word" and tokens[start].norm in {"a", "an", "half"}:
+        if tokens[start].norm == "half":
+            index += 2 if says(start + 1, "a") else 1
+            return (Decimal(word(index)) / 2, index + 1) if word(index) >= 100 else (0, start)
+        if word(start + 1) < 100:
+            return 0, start
+        index += 1
+    elif not word(start):
+        return 0, start
+    total, group, scale = 0, 1 if index > start else 0, 10 ** 12
+    while True:
+        value = word(index)
+        if value >= 1000 and (group or index == start) and value < scale:
+            total, group, scale = total + max(group, 1) * value, 0, value
+        elif value == 100 and (1 <= group <= 99 or index == start):
+            group = max(group, 1) * 100
+        elif 20 <= value <= 90 and group % 100 == 0 or 1 <= value <= 19 and (group % 100 == 0 or value <= 9 and group % 100 >= 20 and group % 10 == 0):
+            group += value
+        else:
+            break
+        index += 1
+        if (total or group >= 100) and group % 100 == 0 and says(index, "and") and 1 <= word(index + 1) < 100:
+            # "a hundred and four" is one number, "one hundred and two hundred" are two.
+            after = index + 2 + (word(index + 1) >= 20 and 1 <= word(index + 2) <= 9)
+            if word(after) < 100 or word(after) >= 1000 and 100 <= group and word(after) < scale:
+                index += 1
+    if index == start + 1 and not tokens[start].spelled or index == start:
+        return 0, start
+    if group % 100 >= 20 and group % 10 == 0 and index < len(tokens) and tokens[index].norm in _ORDINALS and text[tokens[index - 1].end:tokens[index].start] == "-":
+        return total + group + _ORDINALS[tokens[index].norm], index + 1
+    if not total and group < 100 and says(index, "and", "a", "half"):
+        scale = word(index + 3) if word(index + 3) >= 100 else 1
+        return (group + Decimal("0.5")) * scale, index + 3 + (scale > 1)
+    return total + group, index
+
+
+def _read_parts_per(tokens, text):
+    """Read "parts per million" as the unit ppm, not as the number 1,000,000."""
+    result, index = [], 0
+    while index < len(tokens):
+        part, per, scale = (tokens[index:index + 3] + [None] * 3)[:3]
+        if scale is not None and part.norm in {"part", "parts"} and per.norm == "per" and scale.norm in _PARTS_PER:
+            result.append(Token("word", part.start, scale.end, text[part.start:scale.end], norm=_PARTS_PER[scale.norm]))
+            index += 3
+        else:
+            result.append(tokens[index])
+            index += 1
+    return result
+
+
+_PARTS_PER = {"million": "ppm", "billion": "ppb", "thousand": "parts-per-thousand", "hundred": "parts-per-hundred"}
+# "kops" counts thousands of operations; "km" is a unit of its own.
+_COUNTED_IN = re.compile(r"\s?([kKMG])(?:i?ops?|req(?:uest)?s?|[rqt]ps|tok(?:en)?s?|txns?|msgs?|messages?|events?|rows?|records?|samples?|flops?|"
+                         r"steps?|params?|parameters?|reads?|writes?|queries|transactions?)\b")
 
 
 def _read_spans(tokens, text):
@@ -331,7 +397,7 @@ def _read_spans(tokens, text):
     return result
 
 
-_SPANS = {"minute", "hour", "day", "week"}
+_SPANS = {"minute", "hour", "day", "week", "ppm", "ppb"}
 
 
 def _join_subscripts(tokens, clean):
@@ -504,7 +570,7 @@ _UNITS = {name: unit for unit, names in {
     "ev": "ev", "mev": "mev", "kj": "kj", "kcal": "kcal", "hz": "hz hertz", "khz": "khz", "mhz": "mhz", "ghz": "ghz",
     "pa": "pa", "kpa": "kpa", "mpa": "mpa", "gpa": "gpa", "kelvin": "k kelvin", "celsius": "°c celsius",
     "kw": "kw kilowatt kilowatts", "mw": "mw megawatt megawatts", "gw": "gw gigawatt gigawatts",
-    "kwh": "kwh kilowatt-hour kilowatt-hours", "mwh": "mwh megawatt-hour megawatt-hours", "gwh": "gwh",
+    "ppm": "ppm", "ppb": "ppb", "kwh": "kwh kilowatt-hour kilowatt-hours", "mwh": "mwh megawatt-hour megawatt-hours", "gwh": "gwh",
     "gram": "g gram grams", "kg": "kg kilogram kilograms", "mg": "mg milligram milligrams"}.items() for name in names.split()}
 _SHORT_UNITS = frozenset({"s", "h", "g", "k", "us", "pa"})
 _MOLAR = {"M": "molar", "mM": "millimolar", "µM": "micromolar", "μM": "micromolar", "uM": "micromolar", "nM": "nanomolar",
@@ -521,7 +587,7 @@ _EXACT = {unit: (family, Decimal(size)) for family, sizes in {
     "length": {"nm": 1, "um": 10 ** 3, "mm": 10 ** 6, "cm": 10 ** 7, "km": 10 ** 12},
     "mass": {"mg": 1, "gram": 10 ** 3, "kg": 10 ** 6}, "frequency": {"hz": 1, "khz": 10 ** 3, "mhz": 10 ** 6, "ghz": 10 ** 9},
     "pressure": {"pa": 1, "kpa": 10 ** 3, "mpa": 10 ** 6, "gpa": 10 ** 9}, "power": {"kw": 1, "mw": 10 ** 3, "gw": 10 ** 6},
-    "energy": {"kwh": 1, "mwh": 10 ** 3, "gwh": 10 ** 6},
+    "energy": {"kwh": 1, "mwh": 10 ** 3, "gwh": 10 ** 6}, "share": {"ppb": 1, "ppm": 10 ** 3},
     "amount": {"picomolar": 1, "nanomolar": 10 ** 3, "micromolar": 10 ** 6, "millimolar": 10 ** 9, "molar": 10 ** 12}}.items()
     for unit, size in sizes.items()}
 
@@ -574,7 +640,7 @@ def unit_of(tokens, index):
         return _MOLAR.get(joined) or _UNITS.get(joined.casefold())
     if following.text in _MOLAR:
         return _MOLAR[following.text]
-    name = following.text.casefold().rstrip(".")
+    name = following.norm if following.norm in {"ppm", "ppb"} else following.text.casefold().rstrip(".")
     if name in _SHORT_UNITS and (following.kind != "word" or following.text not in {"s", "h", "g", "K", "us", "Pa"}):
         return None
     return _UNITS.get(name)
@@ -930,6 +996,28 @@ def function_calls(text):
         if name:
             found.add((name, match.group(2).casefold()))
     found.update(("sqrt", match.group(1).casefold()) for match in re.finditer(r"√\s?\(?([A-Za-z])\b", text))
+    return found
+
+
+_FRACTIONS = {"half": "0.5", "quarter": "0.25", "fifth": "0.2", "tenth": "0.1"}
+_PART = re.compile(r"\b(?:(half)|(?:a|one)[ -](quarter|fifth|tenth))\s+(?:of|are|is|were|was)\b", re.I)
+_HALVES = re.compile(r"\b(half)\s[^.;]{1,80}?\band\s+half\b", re.I)
+_EVEN = re.compile(r"\b(?:(?:even|equal) (?:split|shares|parts|proportions)|(?:split|divided|shared|assigned|allocated) (?:evenly|equally)|"
+                   r"(?:evenly|equally) (?:split|divided|shared|assigned|allocated))\b", re.I)
+_AMONG = re.compile(r"\s+(?:between|among|across|into|to)\s+(?:the\s+|all\s+)?(\w+)")
+
+
+def shares(text):
+    """Shares a passage gives in words, as (start, end, value): "half of them", "an even split of A and B", "divided equally among four"."""
+    found = [(match.start(), match.end(), Decimal(_FRACTIONS[(match[1] or match[match.lastindex]).lower()]))
+             for pattern in (_PART, _HALVES) for match in pattern.finditer(text)]
+    for match in _EVEN.finditer(text):
+        tail = text[match.end():match.end() + 60]
+        among = _AMONG.match(tail)
+        word = among[1].lower() if among else ""
+        count = int(word) if word.isdecimal() and len(word) < 4 else _NUMBER_WORDS.get(word, 0) or 2 * bool(re.match(r"[^.;,]{1,50}?\band\b", tail))
+        if count > 1 and 100 % count == 0:                              # A third has no exact percentage.
+            found.append((match.start(), match.end(), Decimal(1) / count))
     return found
 
 

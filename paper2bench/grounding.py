@@ -21,10 +21,10 @@ import yaml
 
 from .bundles import canonical_json, public_config
 from .evidence import EvidenceError, sha256, validate_index
-from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, converted, denies, forbidden,
+from .source_facts import (EVERYDAY, Token, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, converted, denies, forbidden,
                            drops_only, exchanged, expand_acronyms, function_calls, functions, intervals, is_negated, is_parameter, lex,
                            limit_of, locator_labels, locators, metric_names, opposite_wording, proper_names, rival_unit,
-                           rounds_to, same_filter, same_length_text, same_value, swapped_order, swapped_values, term, unit_label, unit_of)
+                           rounds_to, same_filter, same_length_text, same_value, shares, swapped_order, swapped_values, term, unit_label, unit_of)
 
 GROUNDING_PROTOCOL = "draft-grounding/v1"
 MAX_DRAFT_CHARS = 256 * 1024
@@ -48,6 +48,9 @@ _OWN_PARTS = frozenset(term(word) for word in ("experiment", "task", "step", "ph
                                                 "baseline", "plot", "file", "column", "figure", "table", "section",
                                                 "comparison", "variant", "method", "metric")) | {"rq"}
 _MADE_UP = frozenset(term(word) for word in ("synthetic", "simulated", "generated", "artificial", "toy", "random", "custom"))
+# Words for the form of some data or of a tool. They name no particular one: "benchmark traces", "store statistics".
+_FORMS = frozenset(term(word) for word in """benchmark trace log logger record recording statistic measurement observation reading archive file table
+ counter harness suite script tool toolkit software package library program""".split())
 _ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|figs?|eqs?|vs|al|approx|no|sec|tab|cf|resp|alg|def|thm|etc)\.$", re.I)
 _SOFTWARE = frozenset(term(word) for word in ("python", "cuda", "pytorch", "numpy", "ubuntu", "scipy", "java", "release",
                                               "sklearn", "pandas", "jax", "tensorflow", "utf", "sha"))
@@ -174,6 +177,7 @@ class SourceView:
         headings = {match.end(1) for match in re.finditer(r"(?m)^[ \t]*([0-9]{1,2}(?:\.[0-9]{1,2}){0,3})\.?[ \t]+[A-Z][^\n.]{2,80}$",
                                                           same_length_text(text))}
         tokens = [token for token in tokens if token.kind != "number" or token.end not in headings]
+        stated_shares = shares(same_length_text(text))
         groups, current = [], []
         for position, token in enumerate(tokens):
             current.append(position)
@@ -194,6 +198,13 @@ class SourceView:
             number = len(self.sentences)
             start, end = members[0].start, members[-1].end
             self.sentences.append((page, start, end, frozenset(terms), self._section(page, start)))
+            for low, high, value in stated_shares:
+                if start <= low < end:
+                    at = next(position for position in group if tokens[position].end > low)
+                    near = content_terms(tokens[max(group[0], at - 18):min(group[-1] + 1, at + 19)])
+                    self.by_value.setdefault(value, []).append(len(self.occurrences))
+                    self.occurrences.append(_Occurrence(Token("number", low, high, text[low:high], readings=(value,), spelled=True),
+                                                        frozenset(), frozenset(near), page, number))
             for position in group:
                 if tokens[position].kind != "number":
                     continue
@@ -807,7 +818,7 @@ class _Audit:
             self.note(holder, name, "stated", evidence)
             return
         tokens = lex(name).tokens
-        words = content_terms(tokens) - _MADE_UP
+        words = content_terms(tokens) - _MADE_UP - _FORMS
         missing = {item for item in words if item not in view.vocabulary and item not in view.compact}
         if not words:
             return
@@ -1326,7 +1337,7 @@ _VERDICT = {      # (has errors, has warnings)
     (True, False): "The errors block this draft.",
     (False, True): "Nothing blocks this draft, but it is not fully checked: many real mistakes only raise a warning. "
                    "Compare each one with the paper before you use the draft.",
-    (False, False): "Nothing was flagged. That does not show that the draft is right: the checker misses mistakes, most of them of wording."}
+    (False, False): "Nothing was flagged. That does not show that the draft is right: the checker misses many mistakes, most of them of wording."}
 _ERRORS_NOTE = "Kinds of finding that were right at least nine times out of ten when the checker was tried on new papers. Fix these first."
 _WARNINGS_NOTE = ("A person should decide. \"How sure\" counts how often the same kind of finding was right when the checker was tried "
                   "on new papers, and \"not known\" means it never came up there.")

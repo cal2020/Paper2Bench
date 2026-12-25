@@ -17,7 +17,7 @@ from paper2bench.evidence import index_text
 from paper2bench.grounding import TRACK_RECORD, GroundingError, SourceView, audit_draft, blocks, report_markdown
 from paper2bench.instruction_generator import render_instruction
 from paper2bench.source_facts import (acronyms, attachments, converted, cuts_number, denies, exchanged, forbidden, is_negated, lex, limit_of,
-                                      locators, opposite_wording, same_filter, stem, swapped_order, swapped_values, term, unit_of)
+                                      locators, opposite_wording, same_filter, shares, stem, swapped_order, swapped_values, term, unit_of)
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPER = """--- Page 1 ---
@@ -313,7 +313,15 @@ def test_messages_read_as_sentences():
     ("thirty-five days", ["35"]), ("two hundred trees", ["200"]), ("GPT-4 and CIFAR-10", []), ("1. First step", []),
     ("version 1.2.3", []), ("28k samples", ["28000"]), ("see [−1, 1]", ["1", "1"]), ("x_1 = 7", ["7"]), ("β 1 = 0.9", ["0.9"]),
     ("one million cycles", ["1000000"]), ("2 thousand steps", ["2000"]), ("two hundred thousand rows", ["200000"]), ("256x256 px", ["256", "256"]),
-    ("3x104", ["30000"]), ("every half hour", ["0.5"]), ("half an hour", ["0.5"]), ("an hour", ["1"]), ("a second person", [])])
+    ("3x104", ["30000"]), ("every half hour", ["0.5"]), ("half an hour", ["0.5"]), ("an hour", ["1"]), ("a second person", []),
+    ("a hundred and four speakers", ["104"]), ("two hundred and fifty-six units", ["256"]), ("one thousand two hundred rows", ["1200"]),
+    ("two hundred and fifty thousand", ["250000"]), ("a hundred thousand rows", ["100000"]), ("half a million rows", ["500000"]),
+    ("two and a half million", ["2500000"]), ("three and a half hours", ["3.5"]), ("every thirty-fifth cycle", ["35"]), ("thirty-second epochs", ["30"]),
+    # Two numbers joined by "and" stay two numbers.
+    ("between one hundred and two hundred", ["100", "200"]), ("one thousand and two thousand", ["1000", "2000"]), ("forty and fifty", ["40", "50"]),
+    ("a hundred trees and four forests", ["100", "4"]),
+    ("120 kops/s", ["120000"]), ("1.2 Mreq/s", ["1200000"]), ("5ktokens", ["5000"]), ("120 km", ["120"]), ("20 Kelvin", ["20"]),
+    ("under a part per million", ["1"]), ("5 parts per billion", ["5"]), ("12 cases per hundred thousand", ["12", "100000"])])
 def test_numbers_are_read_as_a_person_would(text, expected):
     assert [token.readings[0] for token in lex(text).tokens if token.kind == "number"] == [Decimal(value) for value in expected]
 
@@ -376,6 +384,46 @@ def test_the_same_quantity_in_another_unit_is_supported(index):
 def test_large_spelled_numbers_are_checked_like_digits(index):
     found = flagged(audit(index, plan=PLAN + "- Wait thirty-seven days, then stop after two million rounds.\n- Use three folders.\n"))
     assert [item["message"].split(".")[0] for item in found] == ["The paper never states thirty-seven", "The paper never states two million"]
+
+
+READING = """Methods
+The corpus has 104 speakers. Requests to the store arrive at 120,000 operations per second; half of them are reads and half are updates.
+Water in the glovebox stays below 1 ppm. A tenth of the tokens is coded twice. Patients are divided equally among four arms.
+"""
+
+
+@pytest.mark.parametrize(("right", "wrong"), [
+    ("Take a hundred and four speakers from the corpus.", "Take a hundred and forty speakers from the corpus."),
+    ("Requests arrive at the store at 120 kops/s.", "Requests arrive at the store at 140 kops/s."),
+    ("Requests arrive at the store at 120k operations per second.", "Requests arrive at the store at 120 operations per second."),
+    ("Requests: 50% reads, 50% updates.", "Requests: 60% reads, 40% updates."),
+    ("Water in the glovebox: under a part per million.", "Water in the glovebox: under 50 parts per million."),
+    ("Water in the glovebox: under 1,000 ppb.", "Water in the glovebox: under 1 ppb."),
+    ("Code 10% of the tokens twice.", "Code 15% of the tokens twice."),
+    ("Assign 25% of the patients to each of the arms.", "Assign 35% of the patients to each of the arms.")])
+def test_a_value_written_another_way_is_read_and_a_wrong_one_is_still_flagged(right, wrong):
+    paper = index_text(READING)
+    for plan, expected in ((right, False), (wrong, True)):
+        found = flagged(audit_draft(paper, [], config={"task_id": "t", "research_question": "q"}, plan=f"- {plan}\n"))
+        assert bool(found) == expected, (plan, [item["message"] for item in found])
+
+
+def test_shares_given_in_words():
+    for text, value in (("half of them are reads", "0.5"), ("half reads and half updates", "0.5"), ("a tenth of the tokens", "0.1"),
+                        ("an even split of reads and updates", "0.5"), ("divided equally among four arms", "0.25"), ("split evenly between the 5 sites", "0.2")):
+        assert {share for _, _, share in shares(text)} == {Decimal(value)}, text
+    # No number of parts, no exact percentage, or no share at all.
+    for text in ("split evenly across participants", "divided equally among three arms", "equal parts of sand, silt and clay", "the second half", "half an hour"):
+        assert not shares(text), text
+
+
+def test_ordinary_words_in_a_name_claim_nothing_but_real_names_are_checked(index):
+    def names(*sources):
+        config = dict(CONFIG, data_sources=[{"name": name, "source": "unknown", "description": "x"} for name in sources],
+                      analytical_tools=["Benchmark harness"])
+        return {item["subject"] for item in flagged(audit(index, config=config))}
+    assert names("Benchmark traces", "Training logs", "WidgetNet statistics") == set()
+    assert names("Shakespeare traces", "WMT22 benchmark", "Survey responses") == {"Shakespeare traces", "WMT22 benchmark", "Survey responses"}
 
 
 def test_the_rest_of_a_stated_share_is_supported():
@@ -498,7 +546,8 @@ HOSTILE = [
     "ratio of a " * 8000, "not " * 20000, "same " * 15000, "\\beta_" * 12000, "**" * 30000, "| " * 30000, "0" * 60000,
     "REQ-1, " * 9000, "[REQ-" + "1" * 50000, "`" * 60000, "\u200b" * 60000, "Table " * 12000, "a-" * 30000,
     "12% 88% " * 8000, "the household by school " * 3000, "add x and subtract y " * 4000, "before a after b " * 5000,
-    "Swahili and English " * 5000, "leave a b c d e f " * 5000]
+    "Swahili and English " * 5000, "leave a b c d e f " * 5000, "a hundred and four " * 4000, "one hundred and " * 5000, "half a half and half of " * 3000,
+    "split equally among " * 4000, "1 kops a part per million " * 3000]
 
 
 @pytest.mark.parametrize("number", range(len(HOSTILE)))

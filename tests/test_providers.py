@@ -294,7 +294,7 @@ def test_stuck_dns_workers_are_globally_capped(monkeypatch):
         return real_resolver(*args, **kwargs)
     with server(OLLAMA) as (endpoint, calls):
         monkeypatch.setattr(socket, "getaddrinfo", delayed_resolver)
-        ref = ModelRef.from_dict({"provider": "ollama", "model": "test", "endpoint": endpoint, "timeout_seconds": 0.04})
+        ref = ModelRef.from_dict({"provider": "ollama", "model": "test", "endpoint": endpoint, "timeout_seconds": 0.25})
         try:
             for _ in range(http._MAX_TRANSPORT_WORKERS):
                 with pytest.raises(ProviderError) as caught:

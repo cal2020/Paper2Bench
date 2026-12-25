@@ -6,6 +6,7 @@ answer, not a 3-paragraph summary of every finding in the paper.
 from typing import Optional
 
 from .llm import chat
+from .tree_parser import without_reasoning
 
 
 _POLISH_CONCLUSION_PROMPT = """\
@@ -66,7 +67,9 @@ def polish_conclusion(
             temperature=0.0,
             api_key=api_key,
         )
-        polished = response.content.strip().strip('"').strip()
+        polished = without_reasoning(response.content).strip()
+        if polished[:1] == polished[-1:] == '"' and polished.count('"') == 2:  # Around the whole answer, not a word of it.
+            polished = polished[1:-1].strip()
         if not polished or len(polished) > 1500:
             return raw_conclusion
         return polished

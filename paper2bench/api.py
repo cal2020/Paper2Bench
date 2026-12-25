@@ -19,6 +19,8 @@ build instruction_gt.txt. Optionally verifies (claim-F1 or LLM-judge).
 
 from __future__ import annotations
 
+import datetime
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -28,8 +30,9 @@ from contextlib import nullcontext
 
 import yaml
 
+from . import instruction_generator
 from .instruction_generator import extract_yaml_from_pdf, render_instruction
-from .paper_classifier import classify_paper
+from .paper_classifier import PAPER_TYPES, classify_paper
 from .plan_generator import build_instruction_gt, generate_supplementary_plan
 from .tree_parser import parse_paper_to_tree
 
@@ -55,7 +58,23 @@ class BenchmarkResult:
 
 def _slugify(name: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9]+", "_", name).strip("_").lower()
-    return s or "task"
+    if s and len(s) <= 80:
+        return s
+    # Too long for a task ID, or nothing left of a name in another script. The
+    # hash keeps such names apart, so one paper does not replace another's files.
+    return (s[:71].rstrip("_") or "task") + "_" + hashlib.sha256(name.encode("utf-8", "surrogateescape")).hexdigest()[:8]
+
+
+def _dates_as_text(value):
+    """YAML reads a bare 2024-05-01 as a date, which the JSON records of a run cannot hold.
+
+    A bare 5 as the name of a field is a number, which they cannot sort among other names.
+    """
+    if isinstance(value, dict):
+        return {str(key): _dates_as_text(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_dates_as_text(item) for item in value]
+    return value.isoformat() if isinstance(value, datetime.date) else value
 
 
 def _run(
@@ -77,6 +96,7 @@ def _run(
     execution_options=None,
     checkpoint=None,
     verification_data_dir=None,
+    grounding=None,
 ) -> BenchmarkResult:
     """Run the full Paper2Bench pipeline on a local PDF.
 
@@ -135,6 +155,18 @@ def _run(
     tasks_dir.mkdir(parents=True, exist_ok=True)
     stage = checkpoint.run_stage if checkpoint is not None else lambda name, operation: operation()
 
+    # Optional: read quote-grounded requirements before any drafting starts.
+    index = extraction = None
+    if grounding is not None:
+        from . import grounded_authoring
+        from .evidence import index_paper
+        index = index_paper(pdf_path)
+        extraction = (grounded_authoring.reviewed_requirements(grounding.requirements) if grounding.requirements
+                      else stage("requirements", lambda: grounded_authoring.extract(index, grounding, model=model, api_key=api_key,
+                                                                                     drafting_calls=4 if paper_type is None else 3)))
+        from .grounding import checked_requirements
+        extraction = dict(extraction, requirements=checked_requirements(extraction["requirements"], index))
+
     # Stage 1: parse the problem tree.
     tree = stage("parse", lambda: parse_paper_to_tree(str(pdf_path), model=model, api_key=api_key))
     tree_path = trees_dir / f"{task_id}_tree.json"
@@ -149,30 +181,47 @@ def _run(
         paper_type = classification.get("type", "llm_evaluation")
 
     # Stage 2: extract task config YAML (validator runs inside on HF loaders).
+    from .bundles import canonical_json, public_config
+    from .generation import DraftFiles
+    config_path = tasks_dir / "task_config.yaml"
+    draft_files = DraftFiles(tasks_dir, checkpoint)
+
     def validated_extraction():
-        value = extract_yaml_from_pdf(str(pdf_path), research_question=research_question,
-            task_id=task_id, model=model, api_key=api_key, tree_json_path=str(tree_path),
-            paper_type=paper_type, validate_hf_loaders=validate_hf_loaders)
-        if not isinstance(yaml.safe_load(value), dict):
-            raise ValueError("Extracted YAML requires a mapping before its stage can complete")
-        return value
+        try:
+            value = extract_yaml_from_pdf(str(pdf_path), research_question=research_question,
+                task_id=task_id, model=model, api_key=api_key, tree_json_path=str(tree_path),
+                paper_type=paper_type, validate_hf_loaders=validate_hf_loaders)
+        except yaml.YAMLError as error:  # A local-only run reads the text inside this call.
+            raise ValueError(f"The model's task_config.yaml is not valid YAML ({error})") from error
+        try:
+            data = yaml.safe_load(value)
+            if not isinstance(data, dict):
+                raise ValueError("it is not a mapping")
+            # The model copies these three from the prompt. The run decides them, so a copy
+            # that is missing or changed must not send the agent after another question.
+            kept = {**_dates_as_text(data), "task_id": task_id, "paper_type": paper_type,
+                    "research_question": research_question}
+            # The instruction, the manifest and the run record are made from this later. What
+            # they cannot take must fail here, where a resume asks the model again.
+            instruction_generator.render_instruction(kept)
+            public_config(kept)
+            canonical_json(kept)
+        except (yaml.YAMLError, ValueError, TypeError, AttributeError, KeyError) as error:
+            saved = draft_files.write_unusable(value)
+            raise ValueError(f"The model's task_config.yaml cannot be used ({type(error).__name__}: {error}). "
+                             f"Its text is saved in {saved}") from error
+        return value if kept == data else yaml.safe_dump(kept, sort_keys=False, allow_unicode=True)
 
     yaml_content = stage("extract", validated_extraction)
-    config_path = tasks_dir / "task_config.yaml"
-    config_path.write_text(yaml_content, encoding="utf-8")
-
+    draft_files.write("task_config.yaml", yaml_content)
     config = yaml.safe_load(yaml_content)
-    if not isinstance(config, dict):
-        raise ValueError(
-            f"Extracted YAML did not parse to a dict; saved raw output to {config_path}"
-        )
 
     # Stage 3: render instruction.txt.
     instruction = stage("render", lambda: render_instruction(
         config, template_path=str(template) if template else None
     ))
     instruction_path = tasks_dir / "instruction.txt"
-    instruction_path.write_text(instruction, encoding="utf-8")
+    draft_files.write("instruction.txt", instruction)
 
     # Stage 4: supplementary plan and combine into instruction_gt.
     supplement = stage("plan", lambda: generate_supplementary_plan(
@@ -181,10 +230,40 @@ def _run(
         model=model,
         api_key=api_key,
         tree_json_path=str(tree_path),
+        **({"source_requirements": grounded_authoring.requirements_for_prompt(extraction["requirements"])} if grounding is not None else {}),
     ))
+    extras: dict[str, Any] = {}
+    if grounding is not None:
+        def render(value):
+            return render_instruction(value, template_path=str(template) if template else None)
+
+        grounded = grounded_authoring.ground_draft(
+            index, extraction, grounded_authoring.Draft(yaml_content, supplement), research_question=research_question,
+            render=render, options=grounding, model=model, api_key=api_key, stage=stage)
+        if grounded["draft"].config_text != yaml_content:
+            yaml_content = grounded["draft"].config_text
+            config = _dates_as_text(yaml.safe_load(yaml_content))
+            draft_files.write("task_config.yaml", yaml_content)
+            instruction = render(config)
+            draft_files.write("instruction.txt", instruction)
+        supplement = grounded_authoring.strip_tags(grounded["draft"].plan)
+
+        def same_list(path):
+            # A run also saves other fields with the list, so the file differs even when a corrected list was used as it is.
+            try:
+                return checked_requirements(grounded_authoring.reviewed_requirements(path)["requirements"], index) == extraction["requirements"]
+            except Exception:  # Not readable, or about another paper. Then it is certainly not the same.
+                return False
+
+        draft_files.before_replacing("grounding/requirements.json", same_list)
+        files = grounded_authoring.write_artifacts(tasks_dir / "grounding", index, extraction, grounded)
+        extras["grounding"] = grounded_authoring.summary(grounded, files)
     instruction_gt = build_instruction_gt(instruction, supplement)
     instruction_gt_path = tasks_dir / "instruction_gt.txt"
-    instruction_gt_path.write_text(instruction_gt, encoding="utf-8")
+    # A verdict left by an earlier run of this task is about the draft replaced here.
+    # Its own copy stays with that agent run as evaluation_report.json.
+    (tasks_dir / "verify_results.json").unlink(missing_ok=True)
+    draft_files.write("instruction_gt.txt", instruction_gt)
 
     # Stage 5 (optional): verify by running an agent against instruction_gt.
     verify_metrics: Optional[dict[str, Any]] = None
@@ -219,6 +298,7 @@ def _run(
         instruction_gt=instruction_gt,
         classification=classification,
         verify_metrics=verify_metrics,
+        extras=extras,
     )
 
 
@@ -230,17 +310,30 @@ def run(
     runtime_config=None, agent_model=None, eval_model=None, executor=None, execution_options=None,
     model_runs_dir="./runs",
     generation_run_id=None,
+    grounding=None,
 ) -> BenchmarkResult:
     """Generate compatible artifacts using explicit optional runtime role bindings.
 
     Verification preflights isolation before paid generation. Scientific readiness
     remains needs_review until a curator installs an appropriate protocol.
+
+    ``grounding=True`` (or a mapping of GroundingOptions fields) ties the draft to
+    exact quotes from the paper, checks it, and lets the author model repair flagged
+    lines a bounded number of times. A draft with remaining errors is ``blocked``.
     """
+    from .grounded_authoring import GroundingOptions
+    grounding = GroundingOptions.parse(grounding)
     from .runtime_config import get_context, load_runtime_config
     from .bundles import digest, write_draft_manifest, atomic_bytes, canonical_json, _read_regular_file
     from .generation import GenerationCheckpoint, pipeline_identity, task_output_lock, read_verification_data
-    if runtime_config is not None and (agent_model is not None or eval_model is not None):
-        raise ValueError("With a runtime profile, configure agent/judge role models in that profile")
+    if runtime_config is not None and (model != "gpt-4o" or agent_model is not None or eval_model is not None):
+        raise ValueError("With a runtime profile, set the author, agent and judge models in that profile")
+    if paper_type is not None and paper_type not in PAPER_TYPES:
+        raise ValueError(f"paper_type must be one of {PAPER_TYPES}, got {paper_type!r}")
+    if verify:
+        from .verify import EVAL_MODES, admit_execution_options
+        if eval_mode not in EVAL_MODES:
+            raise ValueError(f"eval_mode must be one of {EVAL_MODES}, got {eval_mode!r}")
     from .model_runs import durable_runtime_scope
     pdf_path = Path(pdf).resolve()
     if not pdf_path.is_file() or pdf_path.stat().st_size > 32 * 1024 * 1024:
@@ -254,7 +347,12 @@ def run(
         raise ValueError("task_id must be a normalized identifier, not a path")
     template_bytes = _read_regular_file(Path(template), 8 * 1024 * 1024) if template else None
     if template_bytes is not None:
-        template_bytes.decode("utf-8")
+        try:
+            template_bytes.decode("utf-8").format(research_question="", models_section="", datasets_section="",
+                                                  budget_per_model=1000, constraints_section="")
+        except (AttributeError, IndexError, KeyError, ValueError) as error:
+            raise ValueError(f"Template cannot be filled in ({type(error).__name__}: {error}). Use only the documented "
+                             "placeholders, and write a literal brace as {{ or }}") from error
     data_bytes = read_verification_data(Path(output_dir) / "tasks" / effective_task_id / "data") if verify else None
     data_identity = {name: digest(raw) for name, raw in data_bytes.items()} if data_bytes is not None else None
     resolved_config = load_runtime_config(runtime_config) if runtime_config is not None else None
@@ -266,6 +364,12 @@ def run(
             "verify": verify, "eval_mode": eval_mode, "execution_options": execution_options,
             "verification_data": data_identity,
             "pipeline_sha256": pipeline_identity(), "runtime": resolved_config.to_dict() if resolved_config else None}
+    if grounding is not None:
+        plan["grounding"] = grounding.identity()
+    if verify and executor is not None:
+        # The image decides which libraries the agent's code finds; a resume must use the same one.
+        from .executor_factory import executor_selection
+        plan["executor"] = executor_selection(executor)
     if generation_run_id and resolved_config is None:
         raise ValueError("Generation resume requires the original explicit runtime profile")
     scope = durable_runtime_scope(resolved_config, api_key=api_key, runs_dir=model_runs_dir,
@@ -275,6 +379,10 @@ def run(
             for role in context.config.roles:
                 context.resolve(role)
         if verify:
+            admit_execution_options(execution_options)
+            if context:
+                for role in ("agent", "reference", "judge"):  # A role without a model would only fail after drafting.
+                    context.resolve(role)
             from .executor_factory import build_executor
             image = context.config.execution.get("image", "python:3.11-slim") if context else "python:3.11-slim"
             executor = executor or build_executor(image=image)
@@ -312,11 +420,13 @@ def run(
             if actual_data is None or {name: digest(raw) for name, raw in actual_data.items()} != data_identity:
                 raise ValueError("Immutable verification data snapshot identity changed")
         result = _run(pdf=snapshot, research_question=research_question, paper_type=paper_type,
-                      api_key=api_key, output_dir=output_dir, task_id=effective_task_id, model=model,
+                      # A receipt is also read from other folders, so it holds full paths.
+                      api_key=api_key, output_dir=plan["output_dir"] if checkpoint else output_dir,
+                      task_id=effective_task_id, model=model,
                       template=template_snapshot, validate_hf_loaders=validate_hf_loaders, verify=verify,
                       eval_mode=eval_mode, agent_model=agent_model, eval_model=eval_model,
                       executor=executor, execution_options=execution_options, checkpoint=checkpoint,
-                      verification_data_dir=data_snapshot)
+                      verification_data_dir=data_snapshot, grounding=grounding)
         result.pdf_path = pdf_path
         result.extras["source_snapshot"] = str(snapshot)
         if template_snapshot is not None:
@@ -326,9 +436,10 @@ def run(
             result.extras["verification_data_sha256"] = data_identity
         candidate = write_draft_manifest(result.config_path.parent,
                         dict(result.config, task_id=result.task_id, research_question=research_question),
-                        source={"paper_sha256": plan["paper_sha256"]})
+                        source={"paper_sha256": plan["paper_sha256"]},
+                        readiness=result.extras.get("grounding", {}).get("readiness", "needs_review"))
         result.extras["task_manifest_path"] = str(candidate)
-        result.extras["readiness"] = "needs_review"
+        result.extras["readiness"] = result.extras.get("grounding", {}).get("readiness", "needs_review")
         if context:
             result.extras["runtime"] = context.config.to_dict()
             result.extras["model_budget"] = context.ledger.snapshot()
@@ -344,13 +455,13 @@ def run(
         return result
 
 
-def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, api_key=None):
+def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, api_key=None, executor=None):
     from .journal import RunJournal, JournalError
     from .generation import GenerationCheckpoint, pipeline_identity, task_output_lock, read_verification_data
     from .bundles import digest, _read_regular_file
     from .runtime_config import load_runtime_config
-    journal = RunJournal(model_runs_dir)
-    run_record = journal.get(run_id)
+    # Reading only: opening a mistyped folder for writing would make a journal there.
+    run_record = RunJournal(model_runs_dir, read_only=True).get(run_id)
     plan = run_record["spec"].get("generation")
     if run_record["spec"].get("kind") != "authoring" or not isinstance(plan, dict):
         raise JournalError("Run has no generation checkpoint")
@@ -371,6 +482,7 @@ def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, a
     with task_output_lock(Path(plan["output_dir"]) / "tasks" / plan["task_id"]):
         # The output lock also covers live controllers between model calls. A
         # settled budget alone cannot distinguish that interval from a crash.
+        journal = RunJournal(model_runs_dir)
         run_record = journal.get(run_id)
         if run_record["state"] in {"cancelled", "cancellation_requested"}:
             raise JournalError("Cancelled authoring cannot resume")
@@ -389,9 +501,14 @@ def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, a
                 completed[key] = Path(completed[key])
             completed["extras"]["cache_semantics"] = "historical_artifact_reuse"
             return BenchmarkResult(**completed)
+    if executor is None and plan.get("executor") is not None:
+        from .executor_factory import build_executor
+        from .runtime_config import runtime_scope
+        with runtime_scope(plan["runtime"]):  # The profile's policy still decides which workers are allowed.
+            executor = build_executor(selection=plan["executor"])
     return globals()["run"](pdf=plan["pdf"], research_question=plan["research_question"],
         paper_type=plan["paper_type"], model=plan["model"], task_id=plan["task_id"],
         output_dir=plan["output_dir"], template=plan["template"], validate_hf_loaders=plan["validate_hf_loaders"],
         verify=plan["verify"], eval_mode=plan["eval_mode"], execution_options=plan["execution_options"],
         runtime_config=runtime_config or plan["runtime"], api_key=api_key,
-        model_runs_dir=model_runs_dir, generation_run_id=run_id)
+        model_runs_dir=model_runs_dir, generation_run_id=run_id, grounding=plan.get("grounding"), executor=executor)

@@ -6,6 +6,9 @@ fresh model trial. An interrupted/unsaved external call is not blindly repeated.
 from __future__ import annotations
 
 import re
+import shutil
+import sys
+import tempfile
 import time
 import os
 from contextlib import contextmanager
@@ -38,6 +41,74 @@ def task_output_lock(path):
         os.close(fd)
 
 
+class DraftFiles:
+    """The files of a task that a person may edit. A run keeps the earlier ones before it replaces any of them.
+
+    They are copied together into a new numbered folder and never moved, so a run that stops
+    at any point leaves every earlier file either in its place or in that folder.
+    """
+    NAMES = ("task_config.yaml", "instruction.txt", "instruction_gt.txt", "grounding/requirements.json")
+
+    def __init__(self, folder, checkpoint=None):
+        self.folder = Path(folder)
+        # What this run wrote or already kept is safe to replace, also after it was resumed.
+        self.record = checkpoint.root / "written.json" if checkpoint is not None else None
+        self.safe = {tuple(item) for item in read_json(self.record)} if self.record and self.record.exists() else set()
+
+    def _remember(self, files):
+        self.safe.update((name, digest(raw)) for name, raw in files.items())
+        if self.record:
+            atomic_json(self.record, sorted(self.safe))
+
+    def _would_lose(self, name, raw):
+        path = self.folder / name
+        if not path.exists():
+            return False
+        found = path.read_bytes()
+        return found != raw and (name, digest(found)) not in self.safe
+
+    def _keep(self):
+        files = {name: (self.folder / name).read_bytes() for name in self.NAMES if (self.folder / name).exists()}
+        earlier = self.folder / "earlier"
+        new = not earlier.exists()
+        earlier.mkdir(exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=".new-", dir=earlier))
+        try:
+            for name, raw in files.items():
+                atomic_bytes(staging / name, raw)
+            number = 1 + max((int(path.name) for path in earlier.iterdir() if path.name.isdecimal()), default=0)
+            os.rename(staging, earlier / str(number))
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            if new:
+                earlier.rmdir()
+            raise
+        self._remember(files)
+        print(f"[kept] The earlier {', '.join(files)} are in {earlier / str(number)}", file=sys.stderr)
+
+    def write(self, name, text):
+        raw = text.encode("utf-8")
+        if self._would_lose(name, raw):
+            self._keep()
+        self._remember({name: raw})  # First, so that a stop right after the write does not make it look like an earlier file.
+        (self.folder / name).write_text(text, encoding="utf-8")
+
+    def before_replacing(self, name, same):
+        """Keep the earlier files before something else replaces this one, unless ``same(path)`` finds its content unchanged."""
+        path = self.folder / name
+        if path.exists() and (name, digest(path.read_bytes())) not in self.safe and not same(path):
+            self._keep()
+
+    def write_unusable(self, text):
+        """Save a configuration that cannot be used, beside an earlier one instead of over it."""
+        if self._would_lose("task_config.yaml", text.encode("utf-8")):
+            path = self.folder / "task_config.unusable.yaml"
+            path.write_text(text, encoding="utf-8")
+            return path
+        self.write("task_config.yaml", text)
+        return self.folder / "task_config.yaml"
+
+
 def pipeline_identity():
     root = Path(__file__).parent
     identities = {path.relative_to(root).as_posix(): digest(path.read_bytes())
@@ -68,7 +139,7 @@ def read_verification_data(root):
             continue
         relative = path.relative_to(root)
         if any(part.startswith(".") or part.lower() in _RESTRICTED_NAMES for part in relative.parts):
-            raise GenerationCheckpointError("Restricted verification data path")
+            raise GenerationCheckpointError(f"Restricted verification data path: {relative.as_posix()}")
         if len(files) >= MAX_DATA_FILES:
             raise GenerationCheckpointError("Verification data file count exceeds its bound")
         raw = read_artifact(root, relative.as_posix(), limit=max(1, MAX_DATA_BYTES - total))
@@ -130,6 +201,16 @@ class GenerationCheckpoint:
                         or digest(canonical_json(receipt)) != stage.get("sha256")):
                     raise GenerationCheckpointError("Completed stage integrity check failed")
 
+    def unknown_stages(self):
+        return [name for name, stage in self.state["stages"].items() if stage["state"] in {"running", "unknown"}]
+
+    def repeat_unknown_stages(self):
+        """A person decided that these stages may run again. Their requests count as used."""
+        for name in self.unknown_stages():
+            self.state["stages"][name].update(state="failed", decided_by="person")
+        self.state["state"] = "failed"
+        self._save()
+
     def run_stage(self, name, operation):
         if not re.fullmatch(r"[a-z_]{1,48}", name):
             raise GenerationCheckpointError("Invalid stage name")
@@ -152,15 +233,16 @@ class GenerationCheckpoint:
         self._save()  # Dispatch intent is durable first.
         try:
             result = operation()
+            raw = canonical_json({"value": result})  # A result that cannot be saved is a known failure too.
         except BaseException as error:
-            known_validation = isinstance(error, ValueError) and not getattr(error, "outcome_unknown", False)
-            self.state["stages"][name].update(state="failed" if known_validation else "unknown",
+            # A provider error says itself whether the call may have gone through: a rate
+            # limit did not, a timeout may have. Otherwise only our own checks are certain.
+            unknown = getattr(error, "outcome_unknown", not isinstance(error, ValueError))
+            self.state["stages"][name].update(state="unknown" if unknown else "failed",
                                                 error_type=type(error).__name__)
-            self.state["state"] = "failed" if known_validation else "reconciling"
+            self.state["state"] = "reconciling" if unknown else "failed"
             self._save()
             raise
-        record = {"value": result}
-        raw = canonical_json(record)
         if len(raw) > MAX_STAGE_BYTES:
             self.state["stages"][name]["state"] = "unknown"
             self._save()
@@ -199,6 +281,9 @@ class GenerationCheckpoint:
             for name in manifest["files"]:
                 path = safe_file(candidate.parent, name)
                 artifacts[str(path.resolve())] = digest(path.read_bytes())
+        for name in (extras.get("grounding") or {}).get("files", {}).values():
+            from .bundles import _read_regular_file
+            artifacts[str(Path(name).resolve())] = digest(_read_regular_file(Path(name), 32 * 1024 * 1024))
         source_snapshot = extras.get("source_snapshot")
         if source_snapshot:
             source = Path(source_snapshot)

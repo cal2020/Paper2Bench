@@ -42,6 +42,10 @@ empirical agreement and transfer distinct. A faithful contradictory result can
 pass fidelity/execution and fail agreement. A transfer task uses its changed
 protocol, so a reversed source-paper effect is not automatically incorrect.
 
+Numbers in a protocol mean what is written. With a reference of 0.8 and a
+tolerance of 0.02, results of 0.78 and 0.82 both agree, and three runs of 0.7, 0.8
+and 0.9 reach a threshold of 0.8.
+
 Absolute/relative tolerances are point-agreement rules. Interval equivalence
 requires a prespecified bounded range and an independence assumption; its
 Hoeffding interval must fit wholly inside the declared equivalence margin.

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 from pydantic import Field, StrictFloat, StrictInt, model_validator
 
-from .evaluation import evaluate
+from .evaluation import evaluate, settle_tie
 from .models import SHA256, Dataset, FrozenModel, Predictions, canonical_bytes, digest
 
 if TYPE_CHECKING:
@@ -24,6 +24,18 @@ if TYPE_CHECKING:
 
 MAX_BOOTSTRAP_DRAWS = 20_000_000
 _ROLES = ("candidate", "baseline")
+# Replay refuses a study that does not say this. Keep an older text valid there when it changes.
+STUDY_LIMITATIONS = (
+    "Seeds are passed to Python input; actual seed consumption and independent fits are unverified.",
+    "The builtin centroid algorithm is deterministic; repeated seeds do not add stochastic evidence.",
+    "The crossed percentile bootstrap assumes exchangeable seed pairs and independent test cases.",
+    "Seed sensitivity is conditional on the supplied training data and implementation.",
+    "Clustered cases, dataset resampling, tuning selection, and sequential testing are unsupported.",
+    "Small seed sets and percentile intervals can be unstable or degenerate.",
+    "All failed, exhausted, cancelled, or incomplete trials block the primary numerical verdict.",
+    "Resource differences and unknown monetary costs prevent an automatic efficiency claim.",
+    "Numerical superiority does not establish causality, implementation fidelity, or paper reproduction.",
+)
 
 
 class InvalidStudy(ValueError):
@@ -211,8 +223,8 @@ def _assessment(dataset, plan, originals, records):
             distribution.append(total / (seeds * cases))
         distribution.sort()
     tail = (1 - plan.study.confidence) / 2
-    lower = _percentile(distribution, tail)
-    upper = _percentile(distribution, 1 - tail)
+    lower = settle_tie(_percentile(distribution, tail), plan.study.minimum_effect)
+    upper = settle_tie(_percentile(distribution, 1 - tail), plan.study.minimum_effect)
     minimum_met = cases >= plan.study.min_test_examples and seeds >= 2
     if not minimum_met:
         verdict = "inconclusive"
@@ -371,16 +383,6 @@ def run_study(engine: Engine, plan_hash: str, key: str) -> dict:
         },
         "implementation_fidelity": "unverified",
         "protocol_fidelity": "unverified",
-        "limitations": [
-            "Seeds are passed to Python input; actual seed consumption and independent fits are unverified.",
-            "The builtin centroid algorithm is deterministic; repeated seeds do not add stochastic evidence.",
-            "The crossed percentile bootstrap assumes exchangeable seed pairs and independent test cases.",
-            "Seed sensitivity is conditional on the supplied training data and implementation.",
-            "Clustered cases, dataset resampling, tuning selection, and sequential testing are unsupported.",
-            "Small seed sets and percentile intervals can be unstable or degenerate.",
-            "All failed, exhausted, cancelled, or incomplete trials block the primary numerical verdict.",
-            "Resource differences and unknown monetary costs prevent an automatic efficiency claim.",
-            "Numerical superiority does not establish causality, implementation fidelity, or paper reproduction.",
-        ],
+        "limitations": list(STUDY_LIMITATIONS),
     }
     return {**result, "result_hash": engine.artifacts.put_json(result)}

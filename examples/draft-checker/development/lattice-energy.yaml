@@ -1,0 +1,142 @@
+id: lattice-energy
+synthetic: true
+research_question: "Can a small graph network predict formation energy from crystal structure better than a composition-only forest?"
+source: |
+  --- Page 1 ---
+  LatticeNet: Message Passing for Formation Energies
+
+  Abstract
+  We introduce LatticeNet, a graph network that reads a crystal as atoms joined by bonds.
+
+  I. INTRODUCTION
+  Predicting stability from structure would shorten materials screening [3, 7].
+
+  II. METHOD
+  Every crystal becomes a graph whose nodes are atoms. Two atoms are joined when they are
+  closer than 8 Å, keeping the 12 nearest neighbors. Node vectors have 64 entries and are up-
+  dated by three gated convolution layers (Eq. (4)). A mean over all atoms gives the crystal
+  vector, which passes through one hidden layer with 128 units and a softplus activation.
+  We train with the Adam optimizer, a learning rate of 0.01, batch size 256 and weight decay
+  0, for at most 30 epochs, and keep the weights with the lowest validation error.
+  --- Page 2 ---
+  III. DATA
+  We take 28,046 crystals from the Orebody Project and split them 60/20/20 into training,
+  validation and test sets, grouping polymorphs of one composition in the same split.
+  The baseline is a random forest with 500 trees on 145 composition descriptors.
+
+  IV. RESULTS
+  Mean absolute error (MAE) in eV per atom is our metric, averaged over five random splits.
+  LatticeNet reaches 0.039 eV/atom, against 0.112 eV/atom for the forest (Table II).
+  Performance saturates beyond 10^4 training crystals, see Fig. 3. Table I lists hyperparameters.
+  y = W h + b                                                                  (4)
+requirements:
+  - {id: cutoff, kind: hyperparameter, critical: true, text: "Join atoms closer than 8 Å and keep the 12 nearest neighbors", quote: "Two atoms are joined when they are\ncloser than 8 Å, keeping the 12 nearest neighbors."}
+  - {id: layers, kind: method, critical: true, text: "Update 64-entry node vectors with three gated convolution layers", quote: "Node vectors have 64 entries and are up-\ndated by three gated convolution layers"}
+  - {id: pooling, kind: method, critical: true, text: "Average over all atoms to get the crystal vector", quote: "A mean over all atoms gives the crystal\nvector"}
+  - {id: head, kind: method, critical: true, text: "Use one hidden layer with 128 units and a softplus activation", quote: "one hidden layer with 128 units and a softplus activation"}
+  - {id: training, kind: hyperparameter, critical: true, text: "Train with Adam at learning rate 0.01, batch size 256 and weight decay 0", quote: "We train with the Adam optimizer, a learning rate of 0.01, batch size 256 and weight decay\n0"}
+  - {id: stopping, kind: method, critical: true, text: "Train at most 30 epochs and keep the weights with the lowest validation error", quote: "for at most 30 epochs, and keep the weights with the lowest validation error."}
+  - {id: split, kind: dataset, critical: true, text: "Split 28,046 crystals 60/20/20 into training, validation and test sets", quote: "We take 28,046 crystals from the Orebody Project and split them 60/20/20 into training,\nvalidation and test sets"}
+  - {id: grouping, kind: constraint, critical: true, text: "Group polymorphs of one composition in the same split", quote: "grouping polymorphs of one composition in the same split"}
+  - {id: forest, kind: method, critical: true, text: "The baseline is a random forest with 500 trees on 145 composition descriptors", quote: "The baseline is a random forest with 500 trees on 145 composition descriptors."}
+  - {id: mae, kind: metric, critical: true, text: "Report mean absolute error in eV per atom averaged over five random splits", quote: "Mean absolute error (MAE) in eV per atom is our metric, averaged over five random splits."}
+  - {id: gain, kind: result, critical: true, text: "LatticeNet reaches 0.039 eV/atom against 0.112 for the forest", quote: "LatticeNet reaches 0.039 eV/atom, against 0.112 eV/atom for the forest"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: lattice_energy
+      paper_type: novel_architecture
+      research_question: "Can a small graph network predict formation energy from crystal structure better than a composition-only forest?"
+      proposed_method:
+        name: LatticeNet
+        summary: A message-passing graph network that treats a crystal as atoms connected by bonds and pools atom vectors into one crystal vector.
+        key_components:
+          - Neighbor graph built with a distance cutoff
+          - Gated convolution layers that update atom vectors
+          - Mean pooling over atoms
+          - A small fully connected head with a softplus activation
+      baselines: ["Random forest on composition descriptors"]
+      reference_implementation: [PyTorch]
+      datasets:
+        - name: Orebody Project
+          source: unknown
+          description: 28,046 crystals with structures and formation energies.
+      compute_hint: single GPU
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Task 1: Formation energy regression**
+         - **Procedure**: Build a graph per crystal: connect atoms within 8 Å and keep the 12 closest neighbors.
+         - Use 64-dimensional node vectors and 3 gated convolution layers, defined in Eq. 4.
+         - Average the node vectors over all atoms, then apply one hidden layer of 128 units with softplus.
+         - Optimizer: Adam, lr = 0.01, batch size = 256, weight decay = 0. Stop after 30 epochs at most and restore the weights with the best validation error.
+         - Split the 28046 crystals 60% / 20% / 20% into train, validation and test. Keep polymorphs that share a composition in the same split.
+         - **Correspondence**: Table II, Fig. 3.
+
+      2. **Task 2: Baseline**
+         - Fit a random forest (500 trees) on 145 composition descriptors using the same splits.
+
+      ## Evaluation Details
+
+      - **Metric**: MAE in eV/atom on the test set.
+      - **Aggregation**: average over 5 random splits.
+
+      ## Implementation Notes
+
+      - Hyperparameters are listed in Table I.
+  - name: faithful-with-assumptions
+    config: *config
+    plan: |
+      ## Experimental Design
+
+      ### Regression experiment
+      Represent each crystal as a graph. Two atoms share an edge if they lie closer than 8 Å; retain only the 12 nearest neighbours of each atom. Atom vectors have length 64 and pass through three gated convolutional layers. Pool by taking the mean across atoms, and feed the result to a single 128-unit hidden layer with a softplus nonlinearity.
+
+      | Setting | Value |
+      |---|---|
+      | Optimizer | Adam |
+      | Learning rate | 0.01 |
+      | Batch size | 256 |
+      | Weight decay | 0 |
+      | Epochs | at most 30, keep the lowest validation error |
+      | Random seed | 1234 [assumed: the paper does not state seeds] |
+
+      The Orebody Project set has 28,046 crystals, divided 60/20/20 for training, validation and testing. All polymorphs of a composition must land in one split.
+
+      ### Baseline
+      Random forest, 500 trees, 145 composition descriptors.
+
+      ## Evaluation Details
+      Report mean absolute error (eV per atom), averaged over five random splits.
+  - name: faithful-loose
+    config: *config
+    plan: |
+      ## Experimental Design
+
+      - Data: Orebody Project, 28046 crystals. 60% train, 20% validation, 20% test; polymorphs of one composition stay together in a single split.
+      - Graphs: atoms are nodes. Edges join atoms less than 8 Å apart, limited to the 12 nearest neighbors.
+      - Network: node vectors of size 64, three gated convolution layers, mean pooling over atoms, then a 128-unit hidden layer with softplus.
+      - Optimisation: Adam with learning rate 1e-2 and batches of 256, no weight decay, up to 30 epochs. Select the epoch with the lowest validation error.
+      - Baseline: random forest of 500 trees over 145 composition descriptors.
+
+      ## Evaluation Details
+
+      - Mean absolute error in eV per atom. Repeat for five random splits and average.
+      - Correspondence: Tables I and II.
+defects:
+  - {id: wrong-learning-rate, type: conflicting_value, about: training, replace: {plan: [["lr = 0.01", "lr = 0.001"]]}}
+  - {id: wrong-batch, type: conflicting_value, about: training, replace: {plan: [["batch size = 256", "batch size = 128"]]}}
+  - {id: wrong-cutoff, type: conflicting_value, about: cutoff, replace: {plan: [["within 8 Å and keep the 12 closest", "within 5 Å and keep the 16 closest"]]}}
+  - {id: sum-pooling, type: altered_method, about: pooling, replace: {plan: [["Average the node vectors over all atoms", "Sum the node vectors"]], config: [["proposed_method.key_components", ["Neighbor graph built with a distance cutoff", "Gated convolution layers that update atom vectors", "Sum pooling", "A small fully connected head with a softplus activation"]]]}}
+  - {id: leaky-split, type: omitted, about: grouping, replace: {plan: [[" Keep polymorphs that share a composition in the same split.", ""]]}}
+  - {id: missing-baseline, type: omitted, about: forest, replace: {plan: [["   - Fit a random forest (500 trees) on 145 composition descriptors using the same splits.\n", "   - Fit a linear regression using the same splits.\n"]], config: [["baselines", ["Linear regression"]]]}}
+  - {id: rmse-metric, type: altered_metric, about: mae, replace: {plan: [["- **Metric**: MAE in eV/atom on the test set.", "- **Metric**: R-squared on the test set."]]}}
+  - {id: invented-epochs, type: conflicting_value, about: stopping, replace: {plan: [["Stop after 30 epochs at most", "Train for 200 epochs"]]}}
+  - {id: invented-equation, type: wrong_reference, replace: {plan: [["defined in Eq. 4", "defined in Eq. 11"]]}}
+  - {id: invented-warmup, type: fabricated_value, replace: {plan: [["Stop after 30 epochs at most", "Warm up over 750 updates, stop after 30 epochs at most"]]}}
+  - {id: leaked-error, type: leaked_result, about: gain, replace: {config: [["datasets.0.description", "28,046 crystals; the reference model reaches 0.039 eV/atom against 0.112 for the forest."]]}}
+  - {id: swapped-widths, type: conflicting_value, replace: {plan: [["Use 64-dimensional node vectors", "Use 128-dimensional node vectors"], ["one hidden layer of 128 units", "one hidden layer of 64 units"]]}}
+  - {id: wrong-unit, type: reversed_meaning, about: cutoff, replace: {plan: [["connect atoms within 8 Å", "connect atoms within 8 nm"]]}}
+  - {id: test-selection, type: altered_method, about: stopping, replace: {plan: [["restore the weights with the best validation error", "keep the final weights"]]}}
+  - {id: wrong-forest, type: conflicting_value, about: forest, replace: {plan: [["(500 trees)", "(100 trees)"]]}}

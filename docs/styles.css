@@ -9,6 +9,7 @@
   --text-muted: #6b6b66;
   --text-faint: #9a9a92;
   --accent: #2563eb;
+  --on-accent: #ffffff;
   --accent-soft: #eef4ff;
   --code-bg: #f4f1e8;
   --tag-bg: #efece2;
@@ -29,6 +30,7 @@
     --text-muted: #a8a8a2;
     --text-faint: #6e6e68;
     --accent: #6c9eff;
+    --on-accent: #10182a;
     --accent-soft: #1e2738;
     --code-bg: #232328;
     --tag-bg: #2a2a30;
@@ -80,7 +82,7 @@ pre {
   margin: 0;
 }
 
-pre code { background: transparent; padding: 0; }
+pre code { background: transparent; padding: 0; font-size: inherit; }
 
 h1, h2, h3, h4 { font-weight: 600; letter-spacing: -0.01em; }
 
@@ -107,7 +109,10 @@ h1, h2, h3, h4 { font-weight: 600; letter-spacing: -0.01em; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 0;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  padding-bottom: 14px;
 }
 .nav-brand {
   font-weight: 600;
@@ -344,7 +349,7 @@ section .subtitle {
 .footer {
   padding: 32px 0 48px;
   font-size: 13px;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 .footer-inner {
   display: flex;
@@ -381,16 +386,26 @@ section .subtitle {
   font-size: 14px;
 }
 .example-header .rq-callout strong { color: var(--text); }
+.example-header .draft-note {
+  margin: 14px 0 0;
+  padding: 14px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  font-size: 14px;
+}
+.example-header .draft-note a { text-decoration: underline; }
 
+/* minmax(0, ...) keeps the long lines of the files from widening the page. */
 .example-body {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 320px minmax(0, 1fr);
   gap: 32px;
   padding: 32px 0;
 }
 @media (max-width: 820px) {
-  .example-body { grid-template-columns: 1fr; }
+  .example-body { grid-template-columns: minmax(0, 1fr); }
 }
+.tab-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .tree-rail {
   background: var(--surface);
@@ -409,16 +424,19 @@ section .subtitle {
 }
 .tree-rail .tree-label {
   font-family: var(--sans);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text-muted);
   margin-bottom: 12px;
 }
 .tree-rail .tree-line {
   white-space: pre-wrap;
   word-break: break-word;
+}
+@media (max-width: 820px) {
+  .tree-rail { position: static; max-height: none; } /* in one column it would cover the files */
 }
 
 .tabs {
@@ -474,7 +492,7 @@ section .subtitle {
 }
 .btn-primary {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .btn-primary:hover {

@@ -1,0 +1,110 @@
+id: translation
+synthetic: true
+research_question: "Do in-domain examples in the prompt improve translation of technical manuals?"
+source: |
+  --- Page 1 ---
+  Choosing Examples for Prompted Translation
+
+  Abstract
+  Prompted language models can translate when shown a few examples. We ask which examples help.
+
+  1 Introduction
+  Technical manuals reuse phrases, so nearby examples may carry terminology.
+
+  2 Method
+  2.1 Prompting
+  The prompt contains five example pairs followed by the source sentence. We compare three ways to
+  pick the examples: random pairs, pairs from the same manual, and nearest neighbors under BM25.
+  Examples never come from the test document. Outputs are generated with beam size 4 and at most
+  256 new tokens.
+  2.2 Models
+  We test Lingua-7B and Lingua-13B. The supervised baseline is a six-layer Transformer trained on
+  1.2 million sentence pairs.
+  --- Page 2 ---
+  3 Data
+  The ManualsMT corpus holds 48,000 aligned sentences from 310 manuals in German, Finnish and
+  Turkish, all translated from English. We hold out 30 manuals per language for testing. Sentences
+  longer than 120 words are removed.
+
+  4 Evaluation
+  We report chrF and COMET, computed on detokenized text. Terminology accuracy is the share of
+  glossary terms that appear in the output. Differences are tested with paired bootstrap resampling
+  using 1,000 samples and p < 0.05.
+
+  5 Results
+  Nearest-neighbor examples raise chrF from 48.2 to 53.9 for Lingua-13B (Table 2). Table 1 describes
+  the corpus. Figure 2 shows accuracy by language; Figure 1 shows the prompt.
+requirements:
+  - {id: shots, kind: hyperparameter, critical: true, text: "The prompt contains five example pairs followed by the source sentence", quote: "The prompt contains five example pairs followed by the source sentence."}
+  - {id: selection, kind: method, critical: true, text: "Compare random pairs, pairs from the same manual, and nearest neighbors under BM25", quote: "random pairs, pairs from the same manual, and nearest neighbors under BM25"}
+  - {id: no-overlap, kind: constraint, critical: true, text: "Examples never come from the test document", quote: "Examples never come from the test document."}
+  - {id: decoding, kind: hyperparameter, critical: true, text: "Generate with beam size 4 and at most 256 new tokens", quote: "Outputs are generated with beam size 4 and at most\n256 new tokens."}
+  - {id: baseline, kind: method, critical: true, text: "The supervised baseline is a six-layer Transformer trained on 1.2 million sentence pairs", quote: "The supervised baseline is a six-layer Transformer trained on\n1.2 million sentence pairs."}
+  - {id: corpus, kind: dataset, critical: true, text: "ManualsMT holds 48,000 aligned sentences in German, Finnish and Turkish translated from English", quote: "The ManualsMT corpus holds 48,000 aligned sentences from 310 manuals in German, Finnish and\nTurkish, all translated from English."}
+  - {id: holdout, kind: dataset, critical: true, text: "Hold out 30 manuals per language for testing", quote: "We hold out 30 manuals per language for testing."}
+  - {id: length-filter, kind: dataset, critical: true, text: "Remove sentences longer than 120 words", quote: "Sentences\nlonger than 120 words are removed."}
+  - {id: metrics, kind: metric, critical: true, text: "Report chrF and COMET on detokenized text", quote: "We report chrF and COMET, computed on detokenized text."}
+  - {id: terminology, kind: metric, critical: true, text: "Terminology accuracy is the share of glossary terms that appear in the output", quote: "Terminology accuracy is the share of\nglossary terms that appear in the output."}
+  - {id: significance, kind: metric, critical: true, text: "Test differences with paired bootstrap resampling using 1,000 samples and p < 0.05", quote: "Differences are tested with paired bootstrap resampling\nusing 1,000 samples and p < 0.05."}
+  - {id: gain, kind: result, critical: true, text: "Nearest-neighbor examples raise chrF from 48.2 to 53.9 for Lingua-13B", quote: "Nearest-neighbor examples raise chrF from 48.2 to 53.9 for Lingua-13B"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: translation
+      paper_type: llm_evaluation
+      research_question: "Do in-domain examples in the prompt improve translation of technical manuals?"
+      models:
+        api: []
+        huggingface: []
+      budget_per_model: 1000
+      datasets:
+        - name: ManualsMT
+          source: unknown
+          description: Aligned sentences from technical manuals, translated from English into German, Finnish and Turkish.
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Prompted translation with Lingua-7B and Lingua-13B**
+         - **Data**: ManualsMT, 48,000 aligned sentences (English into German, Finnish, Turkish). Remove sentences longer than 120 words. Hold out 30 manuals per language as the test set.
+         - **Prompt**: five example pairs, then the source sentence.
+         - **Example selection**: (a) random pairs, (b) pairs from the same manual, (c) nearest neighbors by BM25. Never take examples from the test document.
+         - **Decoding**: beam size 4, at most 256 new tokens.
+         - **Correspondence**: Table 2, Figure 2.
+
+      2. **Supervised baseline**
+         - Train a six-layer Transformer on 1.2 million sentence pairs.
+
+      ## Evaluation Details
+
+      - chrF and COMET on detokenized output.
+      - Terminology accuracy: share of glossary terms that appear in the output.
+      - Significance: paired bootstrap resampling, 1,000 samples, p < 0.05.
+  - name: faithful-reworded
+    config: *config
+    plan: |
+      ## Experimental Design
+      ### Corpus preparation
+      Use ManualsMT (48000 sentence pairs, English source, targets in German, Finnish and Turkish). Drop every sentence with more than 120 words. For each language, reserve 30 manuals for testing.
+
+      ### Translation by prompting
+      Give the model 5 demonstration pairs followed by the sentence to translate. Try three strategies for choosing the pairs: at random, from the same manual, or the nearest neighbors according to BM25. Do not draw examples from the document under test. Decode with a beam of 4 and stop after at most 256 new tokens. Run Lingua-7B and Lingua-13B.
+
+      ### Baseline
+      A supervised Transformer with 6 layers, trained on 1.2M sentence pairs.
+
+      ## Evaluation Details
+      Detokenize first, then compute chrF and COMET. Also compute terminology accuracy, the proportion of glossary terms found in the output. Use a paired bootstrap with 1000 resamples and call differences significant at p < 0.05.
+defects:
+  - {id: wrong-shots, type: conflicting_value, about: shots, replace: {plan: [["five example pairs, then the source sentence", "eight example pairs, then the source sentence"]]}}
+  - {id: wrong-beam, type: conflicting_value, about: decoding, replace: {plan: [["beam size 4,", "beam size 10,"]]}}
+  - {id: leaky-examples, type: reversed_meaning, about: no-overlap, replace: {plan: [["Never take examples from the test document.", "Prefer examples from the test document."]]}}
+  - {id: embedding-search, type: altered_method, about: selection, replace: {plan: [["(c) nearest neighbors by BM25", "(c) nearest neighbors by sentence embeddings"]]}}
+  - {id: bleu-metric, type: altered_metric, about: metrics, replace: {plan: [["- chrF and COMET on detokenized output.", "- BLEU on tokenized output."]]}}
+  - {id: short-filter, type: reversed_meaning, about: length-filter, replace: {plan: [["Remove sentences longer than 120 words.", "Remove sentences shorter than 120 words."]]}}
+  - {id: unpaired-test, type: reversed_meaning, about: significance, replace: {plan: [["paired bootstrap resampling, 1,000 samples", "unpaired bootstrap resampling, 1,000 samples"]]}}
+  - {id: missing-terminology, type: omitted, about: terminology, replace: {plan: [["- Terminology accuracy: share of glossary terms that appear in the output.\n", ""]]}}
+  - {id: invented-model, type: fabricated_name, replace: {config: [["models.api", ["gpt-4o"]]]}}
+  - {id: invented-corpus, type: fabricated_name, replace: {config: [["datasets.0.name", "WMT22"]]}}
+  - {id: wrong-language, type: fabricated_name, about: corpus, replace: {plan: [["(English into German, Finnish, Turkish)", "(English into German, French, Turkish)"]]}}
+  - {id: leaked-chrf, type: leaked_result, about: gain, replace: {config: [["datasets.0.description", "Technical manuals. Nearest-neighbor examples raise chrF from 48.2 to 53.9 for Lingua-13B."]]}}

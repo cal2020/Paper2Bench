@@ -1,0 +1,105 @@
+id: dawn-chorus
+synthetic: true
+research_question: "Can cheap audio recorders replace human observers in woodland bird counts?"
+source: |
+  --- Page 1 ---
+  Counting Birds with Cheap Recorders: A Woodland Comparison
+
+  Abstract
+  We ask whether automatic recorders find as many bird species as trained observers.
+
+  1. Study sites
+  We surveyed 36 woodland plots in Wales between 15 April and 10 June 2019. Plots were at least 500 m
+  apart. Plots within 200 m of a major road were left out because of traffic noise.
+
+  2. Field methods
+  Each plot was visited four times. On every visit an observer counted all birds seen or heard within
+  100 m during 10 minutes, starting within three hours of sunrise. A recorder at the plot centre
+  recorded the same 10 minutes. Visits were cancelled in rain or when the wind was stronger than 20 km/h.
+  Recorders sampled at 48 kHz.
+
+  3. Species identification
+  A neural network labels every 3-second clip of a recording. We keep a label only if its confidence is
+  at least 0.7. A second person, who did not know the observer's list, checked 500 randomly chosen clips
+  by ear.
+  --- Page 2 ---
+  4. Analysis
+  The outcome is species richness, the number of species found per plot over all four visits. We
+  compare recorder and observer richness with a paired t-test across plots. Detection probability is
+  estimated with an occupancy model for the 20 most common species.
+
+  5. Results
+  Observers found 21.4 species per plot and recorders 18.9 (Table 1). Figure 1 maps the plots and
+  Figure 2 shows detection probability by species.
+requirements:
+  - {id: plots, kind: dataset, critical: true, text: "Survey 36 woodland plots that are at least 500 m apart", quote: "We surveyed 36 woodland plots in Wales between 15 April and 10 June 2019. Plots were at least 500 m apart."}
+  - {id: roads, kind: dataset, critical: true, text: "Leave out plots within 200 m of a major road", quote: "Plots within 200 m of a major road were left out because of traffic noise."}
+  - {id: visits, kind: method, critical: true, text: "Visit each plot four times", quote: "Each plot was visited four times."}
+  - {id: counts, kind: method, critical: true, text: "The observer counts all birds seen or heard within 100 m during 10 minutes", quote: "On every visit an observer counted all birds seen or heard within 100 m during 10 minutes"}
+  - {id: sunrise, kind: method, critical: true, text: "Start counts within three hours of sunrise", quote: "starting within three hours of sunrise."}
+  - {id: weather, kind: constraint, critical: true, text: "Cancel visits in rain or when the wind is stronger than 20 km/h", quote: "Visits were cancelled in rain or when the wind was stronger than 20 km/h."}
+  - {id: clips, kind: method, critical: true, text: "The network labels every 3-second clip and only labels with a confidence of at least 0.7 are kept", quote: "A neural network labels every 3-second clip of a recording. We keep a label only if its confidence is at least 0.7."}
+  - {id: blind-check, kind: method, critical: true, text: "A second person who does not know the observer's list checks 500 randomly chosen clips by ear", quote: "A second person, who did not know the observer's list, checked 500 randomly chosen clips by ear."}
+  - {id: richness, kind: metric, critical: true, text: "Species richness is the number of species found per plot over all four visits", quote: "The outcome is species richness, the number of species found per plot over all four visits."}
+  - {id: test, kind: method, critical: true, text: "Compare recorder and observer richness with a paired t-test across plots", quote: "We compare recorder and observer richness with a paired t-test across plots."}
+  - {id: occupancy, kind: method, critical: true, text: "Estimate detection probability with an occupancy model for the 20 most common species", quote: "Detection probability is estimated with an occupancy model for the 20 most common species."}
+  - {id: result, kind: result, critical: true, text: "Observers found 21.4 species per plot and recorders 18.9", quote: "Observers found 21.4 species per plot and recorders 18.9"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: dawn_chorus
+      paper_type: empirical_study
+      research_question: "Can cheap audio recorders replace human observers in woodland bird counts?"
+      study_type: paired field comparison
+      data_sources:
+        - {name: Observer counts, source: unknown, description: Birds counted by an observer on each visit to a plot.}
+        - {name: Plot recordings, source: unknown, description: Audio recorded at the plot centre during the same visits.}
+      analytical_tools: [Paired t-test, Occupancy model]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Plots**
+         - 36 woodland plots, at least 500 m apart.
+         - Leave out plots within 200 m of a major road.
+         - Visit each plot four times. Cancel visits in rain or when the wind is stronger than 20 km/h.
+
+      2. **Observer counts**
+         - Count all birds seen or heard within 100 m during 10 minutes.
+         - Start within three hours of sunrise.
+
+      3. **Recordings**
+         - Record the same 10 minutes at the plot centre.
+         - Label every 3-second clip with the neural network. Keep a label only if its confidence is at least 0.7.
+         - A second person who does not know the observer's list checks 500 randomly chosen clips by ear.
+
+      ## Evaluation Details
+      - Species richness: the number of species found per plot over all four visits.
+      - Compare recorder and observer richness with a paired t-test across plots.
+      - Estimate detection probability with an occupancy model for the 20 most common species (Figure 2).
+  - name: faithful-field-notes
+    config: *config
+    plan: |
+      ## Experimental Design
+      The dataset covers 36 wooded plots spaced 500 m or more from each other; anything closer than 200 m to a major road was dropped. Every plot gets four visits, none of them in rain or in wind above 20 km/h.
+
+      On a visit, the observer has 10 minutes to list every bird heard or seen inside a 100 m radius, no later than three hours after sunrise. The recorder runs in parallel. Its audio is cut into 3-second clips, the network names the species in each, and names with confidence under 0.7 are thrown away.
+
+      As a check, someone unaware of the observer's list listens to 500 clips picked at random.
+
+      ## Evaluation Details
+      Pool the four visits and count species per plot; that is the richness. Test observer against recorder with a paired t-test, plot by plot. For the 20 commonest species, fit an occupancy model to get the probability of detection.
+defects:
+  - {id: more-plots, type: conflicting_value, about: plots, replace: {plan: [["36 woodland plots", "63 woodland plots"]]}}
+  - {id: close-plots, type: reversed_meaning, about: plots, replace: {plan: [["at least 500 m apart", "at most 500 m apart"]]}}
+  - {id: road-plots, type: reversed_meaning, about: roads, replace: {plan: [["Leave out plots within 200 m of a major road.", "Choose plots within 200 m of a major road."]]}}
+  - {id: two-visits, type: conflicting_value, about: visits, replace: {plan: [["Visit each plot four times.", "Visit each plot twice."]]}}
+  - {id: only-seen, type: altered_method, about: counts, replace: {plan: [["Count all birds seen or heard within 100 m", "Count all birds seen within 100 m"]]}}
+  - {id: sunset, type: reversed_meaning, about: sunrise, replace: {plan: [["within three hours of sunrise", "within three hours of sunset"]]}}
+  - {id: low-confidence, type: conflicting_value, about: clips, replace: {plan: [["its confidence is at least 0.7", "its confidence is at least 0.5"]]}}
+  - {id: unblinded, type: reversed_meaning, about: blind-check, replace: {plan: [["A second person who does not know the observer's list checks", "The observer checks"]]}}
+  - {id: first-clips, type: altered_method, about: blind-check, replace: {plan: [["checks 500 randomly chosen clips by ear", "checks the first 500 clips by ear"]]}}
+  - {id: individuals, type: altered_metric, about: richness, replace: {plan: [["Species richness: the number of species found per plot over all four visits.", "Abundance: the number of individual birds found per plot and visit."]]}}
+  - {id: unpaired, type: altered_method, about: test, replace: {plan: [["with a paired t-test across plots", "with a Wilcoxon rank-sum test"]], config: [["analytical_tools", ["Wilcoxon rank-sum test", "Occupancy model"]]]}}
+  - {id: rare-species, type: reversed_meaning, about: occupancy, replace: {plan: [["for the 20 most common species", "for the 20 rarest species"]]}}
+  - {id: leaked-richness, type: leaked_result, about: result, replace: {config: [["data_sources.0.description", "Birds counted by an observer, who found 21.4 species per plot against 18.9 for the recorder."]]}}

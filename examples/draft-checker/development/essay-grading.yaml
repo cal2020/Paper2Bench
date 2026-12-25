@@ -1,0 +1,105 @@
+id: essay-grading
+synthetic: true
+research_question: "Do language models grade essays more consistently when given a rubric?"
+source: |
+  --- Page 1 ---
+  Rubrics and Reliability in Automated Essay Grading
+
+  ABSTRACT
+  We test whether a written rubric makes language model graders agree more with teachers.
+
+  1 MATERIALS
+  The TeachScore set contains 900 essays by ninth-grade students on six prompts, 150 per prompt. Every essay
+  was graded by two teachers on a scale from 1 to 6. The reference grade is the mean of both teachers. Essays that
+  differ by more than 2 points between teachers were sent to a third teacher.
+
+  2 GRADERS
+  We use three models, Orla-8B, Orla-70B and Brightside-2, each with temperature 0. In the plain condition the
+  model sees only the essay and the prompt. In the rubric condition it also sees the rubric used by the teachers. In
+  the example condition it sees the rubric and two graded essays, which are excluded from scoring.
+  Models answer with a single integer. Answers that cannot be parsed count as errors and are not retried.
+  --- Page 2 ---
+  3 MEASURES
+  Agreement is measured with quadratic weighted kappa (QWK) after rounding the reference grade to the nearest
+  integer. We compute QWK per prompt and average over prompts. Length bias is the Spearman correlation between
+  the model's grade and the number of words, after removing the effect of the reference grade.
+  To test consistency each essay is graded 3 times with the order of rubric items shuffled.
+
+  4 RESULTS
+  For Orla-70B, QWK rises from 0.58 in the plain condition to 0.71 with the rubric (Table 1). Two examples add
+  0.02. Figure 1 shows the prompt and Figure 2 the results per prompt.
+requirements:
+  - {id: essays, kind: dataset, critical: true, text: "Use the 900 TeachScore essays on six prompts, 150 per prompt", quote: "The TeachScore set contains 900 essays by ninth-grade students on six prompts, 150 per prompt."}
+  - {id: reference, kind: method, critical: true, text: "The reference grade is the mean of both teachers", quote: "The reference grade is the mean of both teachers."}
+  - {id: decoding, kind: hyperparameter, critical: true, text: "Run each model with temperature 0", quote: "each with temperature 0"}
+  - {id: plain, kind: method, critical: true, text: "In the plain condition the model sees only the essay and the prompt", quote: "In the plain condition the\nmodel sees only the essay and the prompt."}
+  - {id: rubric, kind: method, critical: true, text: "In the rubric condition the model also sees the rubric used by the teachers", quote: "In the rubric condition it also sees the rubric used by the teachers."}
+  - {id: examples, kind: method, critical: true, text: "In the example condition the model sees two graded essays, which are excluded from scoring", quote: "the example condition it sees the rubric and two graded essays, which are excluded from scoring."}
+  - {id: unparsed, kind: constraint, critical: true, text: "Count answers that cannot be parsed as errors and do not retry them", quote: "Answers that cannot be parsed count as errors and are not retried."}
+  - {id: qwk, kind: metric, critical: true, text: "Measure agreement with quadratic weighted kappa (QWK) per prompt and average over prompts", quote: "We compute QWK per prompt and average over prompts.", also: "Agreement is measured with quadratic weighted kappa (QWK)"}
+  - {id: length, kind: metric, critical: true, text: "Length bias is the Spearman correlation between the model's grade and the number of words", quote: "Length bias is the Spearman correlation between\nthe model's grade and the number of words"}
+  - {id: repeats, kind: method, critical: true, text: "Grade each essay 3 times with the order of rubric items shuffled", quote: "each essay is graded 3 times with the order of rubric items shuffled"}
+  - {id: gain, kind: result, critical: true, text: "QWK rises from 0.58 in the plain condition to 0.71 with the rubric", quote: "QWK rises from 0.58 in the plain condition to 0.71 with the rubric"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: essay_grading
+      paper_type: llm_evaluation
+      research_question: "Do language models grade essays more consistently when given a rubric?"
+      models:
+        api: [Brightside-2]
+        huggingface: []
+      budget_per_model: 1000
+      datasets:
+        - name: TeachScore
+          source: unknown
+          description: Student essays on six prompts, graded by teachers on a scale from 1 to 6.
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Data**
+         - TeachScore: 900 essays on six prompts, 150 per prompt.
+         - Reference grade: the mean of both teachers, rounded to the nearest integer for scoring.
+
+      2. **Conditions**
+         - Plain: the model sees only the essay and the prompt.
+         - Rubric: the model also sees the rubric used by the teachers.
+         - Examples: the model sees the rubric plus two graded essays. Exclude those two essays from scoring.
+
+      3. **Models**
+         - Orla-8B, Orla-70B and Brightside-2 at temperature 0. Ask for a single integer.
+         - Count answers that cannot be parsed as errors. Do not retry them.
+
+      4. **Consistency**
+         - Grade each essay 3 times, shuffling the order of the rubric items.
+
+      ## Evaluation Details
+      - Quadratic weighted kappa (QWK) per prompt, averaged over prompts (Table 1).
+      - Length bias: Spearman correlation between the model's grade and the number of words, controlling for the reference grade.
+  - name: faithful-brief
+    config: *config
+    plan: |
+      ## Experimental Design
+      Grade the 900 TeachScore essays (six prompts, 150 essays each) with Orla-8B, Orla-70B and Brightside-2, always at temperature 0. The target is the mean grade of both teachers.
+
+      There are three conditions. Plain shows the model only the essay and its prompt. Rubric adds the teachers' rubric. Examples adds two graded essays on top of the rubric; leave these two out when scoring. If an answer cannot be parsed, record an error and do not ask again.
+
+      Repeat the grading of each essay 3 times with rubric items in shuffled order.
+
+      ## Evaluation Details
+      Agreement: QWK computed for each prompt and then averaged over the prompts. Length bias: Spearman correlation of model grade with essay length in number of words.
+defects:
+  - {id: max-teacher, type: altered_method, about: reference, replace: {plan: [["Reference grade: the mean of both teachers,", "Reference grade: the higher of the two teachers,"]]}}
+  - {id: warm-sampling, type: conflicting_value, about: decoding, replace: {plan: [["at temperature 0.", "at temperature 0.7."]]}}
+  - {id: rubric-everywhere, type: altered_method, about: plain, replace: {plan: [["Plain: the model sees only the essay and the prompt.", "Plain: the model sees the essay, the prompt and a short rubric."]]}}
+  - {id: score-examples, type: reversed_meaning, about: examples, replace: {plan: [["Exclude those two essays from scoring.", "Include those two essays in scoring."]]}}
+  - {id: retries, type: reversed_meaning, about: unparsed, replace: {plan: [["Count answers that cannot be parsed as errors. Do not retry them.", "Retry answers that cannot be parsed up to five times."]]}}
+  - {id: exact-agreement, type: altered_metric, about: qwk, replace: {plan: [["- Quadratic weighted kappa (QWK) per prompt, averaged over prompts (Table 1).", "- Exact match with the reference grade, pooled over all prompts (Table 1)."]]}}
+  - {id: pearson, type: altered_metric, about: length, replace: {plan: [["Length bias: Spearman correlation", "Length bias: Pearson correlation"]]}}
+  - {id: fixed-items, type: reversed_meaning, about: repeats, replace: {plan: [["shuffling the order of the rubric items", "keeping the rubric items in the same order"]]}}
+  - {id: more-repeats, type: conflicting_value, about: repeats, replace: {plan: [["Grade each essay 3 times", "Grade each essay 10 times"]]}}
+  - {id: fewer-essays, type: conflicting_value, about: essays, replace: {plan: [["900 essays on six prompts, 150 per prompt", "300 essays on six prompts, 50 per prompt"]]}}
+  - {id: invented-model, type: fabricated_name, replace: {config: [["models.api", ["claude-3-opus"]]]}}
+  - {id: invented-figure, type: wrong_reference, replace: {plan: [["averaged over prompts (Table 1)", "averaged over prompts (Table 1, Figure 6)"]]}}
+  - {id: leaked-kappa, type: leaked_result, about: gain, replace: {config: [["datasets.0.description", "Student essays. QWK rises from 0.58 in the plain condition to 0.71 with the rubric."]]}}

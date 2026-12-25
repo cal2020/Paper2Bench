@@ -5,7 +5,9 @@ import http.client
 import ipaddress
 import math
 import queue
+import re
 import socket
+import ssl
 import threading
 import time
 from urllib import error, request
@@ -18,6 +20,7 @@ class _NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
+_CONNECT_SECONDS = 10  # An answer may take minutes; reaching the server may not.
 _MAX_TRANSPORT_WORKERS = 4
 _TRANSPORT_SLOTS = threading.BoundedSemaphore(_MAX_TRANSPORT_WORKERS)
 
@@ -34,6 +37,7 @@ class _DeadlineState:
         self.deadline = deadline
         self.loopback_only = loopback_only
         self.cancelled = threading.Event()
+        self.connected = False
         self.lock = threading.Lock()
         self.connections = []
         self.sockets = []
@@ -41,6 +45,9 @@ class _DeadlineState:
     def check(self):
         if self.cancelled.is_set() or time.monotonic() >= self.deadline:
             raise TimeoutError("absolute provider deadline")
+
+    def connect_limit(self):
+        return max(0.001, min(_CONNECT_SECONDS, self.deadline - time.monotonic()))
 
     def register_socket(self, sock):
         if sock is not None:
@@ -65,7 +72,7 @@ class _DeadlineState:
             sock = socket.socket(family, kind, protocol)
             self.register_socket(sock)
             try:
-                sock.settimeout(max(0.001, self.deadline - time.monotonic()))
+                sock.settimeout(self.connect_limit())
                 if source_address:
                     sock.bind(source_address)
                 sock.connect(target)
@@ -88,6 +95,7 @@ class _DeadlineState:
 
             def connect():
                 self.check()
+                connection.timeout = self.connect_limit()
                 original_connect()
                 self.register_socket(connection.sock)
                 # A late DNS resolution must not send even request headers.
@@ -96,6 +104,7 @@ class _DeadlineState:
                 except TimeoutError:
                     self.abort()
                     raise
+                self.connected = True
 
             def send(data):
                 self.check()
@@ -162,6 +171,12 @@ def _unique_object(pairs):
             raise ValueError("duplicate JSON key")
         result[key] = value
     return result
+
+
+def _wait_hint(headers) -> str:
+    """The wait a provider asks for. Only a plain number is passed on."""
+    value = ((headers and headers.get("Retry-After")) or "").strip()
+    return f"; it asks to wait {int(value)} seconds" if re.fullmatch(r"[0-9]{1,5}", value) else ""
 
 
 def _post_json(ref: ModelRef, url: str, payload: dict, headers: dict) -> tuple[dict, str | None]:
@@ -244,22 +259,26 @@ def _perform_post(ref: ModelRef, url: str, payload: dict, headers: dict, state: 
                 raise ProviderError("malformed_response", "provider response ended before its declared length")
             identity = response.headers.get("x-request-id") or response.headers.get("request-id")
     except error.HTTPError as exc:
-        status = exc.code
+        status, wait = exc.code, _wait_hint(exc.headers)
         exc.close()
         if status in {301, 302, 303, 307, 308}:
             raise ProviderError("policy_denied", "provider redirects are not permitted") from None
         if status in {401, 403}:
             raise ProviderError("authentication", f"provider authentication failed (HTTP {status})") from None
         if status == 429:
-            raise ProviderError("rate_limit", "provider rate limit reached", retryable=True) from None
+            raise ProviderError("rate_limit", "provider rate limit reached" + wait, retryable=True) from None
         if status == 404:
             raise ProviderError("unavailable_model", "provider endpoint or model is unavailable") from None
         if status >= 500:
-            raise ProviderError("unavailable", f"provider returned HTTP {status}; request outcome may be unknown", outcome_unknown=True) from None
+            raise ProviderError("unavailable", f"provider returned HTTP {status}; request outcome may be unknown{wait}", outcome_unknown=True) from None
         raise ProviderError("invalid_request", f"provider rejected request (HTTP {status})") from None
     except (TimeoutError, socket.timeout):
         raise ProviderError("timeout", "provider request timed out; completion and billing may be unknown", outcome_unknown=True) from None
     except error.URLError as exc:
+        if not state.connected:
+            advice = ("Python does not accept the certificate of that server" if isinstance(exc.reason, ssl.SSLCertVerificationError)
+                      else "Check that the model server is running and that its address is right")
+            raise ProviderError("unavailable_model", f"could not connect to {ref.endpoint}; nothing was sent. {advice}", not_sent=True) from None
         timeout = isinstance(exc.reason, (TimeoutError, socket.timeout))
         raise ProviderError("timeout" if timeout else "transport", "provider connection failed; completion and billing may be unknown", outcome_unknown=True) from None
     except OSError:
@@ -293,7 +312,7 @@ class TextHTTPAdapter:
     def validate_request(self, ref: ModelRef, messages: list[dict], *, max_tokens: int, temperature: float, api_key: str | None = None) -> None:
         if ref.provider != self.provider:
             raise ProviderError("invalid_request", "model binding does not belong to this adapter")
-        if api_key is not None and (not isinstance(api_key, str) or len(api_key) > 16384 or any(ord(c) < 32 for c in api_key)):
+        if api_key is not None and (not isinstance(api_key, str) or len(api_key) > 16384 or not api_key.isascii() or any(ord(c) < 32 or ord(c) == 127 for c in api_key)):
             raise ProviderError("authentication", "provider credential has an invalid shape")
         if any(self.capabilities().get(name) != "supported" for name in ref.required_capabilities):
             raise ProviderError("unsupported_capability", "required capability is not implemented by this text adapter")
@@ -364,8 +383,9 @@ class TextHTTPAdapter:
             if not isinstance(message, dict) or message.get("tool_calls"):
                 raise ProviderError("unsupported_capability", "Ollama output requires unsupported tool handling")
             content = message.get("content")
-            finish = data.get("done_reason", "stop")
             input_tokens, output_tokens = _usage(data.get("prompt_eval_count")), _usage(data.get("eval_count"))
+            # Older servers give no reason. Then only the count shows a cut answer.
+            finish = data.get("done_reason", "length" if (output_tokens or 0) >= max_tokens else "stop")
         elif self.provider == "anthropic":
             blocks = data.get("content")
             if not isinstance(blocks, list) or any(not isinstance(b, dict) or b.get("type") not in {"text", "thinking", "redacted_thinking"} or (b.get("type") == "text" and not isinstance(b.get("text"), str)) for b in blocks):
@@ -412,6 +432,10 @@ class TextHTTPAdapter:
             raise ProviderError("malformed_response", "provider returned an unsupported or missing completion reason")
         if not isinstance(content, str):
             raise ProviderError("malformed_response", "provider output is not text")
+        try:
+            content.encode("utf-8")
+        except UnicodeEncodeError:  # An emoji cut in two, which no file or record can hold.
+            raise ProviderError("malformed_response", "provider output contains half of a surrogate pair") from None
         return ChatResponse(content=content, input_tokens=input_tokens or 0, output_tokens=output_tokens or 0,
                             total_tokens=(input_tokens or 0) + (output_tokens or 0), provider=self.provider,
                             model=ref.model, usage_complete=input_tokens is not None and output_tokens is not None,

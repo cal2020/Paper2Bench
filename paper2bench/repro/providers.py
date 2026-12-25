@@ -40,6 +40,10 @@ class ProviderRequestError(ProviderError):
         self.status_code = status_code
 
 
+class ProviderUnreachable(ProviderRequestError):
+    """No connection was made, so nothing was sent and nothing was used."""
+
+
 class OutcomeUnknown(ProviderError):
     """Dispatch may have succeeded; do not retry without reconciliation."""
 
@@ -49,7 +53,10 @@ class OutcomeUnknown(ProviderError):
 
 
 class _Immutable(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+    # A credential pasted into the wrong field must not be repeated in the error.
+    model_config = ConfigDict(
+        frozen=True, extra="forbid", allow_inf_nan=False, hide_input_in_errors=True
+    )
 
 
 class ProviderProfile(_Immutable):
@@ -316,7 +323,7 @@ class ProviderClient:
                         raise ProviderRequestError("Provider response exceeds the size limit.")
                     chunks.extend(chunk)
         except (httpx.ConnectTimeout, httpx.PoolTimeout, httpx.ConnectError):
-            raise ProviderRequestError("Provider connection unavailable before dispatch.") from None
+            raise ProviderUnreachable("Provider connection unavailable before dispatch.") from None
         except TimeoutError:
             raise OutcomeUnknown(
                 "Provider total deadline exceeded after possible dispatch; completion and charges are unknown.",

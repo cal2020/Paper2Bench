@@ -1,0 +1,102 @@
+id: grid-scheduling
+synthetic: true
+research_question: "How much does battery storage reduce the cost of supplying a small island grid?"
+source: |
+  --- Page 1 ---
+  Batteries on a Small Island Grid
+
+  Abstract
+  We schedule generators and a battery for a small island and measure the savings.
+
+  1 System
+  The grid has two diesel generators of 4 MW each, 6 MW of solar panels and a battery that stores 8 MWh. The
+  battery charges and discharges at up to 2 MW with a round-trip efficiency of 88%. Its state of charge must stay
+  between 10% and 90%. A diesel generator that runs must produce at least 1.2 MW.
+  2 Optimization
+  We solve a mixed-integer linear program over 48 hours in steps of 15 minutes. The objective is to minimize the
+  fuel cost plus a start-up cost of 150 dollars per generator start. Only the first 24 hours of each solution are
+  applied, then the window moves forward by one day. The solver stops at an optimality gap of 0.5%.
+  --- Page 2 ---
+  3 Inputs
+  Demand and solar output come from measurements of the year 2022. Forecasts are assumed to be perfect. Fuel costs
+  0.92 dollars per liter. Unserved demand is not allowed.
+  4 Comparison
+  The reference case removes the battery and keeps everything else unchanged. We report the yearly cost and the
+  saving relative to the reference case. In a sensitivity test the battery size is varied from 4 to 16 MWh.
+  5 Results
+  The battery lowers the yearly cost by 11.4%, from 5.27 to 4.67 million dollars (Table 1). Figure 1 shows a typical
+  day and Figure 2 the sensitivity test.
+requirements:
+  - {id: generators, kind: dataset, critical: true, text: "Model two diesel generators of 4 MW each and 6 MW of solar panels", quote: "two diesel generators of 4 MW each, 6 MW of solar panels"}
+  - {id: battery, kind: hyperparameter, critical: true, text: "The battery stores 8 MWh, charges and discharges at up to 2 MW and has a round-trip efficiency of 88%", quote: "a battery that stores 8 MWh. The\nbattery charges and discharges at up to 2 MW with a round-trip efficiency of 88%."}
+  - {id: charge-window, kind: constraint, critical: true, text: "Keep the state of charge between 10% and 90%", quote: "Its state of charge must stay\nbetween 10% and 90%."}
+  - {id: min-output, kind: constraint, critical: true, text: "A diesel generator that runs must produce at least 1.2 MW", quote: "A diesel generator that runs must produce at least 1.2 MW."}
+  - {id: horizon, kind: method, critical: true, text: "Solve a mixed-integer linear program over 48 hours in steps of 15 minutes", quote: "We solve a mixed-integer linear program over 48 hours in steps of 15 minutes."}
+  - {id: objective, kind: method, critical: true, text: "Minimize the fuel cost plus a start-up cost of 150 dollars per generator start", quote: "The objective is to minimize the\nfuel cost plus a start-up cost of 150 dollars per generator start."}
+  - {id: rolling, kind: method, critical: true, text: "Apply only the first 24 hours of each solution, then move the window forward by one day", quote: "Only the first 24 hours of each solution are\napplied, then the window moves forward by one day."}
+  - {id: no-shedding, kind: constraint, critical: true, text: "Unserved demand is not allowed", quote: "Unserved demand is not allowed."}
+  - {id: fuel, kind: hyperparameter, critical: true, text: "Fuel costs 0.92 dollars per liter", quote: "Fuel costs\n0.92 dollars per liter."}
+  - {id: reference, kind: method, critical: true, text: "The reference case removes the battery and keeps everything else unchanged", quote: "The reference case removes the battery and keeps everything else unchanged."}
+  - {id: saving, kind: metric, critical: true, text: "Report the yearly cost and the saving relative to the reference case", quote: "We report the yearly cost and the\nsaving relative to the reference case."}
+  - {id: result, kind: result, critical: true, text: "The battery lowers the yearly cost by 11.4%, from 5.27 to 4.67 million dollars", quote: "The battery lowers the yearly cost by 11.4%, from 5.27 to 4.67 million dollars"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: grid_scheduling
+      paper_type: empirical_study
+      research_question: "How much does battery storage reduce the cost of supplying a small island grid?"
+      study_type: optimization study
+      data_sources:
+        - name: Demand and solar output of the year 2022
+          source: local
+          description: Measured demand and solar output of the island grid.
+      analytical_tools: [mixed-integer linear program]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **System model**
+         - Two diesel generators of 4 MW each and 6 MW of solar panels.
+         - Battery: stores 8 MWh, charges and discharges at up to 2 MW, round-trip efficiency 88%. Keep its state of charge between 10% and 90%.
+         - A diesel generator that runs must produce at least 1.2 MW.
+         - Demand must always be met; unserved demand is not allowed.
+
+      2. **Schedule**
+         - Solve a mixed-integer linear program over 48 hours in 15-minute steps, with an optimality gap of 0.5%.
+         - Objective: minimize the fuel cost (0.92 dollars per liter) plus a start-up cost of 150 dollars per generator start.
+         - Apply only the first 24 hours of each solution. Then move the window forward by one day.
+
+      3. **Reference case**
+         - Remove the battery and keep everything else unchanged.
+
+      4. **Sensitivity**
+         - Vary the battery size from 4 to 16 MWh (Figure 2).
+
+      ## Evaluation Details
+      - Yearly cost, and the saving relative to the reference case (Table 1).
+  - name: faithful-prose
+    config: *config
+    plan: |
+      ## Experimental Design
+      Build the island grid from two 4 MW diesel generators, 6 MW of solar panels and an 8 MWh battery. The battery can charge or discharge at no more than 2 MW, loses 12% over a full cycle (round-trip efficiency 88%) and has to stay between 10% and 90% state of charge. Diesel generators cannot run below 1.2 MW.
+
+      Schedule the system with a mixed-integer linear program. Each solve covers 48 hours at a resolution of 15 minutes and minimizes fuel cost plus 150 dollars for every generator start; fuel is priced at 0.92 dollars per liter. Implement only the first 24 hours, shift the window by one day and solve again. The program may never leave demand unserved.
+
+      Repeat the whole year without the battery, with everything else unchanged. This is the reference case.
+
+      ## Evaluation Details
+      Compare the yearly cost of the two cases and express the saving relative to the reference case.
+defects:
+  - {id: big-battery, type: conflicting_value, about: battery, replace: {plan: [["Battery: stores 8 MWh", "Battery: stores 20 MWh"]]}}
+  - {id: power-unit, type: reversed_meaning, about: min-output, replace: {plan: [["must produce at least 1.2 MW.", "must produce at least 1.2 kW."]]}}
+  - {id: max-output, type: reversed_meaning, about: min-output, replace: {plan: [["must produce at least 1.2 MW.", "must produce at most 1.2 MW."]]}}
+  - {id: full-range, type: conflicting_value, about: charge-window, replace: {plan: [["between 10% and 90%", "between 0% and 100%"]]}}
+  - {id: short-horizon, type: conflicting_value, about: horizon, replace: {plan: [["over 48 hours in 15-minute steps", "over 24 hours in 60-minute steps"]]}}
+  - {id: maximize-cost, type: reversed_meaning, about: objective, replace: {plan: [["Objective: minimize the fuel cost", "Objective: maximize the fuel cost"]]}}
+  - {id: no-startup, type: omitted, about: objective, replace: {plan: [[" plus a start-up cost of 150 dollars per generator start", ""]]}}
+  - {id: apply-everything, type: altered_method, about: rolling, replace: {plan: [["Apply only the first 24 hours of each solution. Then move the window forward by one day.", "Apply the full solution, then solve the next window."]]}}
+  - {id: allow-shedding, type: reversed_meaning, about: no-shedding, replace: {plan: [["Demand must always be met; unserved demand is not allowed.", "Unserved demand is allowed at a penalty."]]}}
+  - {id: changed-reference, type: altered_method, about: reference, replace: {plan: [["Remove the battery and keep everything else unchanged.", "Remove the battery and add a third diesel generator."]]}}
+  - {id: absolute-saving, type: altered_metric, about: saving, replace: {plan: [["- Yearly cost, and the saving relative to the reference case (Table 1).", "- Fuel use in liters per year (Table 1)."]]}}
+  - {id: invented-tax, type: fabricated_value, replace: {plan: [["(0.92 dollars per liter)", "(0.92 dollars per liter, plus a carbon tax of 65 dollars per ton)"]]}}
+  - {id: leaked-saving, type: leaked_result, about: result, replace: {config: [["data_sources.0.description", "Measured demand and solar output. The battery lowers the yearly cost by 11.4%, from 5.27 to 4.67 million dollars."]]}}

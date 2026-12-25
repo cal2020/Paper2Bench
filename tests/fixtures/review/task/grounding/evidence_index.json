@@ -1,0 +1,122 @@
+{
+ "schema_version": 1,
+ "source": {
+  "kind": "text",
+  "sha256": "55b2192e46de3b6053fca92fc63fb02e379e5960c1b8885330ea9093765869d4",
+  "text_sha256": "55b2192e46de3b6053fca92fc63fb02e379e5960c1b8885330ea9093765869d4",
+  "text_bytes": 1364,
+  "text_characters": 1364,
+  "page_count": 2
+ },
+ "extraction": {
+  "parser": "provided_page_marked_text",
+  "offset_unit": "unicode_codepoints",
+  "page_number_origin": "parser_text_markers",
+  "section_detection": "heuristic",
+  "ocr_performed": false,
+  "limitations": [
+   "Text extraction does not preserve all figures, tables or equations",
+   "Quote presence does not establish entailment or method fidelity",
+   "Page markers and section labels are not a layout proof"
+  ]
+ },
+ "pages": [
+  {
+   "page": 1,
+   "text": "Think Before You Cache: Admission Filters for Small Caches\n\nABSTRACT\nSmall caches waste space on objects that are requested once. We add an admission filter.\n\n1 DESIGN\nFilterCache keeps a count-min sketch of recent requests. A new object enters the cache only if its\nestimated count exceeds that of the object it would evict. The sketch uses 4 hash functions and\nis halved after every 10 million requests. Eviction itself follows least recently used (LRU) order.\n\n2 WORKLOADS\nWe replay two production traces, W1 with 58 million requests and W2 with 112 million requests, and\na synthetic trace whose keys follow a Zipf distribution with skew 0.9. The first 20% of each trace\nwarms the cache and is not measured.\n",
+   "document_start": 15,
+   "document_end": 726,
+   "sha256": "bac849feb61bb4baa215ef1ee457b5191bf601d3d010d09c8932b05e5553ffc5"
+  },
+  {
+   "page": 2,
+   "text": "3 SETUP\nThe cache holds 1% of the distinct objects unless stated otherwise. Experiments run on a server with\n32 cores and 128 GB of memory. We compare against plain LRU, FIFO and ARC. Every configuration\nis run 5 times and we report the median.\n\n4 METRICS\nHit rate is the fraction of requests served from the cache. We also measure throughput in requests\nper second and the 99th percentile latency in microseconds.\n\n5 RESULTS\nFilterCache raises the hit rate on W1 from 41.7% to 49.3% compared with LRU (Figure 4). Throughput\ndrops by 3%. Table 2 lists all traces and Table 1 the server. Figures 1 to 3 describe the design.\n",
+   "document_start": 741,
+   "document_end": 1364,
+   "sha256": "5007608475395e2d5ed5c92753750c7e090e974a0bfaa7ec29ce0551329e12f0"
+  }
+ ],
+ "spans": [
+  {
+   "id": "span-5b3fde09c13fd3d9ad066415",
+   "page": 1,
+   "start": 0,
+   "end": 60,
+   "document_start": 15,
+   "document_end": 75,
+   "utf8_start": 0,
+   "utf8_end": 60,
+   "utf16_start": 0,
+   "utf16_end": 60,
+   "sha256": "e2de3f9334463815040b91a1a28080bae3f7a2ceb65d2f51beaf0b93f7fca095",
+   "section": "unknown",
+   "section_title": "Unclassified extracted text",
+   "features": {
+    "equation_like": false,
+    "table_like": false,
+    "figure_reference": false
+   }
+  },
+  {
+   "id": "span-8364a53feee2f6a3903cf463",
+   "page": 1,
+   "start": 60,
+   "end": 711,
+   "document_start": 75,
+   "document_end": 726,
+   "utf8_start": 60,
+   "utf8_end": 711,
+   "utf16_start": 60,
+   "utf16_end": 711,
+   "sha256": "e018f96472ebd5d767081000a257d41a067b1349cecf5e1282c7d436cfb60164",
+   "section": "abstract",
+   "section_title": "ABSTRACT",
+   "features": {
+    "equation_like": false,
+    "table_like": false,
+    "figure_reference": false
+   }
+  },
+  {
+   "id": "span-087eca1027836813bf0bd7f9",
+   "page": 2,
+   "start": 0,
+   "end": 416,
+   "document_start": 741,
+   "document_end": 1157,
+   "utf8_start": 0,
+   "utf8_end": 416,
+   "utf16_start": 0,
+   "utf16_end": 416,
+   "sha256": "9d7b75634cbedbd8f51bbebbae82c028f66f83d75c5590c7d255e405bccd0327",
+   "section": "abstract",
+   "section_title": "ABSTRACT",
+   "features": {
+    "equation_like": false,
+    "table_like": false,
+    "figure_reference": false
+   }
+  },
+  {
+   "id": "span-7aa300b1523a25eb32783f92",
+   "page": 2,
+   "start": 416,
+   "end": 623,
+   "document_start": 1157,
+   "document_end": 1364,
+   "utf8_start": 416,
+   "utf8_end": 623,
+   "utf16_start": 416,
+   "utf16_end": 623,
+   "sha256": "90c9ad79641cb249cbb002a8ad950898fed78f42025da9798615ec65af3b4f46",
+   "section": "results",
+   "section_title": "5 RESULTS",
+   "features": {
+    "equation_like": false,
+    "table_like": false,
+    "figure_reference": true
+   }
+  }
+ ],
+ "index_sha256": "0d68d13efbe8ae995e1eeff01f7635a866ca18e86209613a02067f41ab8fe2ad"
+}

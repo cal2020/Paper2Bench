@@ -1,5 +1,7 @@
 # Paper2Bench
 
+Convert academic papers into benchmark tasks for evaluating AI coding agents.
+
 This checkout contains the **0.4.0a2 implementation** extending upstream
 Paper2Bench: bounded local/hosted text runtimes, citation-grounded source evidence,
 durable generation checkpoints, isolated Docker/SSH workers with explicit NVIDIA
@@ -46,8 +48,6 @@ The [integrated release checks](docs/integration-verification.json) record the
 fresh local framework/runtime and desktop/mobile verification separately from
 the historical receipts displayed in the demo.
 
-Convert academic papers into benchmark tasks for evaluating AI coding agents.
-
 Paper2Bench offers two complementary workflows:
 
 1. **Core pipeline** — a reproducible task per paper: extract what the paper used (models, datasets, budget), hand it to an agent, and score the agent's conclusion against the paper's.
@@ -67,6 +67,9 @@ Both workflows auto-detect the paper's archetype (`llm_evaluation` / `novel_arch
   - [Core pipeline, one command](#core-pipeline-one-command)
   - [Core pipeline, step by step](#core-pipeline-step-by-step)
   - [Paper types and auto-classification](#paper-types-and-auto-classification)
+  - [Checking a draft against its paper](#checking-a-draft-against-its-paper)
+  - [Following your runs](#following-your-runs)
+  - [Scoring a new paper without writing code](#scoring-a-new-paper-without-writing-code)
   - [Verification (F1 gate)](#verification-f1-gate)
   - [Splitting papers with multiple research questions](#splitting-papers-with-multiple-research-questions)
   - [Benchmark-variant generator](#benchmark-variant-generator)
@@ -88,6 +91,9 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
 .venv/bin/python -m paper2bench doctor
 ```
+
+The other commands on this page start with `paper2bench`. Run `source .venv/bin/activate` first, so that
+your shell finds it.
 
 Read an existing local journal over MCP (official Python SDK 2.3.x, extra `.[mcp]`). This does not download a paper, call a model, or create a journal:
 
@@ -227,8 +233,16 @@ The two workflows are independent — you can use either on its own.
 | `plan` | Build `instruction_gt.txt` from instruction + PDF |
 | `verify` | Run an agent with `instruction_gt` and check F1 ≥ 80 |
 | `run` | Core pipeline end-to-end |
+| `check-draft` | Check a draft against its paper without calling a model |
+| `runs` | List your runs, with what needs attention and the next command |
+| `build-task` | Freeze a scored task from one reviewed file, without scoring code |
 | `specextract` | Extract 7-component paper specification |
 | `generate` | Generate benchmark variant instances from a paper spec |
+
+`paper2bench --help` lists the other commands, and `paper2bench COMMAND --help` the options of one.
+
+Exit codes: 0 success, 1 the check found problems, 2 wrong use or bad input. Set `PAPER2BENCH_TRACEBACK=1` for the
+full traceback.
 
 ---
 
@@ -250,10 +264,14 @@ Useful `run` flags:
 | Flag | Effect |
 |------|--------|
 | `--pdf PATH` | Use a local PDF instead of searching arXiv |
+| `--query TEXT` | Title and authors to search for, or an arXiv ID or address such as `2309.12288` |
 | `--paper-type TYPE` | Skip auto-classification and force `llm_evaluation` / `novel_architecture` / `empirical_study` |
 | `--skip-hf-validation` | Skip the HuggingFace-Hub existence check on dataset loaders |
 | `--split-rqs` | Emit a separate benchmark task per research question in the parsed tree (`--research-question` becomes optional) |
 | `--verify` | After generating `instruction_gt.txt`, run an agent with it and check F1 ≥ 80 |
+| `--ground` | Check the draft against exact quotes from the paper and repair it (see [below](#checking-a-draft-against-its-paper)) |
+| `--max-repairs N` | Repair rounds for `--ground`, from 0 to 3 (default 2) |
+| `--requirements FILE` | Use a requirements file you corrected instead of a new extraction |
 | `--template PATH` | Use a custom instruction template |
 | `--model MODEL` | Change the LLM (default `gpt-4o`) |
 
@@ -262,7 +280,7 @@ Useful `run` flags:
 Run any stage on its own — each writes a self-contained artifact.
 
 ```bash
-# 1. Download from arXiv
+# 1. Download from arXiv. A title followed by an author works best; an arXiv ID or address names one exact paper.
 paper2bench download "Paper title and authors" --task-id my_task -o ./papers/
 
 # 2. Parse into problem tree
@@ -312,7 +330,103 @@ Every paper is auto-classified into one of three archetypes; the type drives bot
 All three schemas also include:
 
 - **`references`** — author-year citations get their own field so they aren't mis-extracted as fake synthetic datasets.
-- **HuggingFace loader validation** — any `source: huggingface` loader is checked against the Hub; missing repos are demoted to `source: unknown` (bypass with `--skip-hf-validation`).
+- **HuggingFace loader validation** — any `source: huggingface` loader is checked against the Hub; missing repos are demoted to `source: unknown`. A loader the Hub did not confirm is labelled `[loader not checked]` in
+  the instruction. With `--skip-hf-validation` nothing is looked up, and nothing is labelled.
+
+### Checking a draft against its paper
+
+A model that drafts a plan can change a setting, invent a number or drop a step. Add `--ground` to
+check for that:
+
+```bash
+paper2bench run --pdf paper.pdf --task-id my_task --output-dir ./output/ \
+  --research-question "The question the agent will try to answer" --ground
+```
+
+1. The model lists what the paper requires, with a quote for each point. The program looks up every
+   quote in the paper itself and drops a point whose quote is not there.
+2. Once the draft is written, the program compares its numbers, units, names, table references and
+   steps with the paper. No model takes part in this check.
+3. Problems a model can fix go back to it. A fix is kept only if it removes a problem and adds none.
+
+Open `tasks/my_task/grounding/review.html` in a browser. It shows each problem next to the line of
+the draft and the paper's own words, and works offline. `report.md` lists the same problems as text.
+Both show the paper's results, so keep them away from the tested agent. The draft as first written is
+kept in `grounding/original/`. A task with errors left is marked `blocked`, any other `needs_review`.
+Nothing is marked ready automatically.
+
+After editing a draft by hand, check it again:
+
+```bash
+paper2bench check-draft --task ./output/tasks/my_task --html check.html -o check.json
+```
+
+How far to trust it? The best estimate comes from nine papers written without access to the checker, with
+126 planted mistakes and 27 correct plans:
+
+- It noticed about half of the mistakes, 62 of 126: 35 of 57 wrong numbers, names and references, leaked
+  results and missing steps, and 27 of 69 changes of wording, such as a reversed condition or another method.
+- It wrongly blocked 9 of the 27 correct plans. Most of what caused that is corrected, but the corrected
+  version has not been tried on new papers yet.
+
+An **error** blocks the task. Only kinds of finding that were right at least nine times out of ten on new
+papers may raise one. A **warning** means that this kind of finding has been wrong too often, or has come
+up too rarely, to block: compare the draft with the paper and decide. The report says how often each kind was right, and
+`check-draft` exits 1 while any is left. No finding does not mean that the draft is right.
+
+On 20 earlier papers it flagged 191 of 253 mistakes. That looked better because those papers were
+written together with the checker. All these papers are synthetic, and drafts from a real model have not been measured
+yet; `scripts/measure_model_drafts.py` is there to do that.
+[How this was measured](examples/draft-checker/README.md).
+
+The checker also cannot notice a requirement that the model never listed. A value you worked out
+yourself is flagged until you mark it, for example `7,680 samples [assumed: 30 batches of 256]`.
+
+### Following your runs
+
+Every isolated run, and every draft made with a runtime profile, is recorded in `./runs`. To see what
+needs you:
+
+```bash
+paper2bench runs                     # newest first, with the next command where one is needed
+paper2bench runs --html runs.html    # the same as a page that works offline
+```
+
+Neither changes anything in the folder. A run that finished has not necessarily passed: the list keeps
+the two apart. Tasks show only the last two parts of their path, and keys are left out, but read the page
+before you share it.
+
+### Scoring a new paper without writing code
+
+Describe the task in one file: what a submission must output, how the result is computed from it,
+and which results pass.
+
+```yaml
+scoring:
+  schema_version: 1
+  outputs:
+    predicted: {length: labels, type: text, choices: [cat, dog]}
+  data:
+    labels: [cat, dog, dog, cat]         # hidden from the agent being tested
+  formulas:
+    accuracy: mean(predicted == labels)
+  pass_when: [accuracy >= 0.75]
+  metric: {name: accuracy, units: fraction}
+```
+
+```bash
+paper2bench build-task examples/tasks/cache-admission/task.yaml \
+  --paper examples/tasks/cache-admission/paper.txt -o ./tasks/cache-admission
+```
+
+`build-task` refuses to write the task unless a right answer you supply passes, a wrong one fails,
+answers that ignore the question fail (all zeros, one constant, and so on), no hidden list is in the
+public files, and every quote you cite is in the paper. The
+[complete example](examples/tasks/cache-admission/task.yaml) shows every field.
+
+Formulas can use arithmetic, comparisons, `[ ]` to select items, and `abs count cycle exp larger log
+max mean median min rank running_sum smaller sqrt sum`. They are read, never executed. Numbers mean
+exactly what is written, so 9 right answers out of 10 do reach `0.9`.
 
 ### Verification (F1 gate)
 
@@ -351,8 +465,9 @@ Each variant includes an automated leakage check (direct-answer / method / stati
 # Extract the 7-component paper specification
 paper2bench specextract --pdf paper.pdf -o spec.json
 
-# Generate a family of variants (auto-classifies paper type; override with --paper-type)
-paper2bench generate --spec spec.json --pdf paper.pdf -o ./variants/
+# Generate a family of variants (auto-classifies paper type; override with --paper-type).
+# Each run needs a new folder.
+paper2bench generate --spec spec.json --pdf paper.pdf -o ./more-variants/
 ```
 
 Each variant directory contains:
@@ -668,6 +783,7 @@ Design your own experimental protocol, metrics, and baselines. Run end-to-end ex
 | `instruction.txt` | What the AI agent sees — research question + resources |
 | `instruction_gt.txt` | Ground truth — detailed experimental procedures |
 | `verify_results.json` | Precision / recall / F1 / pass verdict (if `verify` ran) |
+| `grounding/review.html` | The draft next to the paper, with every finding (with `--ground`). For the reviewer only: it shows the paper's results |
 
 **Benchmark-variant generator (`variants/<paper>/`):**
 

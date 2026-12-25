@@ -16,7 +16,7 @@ from .statistics import compare_summary, finite_number, paired_difference, summa
 from .validation import EvaluationError, weighted_coverage
 
 PROFILES = {"reproduction/v1", "transfer/v1"}
-SCIENTIFIC_EVALUATOR_PROTOCOL = "scientific_criteria/v2"
+SCIENTIFIC_EVALUATOR_PROTOCOL = "scientific_criteria/v3"
 VERDICTS = {"pass", "fail", "inconclusive", "not_run", "not_applicable"}
 _SHA = re.compile(r"[0-9a-f]{64}")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
@@ -201,6 +201,9 @@ def freeze_protocol(protocol, *, task_manifest, submission_sha256):
                     raise EvaluationError("Tolerance cannot be negative")
             elif "tolerance" in criterion:
                 raise EvaluationError("Threshold comparisons do not use a tolerance")
+            if rule == "equivalence_interval" and ("bounds" not in criterion or not plan["independence_assumption"]):
+                # Without both there is no interval, so every seed would run for a result that stays inconclusive.
+                raise EvaluationError("Interval equivalence needs bounds and an independence assumption")
             if rule == "relative_tolerance" and reference == 0:
                 raise EvaluationError("Zero-reference relative comparison is undefined")
             if "min_samples_per_run" in criterion and (type(criterion["min_samples_per_run"]) is not int or criterion["min_samples_per_run"] < 1):
@@ -249,7 +252,8 @@ def freeze_protocol(protocol, *, task_manifest, submission_sha256):
     if protocol["profile"] == "transfer/v1":
         transformation = _object(protocol.get("transformation"), {"parent_task_sha256", "changed_factors", "expected_outcome_source"},
                                  "transfer transformation", {"parent_task_sha256", "changed_factors", "expected_outcome_source"})
-        _sha(transformation["parent_task_sha256"], "parent task")
+        if _sha(transformation["parent_task_sha256"], "parent task") == protocol["task_manifest_sha256"]:
+            raise EvaluationError("Transfer task is identical to its parent; nothing was changed")
         _references(transformation["changed_factors"], "changed factors")
         if transformation["expected_outcome_source"] != "variant_protocol":
             raise EvaluationError("Transfer result rules must belong to the changed protocol, not the source answer")
@@ -419,6 +423,8 @@ def evaluate_protocol(protocol, *, task_manifest, submission_sha256, measurement
         return "fail" if "fail" in items else "pass" if all(x == "pass" for x in items) else "inconclusive"
 
     dimensions = {name: dimension_verdict(name) for name in ("execution", "implementation_fidelity", "empirical_agreement", "transfer")}
+    # A review names the digest of the entrypoint, so other pinned files are only covered when declared as data.
+    outside_review = sorted(set(task_manifest["files"]) - {task_manifest["entrypoint"], *protocol["datasets"]})
     final = "pass" if coverage["status"] == "pass" else "fail" if any(item["verdict"] == "fail" for item in results) else "inconclusive"
     report = {"schema_version": 1, "evaluation_protocol": protocol["profile"], "protocol_id": protocol["protocol_id"],
               "scientific_evaluator_protocol": SCIENTIFIC_EVALUATOR_PROTOCOL,
@@ -431,7 +437,8 @@ def evaluate_protocol(protocol, *, task_manifest, submission_sha256, measurement
               "uncertainty_multiplicity": {"policy": "bonferroni_for_metric_intervals", "comparisons": n_comparisons,
                                             "family_confidence_level": protocol["plan"].get("confidence_level", 0.95)},
               "assurance": {"evidence_authority": "trusted_controller_and_installed_scorers",
-                            "method_fidelity": "curator_attested_for_exact_submission",
+                            "method_fidelity": "curator_attested_for_entrypoint_only" if outside_review else "curator_attested_for_exact_submission",
+                            "files_outside_review": outside_review,
                             "source_fidelity": "curator_attested_not_automatically_proven",
                             "scope": "only_the_frozen_question_datasets_and_protocol"}}
     return report

@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{PAGE_POLICY}}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>{{PAGE_TITLE}}</title>
+<style>/*PAGE_CSS*/
+/* A departures board: one column of times, one signal per row, quiet rules. The rest of the page keeps to the same columns. */
+:root { --when: 10rem; --state: 13.25rem; --cut: var(--bg); }
+[hidden] { display: none !important; }
+/* Tabular figures only where figures line up: in some fonts they also widen the hyphens inside names. */
+body { font-variant-numeric: lining-nums; }
+time, .long, .score, .count, .tally b, .meter b { font-variant-numeric: lining-nums tabular-nums; }
+ol, ul, dl, dd { margin: 0; padding: 0; list-style: none; }
+bdi, code, td, dd, h1, h2, h3 { unicode-bidi: isolate; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 0.75rem; }
+.top b { font-weight: 600; }
+button { white-space: nowrap; } button:disabled { opacity: 0.55; cursor: not-allowed; }
+main { padding-block: clamp(1rem, 3vw, 2.25rem) 5rem; outline: none; }
+#answer { font-size: clamp(2rem, 1.4rem + 2.8vw, 3.25rem); line-height: 1.1; letter-spacing: -0.02em; }
+h1:focus, h2:focus { outline: none; }
+h1:focus-visible, h2:focus-visible { outline: 3px solid var(--accent); outline-offset: 6px; }
+
+.signal { display: inline-flex; align-items: baseline; gap: 0.5rem; font-weight: 600; line-height: 1.35; }
+.signal svg { flex: none; width: 1em; height: 1em; transform: translateY(0.14em); }
+.solid { fill: currentColor; } .line { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.cut { fill: none; stroke: var(--cut); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.good { color: var(--good); } .bad { color: var(--error); } .warn { color: var(--warning); } .busy { color: var(--note); } .calm { color: var(--muted); }
+.aside { display: block; font-size: 0.875rem; font-weight: 400; color: var(--muted); } .aside.bad { color: var(--error); font-weight: 600; }
+
+.tally { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 0.875rem; font-size: 0.9375rem; }
+.tally .signal { font-weight: 400; } .tally bdi { color: var(--fg); } .tally b { font-weight: 600; }
+.quiet { margin-top: 0.875rem; max-width: 44rem; }
+.made { display: grid; gap: 0.375rem; margin-top: 1.25rem; padding-top: 0.875rem; border-top: 1px solid var(--rule); }
+
+.cmd { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.75rem; align-items: center; }
+.cmd-label { font-size: 0.875rem; font-weight: 600; }
+.cmd code span { display: inline-block; max-width: 100%; }
+.cmd code { grid-column: 1 / -1; padding: 0.55rem 0.6rem; border-radius: 0.375rem; background: var(--surface-2); font-size: 0.78125rem; line-height: 1.55; white-space: pre-wrap; user-select: all; -webkit-user-select: all; }
+.cmd button { min-width: 5rem; padding-inline: 0.75rem; font-size: 0.875rem; }
+.cmd-note { grid-column: 1 / -1; margin-top: 0.35rem; font-size: 0.875rem; color: var(--warning); } .cmd-note:empty { display: none; }
+.cmds { display: grid; gap: 0.875rem; }
+
+.block { margin-top: clamp(2rem, 5vw, 3rem); }
+.needs { margin-top: 0.875rem; border-top: 2px solid var(--fg); }
+.need { display: grid; gap: 0.35rem; padding-block: 1.125rem 1.375rem; border-bottom: 1px solid var(--rule); }
+.need h3 { font-size: 1.125rem; line-height: 1.35; } .need h3 span { font-weight: 400; font-size: 0.9375rem; } .need h3 a { display: inline-block; max-width: 100%; vertical-align: top; padding-block: 0.625rem; margin-block: -0.625rem; }   /* A thumb needs 44 px. */
+.need .cmds { margin-top: 0.5rem; }
+.need-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; }
+.more { margin-top: 1rem; }
+.name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } h3 .name { -webkit-line-clamp: 3; }
+
+.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin-top: 0.875rem; }
+.filters label { display: grid; gap: 0.25rem; min-width: 0; font-size: 0.875rem; font-weight: 600; }
+.filters label:first-child { grid-column: 1 / -1; }
+.filters input, .filters select { width: 100%; min-width: 0; font-size: 1rem; font-weight: 400; text-overflow: ellipsis; }
+.count { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; min-height: 2.75rem; margin-top: 0.75rem; }
+
+.board { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.board th { padding: 0.5rem 1rem 0.5rem 0; text-align: left; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.board .run { cursor: pointer; }
+.board .id, .long, .when { white-space: nowrap; }
+.when b { font-weight: 600; } .when span { color: var(--muted); }
+.board a { color: var(--fg); font-weight: 600; text-decoration-color: var(--rule-strong); }
+.board a:hover, .need h3 a:hover { text-decoration-color: currentColor; color: var(--accent); }
+.need h3 a { color: var(--fg); text-decoration-color: var(--rule-strong); }
+.gap td { padding: 0; border: 0; }
+
+.back { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.title { display: grid; gap: 0.5rem; }
+.title h1 { font-size: clamp(1.75rem, 1.3rem + 2vw, 2.5rem); }
+.title .signal { font-size: 1.25rem; }
+.verdict { max-width: 44rem; }
+.part { display: grid; gap: 0.75rem; margin-top: 1.75rem; padding-top: 1rem; border-top: 1px solid var(--rule); }
+.part h2 { font-size: 1.1875rem; padding-right: 1rem; }
+.part > div { min-width: 0; display: grid; gap: 0.875rem; }
+.pairs { display: grid; } .pairs > div { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); gap: 1rem; padding-block: 0.5rem; border-bottom: 1px solid var(--rule); }
+.pairs > div:first-child { padding-top: 0; } .pairs > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.pairs dt { color: var(--muted); } .pairs dd { font-weight: 500; }
+.bar { display: flex; height: 0.625rem; margin-top: 0.4rem; border-radius: 0.25rem; overflow: hidden; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.bar i { width: var(--part); background: var(--note); } .bar i + i { background: repeating-linear-gradient(135deg, var(--note) 0 2px, transparent 2px 5px); }
+.bar.over i { background: var(--error); }
+.meters { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: 1rem 2rem; } .meters h3 { grid-column: 1 / -1; } .meters h3:not(:first-child) { margin-top: 0.5rem; }
+.meter { display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.5rem; } .meter b { white-space: nowrap; } .meter .bar, .meter .aside { grid-column: 1 / -1; }
+.kids li { display: flex; flex-wrap: wrap; gap: 0 1.25rem; align-items: center; border-bottom: 1px solid var(--rule); min-height: 2.75rem; padding-block: 0.375rem; }
+.kids li:last-child { border-bottom: 0; }
+.kids li > :first-child { flex: 1 1 11rem; } .kids a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.tries li + li { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--rule); }
+
+.events li { position: relative; display: grid; grid-template-columns: 6.25rem minmax(0, 1fr); column-gap: 2rem; padding-bottom: 0.875rem; }
+.events time { color: var(--muted); text-align: right; white-space: nowrap; }
+.events li::before { content: ""; position: absolute; left: 7.22rem; top: 0.45rem; bottom: -0.45rem; width: 2px; background: var(--rule-strong); }
+.events li:last-child::before { display: none; }
+.events li::after { content: ""; position: absolute; left: 6.95rem; top: 0.45rem; width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 3px var(--bg); }
+.events li:has(+ .lull)::before { display: none; }
+.events .lull { align-items: center; min-height: var(--tall); padding-bottom: 0.875rem; color: var(--muted); }
+.events .lull::before { width: 0; background: none; border-left: 2px dashed var(--rule-strong); top: -1.1rem; bottom: -0.1rem; }
+.events .lull.last::before { display: block; bottom: 0.875rem; } .events .lull::after { display: none; } .events .lull span { grid-column: 2; }
+.events .lull.wide { color: var(--warning); font-weight: 600; } .events .lull.wide::before { border-color: var(--warning); }
+
+@media (min-width: 40rem) {
+  .filters { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); } .filters label:first-child { grid-column: auto; }
+  .pairs > div { grid-template-columns: 9.5rem minmax(0, 1fr); }
+  .part { grid-template-columns: var(--when) minmax(0, 1fr); gap: 0; } .part > div { max-width: 52rem; }
+}
+@media (max-width: 63.99rem) {
+  .board, .board tbody, .board .run td { display: block; }
+  .board thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .board { border-top: 2px solid var(--fg); }
+  .board .gap, .board .gap td { display: block; }
+  .board .run { display: block; position: relative; min-height: 6.25rem; padding: 0.875rem 0 0.875rem 6rem; border-bottom: 1px solid var(--rule); }
+  .board .run .when { position: absolute; left: 0; top: 0.875rem; width: 5.25rem; white-space: normal; } .board .when span { display: block; font-size: 0.875rem; }
+  .board .run .state { margin-block: 0.125rem 0.25rem; } .board .state .aside { display: inline; margin-left: 0.5rem; } .board .long .aside { display: inline; }
+  .board .run .id { position: absolute; left: 0; top: 3.8rem; font-size: 0.8125rem; color: var(--muted); }
+  .board .run .kind, .board .run .score, .board .run .long { display: inline-block; max-width: 100%; margin-right: 0.875rem; font-size: 0.875rem; color: var(--muted); }
+  .board .run td:empty { display: none; }
+}
+@media (min-width: 64rem) {
+  .lead { display: grid; grid-template-columns: minmax(0, 1fr) 28rem; gap: 0 3rem; align-items: end; } .made { margin: 0; padding: 0; border: 0; }
+  .need { grid-template-columns: var(--when) var(--state) minmax(0, 1fr); gap: 0; align-items: baseline; padding-block: 1.25rem 1.5rem; }
+  .need-top { display: contents; } .need-top .when { order: -1; } .need > div:last-child { display: grid; gap: 0.35rem; }
+  .cmds .cmd { grid-template-columns: 7.5rem minmax(0, 1fr) auto; column-gap: 0.5rem; } .cmds .cmd code { grid-column: 2; grid-row: 1; } .cmds .cmd button { grid-column: 3; } .cmds .cmd-note { grid-column: 2 / -1; }
+  .board col:nth-child(1) { width: var(--when); } .board col:nth-child(2) { width: var(--state); } .board col:nth-child(4) { width: 9rem; }
+  .board col:nth-child(5) { width: 10rem; } .board col:nth-child(6) { width: 8.5rem; } .board col:nth-child(7) { width: 5.5rem; }
+  .board th { position: sticky; top: 0; z-index: 1; background: var(--bg); border-bottom: 2px solid var(--fg); }
+  .board .run td { height: 3.25rem; padding: 0.7rem 1rem 0.7rem 0; border-bottom: 1px solid var(--rule); vertical-align: baseline; }
+  .board .when span, .need .when span { display: inline-block; min-width: 3.4rem; } .board .long { text-align: right; } .board th:nth-child(6) { text-align: right; }
+  .board th:nth-child(7), .board .run .id { padding-right: 0; }
+  .board .run:hover td { background: var(--surface); }
+}
+@media print {
+  .filters, .back, .made .cmd, .count button { display: none !important; } main { padding: 0; }
+  .need, .board .run, .part, .events li { break-inside: avoid; } .board th { position: static; }
+}
+@media (forced-colors: active) { .bar i { background: Highlight; } .events li::after, .events li::before { background: CanvasText; } }
+</style>
+<script>
+(() => {
+"use strict";
+/* The theme first, so the page never flashes the wrong colours. */
+const root = document.documentElement, system = matchMedia("(prefers-color-scheme: dark)"), THEME = "paper2bench-theme";
+const kept = { read() { try { return localStorage.getItem(THEME); } catch { return null; } },
+  write(value) { try { if (value) localStorage.setItem(THEME, value); else localStorage.removeItem(THEME); } catch { /* The choice then lasts until the page closes. */ } } };
+let theme = kept.read();
+if (theme !== "dark" && theme !== "light") theme = null;
+const isDark = () => (theme ? theme === "dark" : system.matches);
+const $ = (id) => document.getElementById(id);
+function paint() {
+  if (theme) root.dataset.theme = theme; else delete root.dataset.theme;
+  if ($("theme")) $("theme").setAttribute("aria-pressed", String(isDark()));
+}
+paint();
+
+/* Building blocks. Text from the data only ever becomes a text node. */
+const list = (value) => (Array.isArray(value) ? value.filter((item) => item !== null && item !== undefined) : []);
+const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+const plural = (count, one, many = one + "s") => `${whole.format(count)} ${count === 1 ? one : many}`;
+function el(tag, attributes, ...children) {
+  const node = document.createElement(tag);
+  if (tag === "ul" || tag === "ol") node.setAttribute("role", "list");   /* Safari forgets it when the markers are hidden. */
+  for (const [name, value] of Object.entries(attributes || {})) if (value !== null && value !== undefined && value !== false) node.setAttribute(name, value === true ? "" : String(value));
+  node.append(...children.flat().filter((child) => child !== null && child !== undefined && child !== false && child !== ""));
+  return node;
+}
+/* A control or direction character can make text look like something else. In commands and IDs it is spelled out. */
+const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
+const spelled = (text) => text.replace(HIDDEN, (character) => `[U+${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
+
+/* Numbers, times and spans, in the reader's own language settings. */
+const whole = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }), precise = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 6 });
+function number(value) {
+  if (!isNumber(value)) return String(value);
+  return value !== 0 && (Math.abs(value) < 1e-6 || Math.abs(value) >= 1e15) ? value.toExponential(3) : precise.format(value) === whole.format(value) || Math.abs(value) >= 1e6 ? whole.format(value) : precise.format(value);
+}
+const format = (options) => new Intl.DateTimeFormat(undefined, options);
+const CLOCK = format({ hour: "2-digit", minute: "2-digit" }), SAID = format({ hour: "numeric", minute: "2-digit" }), SECONDS = format({ hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const DAY = format({ day: "numeric", month: "short" }), DAY_YEAR = format({ day: "numeric", month: "short", year: "numeric" }), FULL_DAY = format({ weekday: "long", day: "numeric", month: "long", year: "numeric" });
+function moment(seconds) {
+  if (!isNumber(seconds) || seconds <= 0) return null;
+  const date = new Date(seconds * 1000);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+const day = (date) => (date.getFullYear() === new Date().getFullYear() ? DAY : DAY_YEAR).format(date);
+const stamp = (seconds) => { const date = moment(seconds); return date ? el("time", { datetime: date.toISOString() }, `${day(date)}, ${CLOCK.format(date)}`) : "Not recorded"; };
+/* A length of time in its two largest units. */
+function span(seconds) {
+  if (!isNumber(seconds) || seconds < 0) return null;
+  if (seconds < 0.001) return "under 1 ms";
+  if (seconds < 1) return `${Math.round(seconds * 1000)} ms`;
+  if (seconds < 10) return `${precise.format(Math.round(seconds * 10) / 10)} s`;
+  const total = Math.round(seconds);
+  if (total < 60) return `${total} s`;
+  if (total < 3600) return `${Math.floor(total / 60)} min` + (total % 60 ? ` ${total % 60} s` : "");
+  const minutes = Math.round(total / 60);
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} h` + (minutes % 60 ? ` ${minutes % 60} min` : "");
+  const hours = Math.round(minutes / 60);
+  return plural(Math.floor(hours / 24), "day") + (hours % 24 ? ` ${hours % 24} h` : "");
+}
+function ago(seconds) {
+  if (seconds < 60) return "less than a minute ago";
+  if (seconds < 3600) return `${plural(Math.floor(seconds / 60), "minute")} ago`;
+  if (seconds < 86400) return `${plural(Math.floor(seconds / 3600), "hour")} ago`;
+  return `${plural(Math.floor(seconds / 86400), "day")} ago`;
+}
+
+/* One signal per run: a word, a shape and a colour, so the colour is never alone. */
+const OCTAGON = "M5.1 1h5.8L15 5.1v5.8L10.9 15H5.1L1 10.9V5.1z", RING = ["circle", "line", { cx: 8, cy: 8, r: 6.2 }];
+const MARKS = {
+  check: [["circle", "solid", { cx: 8, cy: 8, r: 7 }], ["path", "cut", { d: "M4.9 8.3l2.2 2.2 4.1-4.7" }]],
+  cross: [["path", "solid", { d: OCTAGON }], ["path", "cut", { d: "M5.7 5.7l4.6 4.6M10.3 5.7l-4.6 4.6" }]],
+  bar: [["path", "solid", { d: OCTAGON }], ["path", "cut", { d: "M4.8 8h6.4" }]],
+  miss: [RING, ["path", "line", { d: "M5 8h6" }]], ring: [RING],
+  half: [RING, ["path", "solid", { d: "M8 1.8a6.2 6.2 0 0 1 0 12.4z" }]],
+  ask: [["path", "solid", { d: "M8 1l7.2 13.4H.8z" }], ["path", "cut", { d: "M8 6.2v3.2M8 11.9v.1" }]],
+  stop: [RING, ["path", "solid", { d: "M5.6 5.6h4.8v4.8H5.6z" }]], dot: [["circle", "solid", { cx: 8, cy: 8, r: 3.2 }]],
+};
+const SIGNALS = {
+  "passed": ["Passed", "good", "check", "passed"], "did-not-pass": ["Finished, did not pass", "warn", "miss", "did not pass"], "not-scored": ["Finished, not scored", "calm", "ring", "not scored"],
+  "failed": ["Failed", "bad", "cross", "failed"], "working": ["Working", "busy", "half", "working"], "outcome-unknown": ["Outcome unknown", "warn", "ask", "outcome unknown"],
+  "stopped": ["Stopped by you", "calm", "stop", "stopped by you"], "could-not-start": ["Could not start", "bad", "bar", "could not start"], "blocked": ["Blocked", "bad", "bar", "blocked"],
+};
+const STATES = { failed: "failed", reconciling: "outcome-unknown", cancelled: "stopped", pending: "working", submission_intent: "working", running: "working", cancellation_requested: "working" };
+const NOT_STARTED = new Set(["preparation_failed", "scientific_preparation_failed", "budget_exhausted", "backend_failed_before_job", "interrupted_before_job", "no_job_started"]);
+const lastOf = (items) => items[items.length - 1];
+/* Finishing and passing differ: only an evaluation that says so in as many words is a pass. */
+function keyOf(run) {
+  if (run.state === "succeeded") return !run.evaluation ? "not-scored" : run.evaluation.pass === true ? "passed" : "did-not-pass";
+  if (run.state === "blocked") { const attempt = lastOf(list(run.attempts)); return !attempt || NOT_STARTED.has(attempt.reason) ? "could-not-start" : "blocked"; }
+  return Object.hasOwn(STATES, run.state) ? STATES[run.state] : null;
+}
+function signal(run) {
+  const key = keyOf(run), raw = run.state === null || run.state === undefined || run.state === "" ? "State not recorded" : spelled(String(run.state));
+  const [word, tone, mark, short] = key ? SIGNALS[key] : [raw, "calm", "dot", raw];
+  return { key: key || `other:${raw}`, word, tone, mark, short };
+}
+function picture(mark) {
+  const make = (tag, attributes) => { const node = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const name in attributes) node.setAttribute(name, attributes[name]); return node; };
+  const svg = make("svg", { viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" });
+  svg.append(...MARKS[mark].map(([tag, look, shape]) => make(tag, { ...shape, class: look })));
+  return svg;
+}
+const signalNode = (sign, ...text) => el("span", { class: `signal ${sign.tone}` }, picture(sign.mark), el("bdi", null, ...(text.length ? text : [sign.word])));
+
+const KINDS = { execution: "Execution", scientific: "Protocol", authoring: "Authoring", model_authoring: "Model authoring" };
+const kindName = (kind) => (Object.hasOwn(KINDS, kind) ? KINDS[kind] : spelled(String(kind || "Not recorded")));
+const EVENTS = { created: "Run created", submission_intent: "Attempt started", budget_reserved: "Budget set aside", budget_settled: "Budget counted", job_intent: "Job sent to the worker", job_created: "Worker created",
+  job_cleanup: "Worker cleaned up", succeeded: "Finished", failed: "Failed", blocked: "Blocked", cancelled: "Stopped", reconciling: "Outcome unknown", cancellation_requested: "You asked to stop it",
+  orphan_termination_confirmed: "Worker confirmed stopped", scientific_protocol_locked: "Protocol locked", scientific_seed_intent: "Seed handed out", scientific_child_call_error: "A seed run reported an error",
+  model_usage_unknown: "Model usage not reported", model_usage_overage_unknown: "Model used more than was set aside", orchestration_recovery: "Protocol run recovered", authoring_recovery: "Authoring recovered" };
+const REASONS = { preparation_failed: "It could not be prepared.", budget_exhausted: "The budget was used up.", backend_failed_before_job: "The worker failed before it started a job.",
+  interrupted_before_job: "It was interrupted before it started a job.", no_job_started: "No job was started on the worker.", controller_error: "An error in Paper2Bench stopped it after the code had run.",
+  child_resource_usage_requires_reconciliation: "It is not known how much time a child run used.", scientific_preparation_failed: "The protocol run could not be prepared.", scientific_orchestration_interrupted: "It was interrupted.",
+  child_outcome_requires_reconciliation: "A child run has an unknown outcome.", aggregate_resource_budget_exhausted: "Its time was used up before every seed had run.",
+  scientific_measurements_violate_protocol: "A measured value breaks an assumption of the protocol.", child_preflight_failed_before_submission: "The worker was not ready.", cancelled: "You stopped it.", authoring_checkpoint_recovered: "It was recovered from its checkpoints." };
+const VERDICTS = { pass: "Yes", fail: "No", not_run: "Not checked", inconclusive: "Could not be decided", not_assessed: "Not assessed" };
+const words = (table, value, missing) => (value === null || value === undefined ? missing : Object.hasOwn(table, value) ? table[value] : spelled(String(value)));
+
+const fact = (run, label) => { const found = list(run.facts).find((item) => item.label === label); return found ? found.value : null; };
+const short = (id) => spelled(String(id)).slice(0, 8);
+/* linear-fit/task_manifest.json is the task linear-fit. Any other path is shown whole. */
+function taskName(run) {
+  const task = fact(run, "Task");
+  if (task === null || task === undefined || task === "") return run.kind ? `${kindName(run.kind)} run` : "Unnamed run";
+  const parts = String(task).split("/");
+  return parts.length > 1 && parts[parts.length - 1] === "task_manifest.json" && parts[parts.length - 2] ? parts[parts.length - 2] : String(task);
+}
+const seedText = (run) => { const seed = fact(run, "Seed"); return seed === null ? "" : `seed ${seed}`; };
+const lastNews = (run) => Math.max(...[run.updated, run.created, ...list(run.events).map((event) => event.at)].filter(isNumber));
+function lengthOf(run) {
+  if (run.active) return (madeAt === null ? null : span(madeAt - run.created)) || "";
+  return span(run.updated - run.created) || "";
+}
+function scoreOf(run) {
+  if (!run.evaluation) return "";
+  const metric = list(run.evaluation.metrics).find((item) => item.name !== "threshold"), seeds = list(run.evaluation.seeds);
+  if (metric) return `${spelled(String(metric.name))} ${number(metric.value)}`;
+  return seeds.length ? `${seeds.filter((seed) => seed.status === "succeeded").length} of ${plural(seeds.length, "seed")}` : "";
+}
+/* Silence is measured up to the snapshot, never up to now: the page cannot know what happened since. */
+function silence(run) { const gap = run.active && madeAt !== null ? madeAt - lastNews(run) : null; return isNumber(gap) && gap >= 600 ? gap : null; }
+function asideOf(run) {
+  if (run.state === "pending") return silence(run) ? `not started for ${span(silence(run))}` : "not started yet";
+  if (run.state === "cancellation_requested") return "stopping, as you asked";
+  return silence(run) ? `no news for ${span(silence(run))}` : "";
+}
+
+/* The document. Every field may be missing. */
+let doc = {}, runs = [], byId = new Map(), madeAt = null, started = false;
+const filter = { state: "", kind: "", q: "" };
+const quoted = (text) => (/^[\w.\/@%+=:,-]+$/.test(text) ? text : `'${text.replace(/'/g, "'\\''")}'`);
+const TAIL = " --runs-dir ";
+function folder() {
+  const sample = runs.flatMap((run) => (run.commands ? list(run.commands).slice(0, 1) : [])).find((item) => typeof item.command === "string" && item.command.includes(TAIL));
+  return sample ? sample.command.slice(sample.command.indexOf(TAIL) + TAIL.length) : quoted(String(doc.journal || "runs"));
+}
+const renew = () => (typeof doc.command === "string" && doc.command ? doc.command : `paper2bench runs --runs-dir ${folder()} --html runs.html`);
+
+/* Commands */
+const say = (text) => { $("say").textContent = ""; setTimeout(() => { $("say").textContent = text; }, 60); };
+async function copyText(text, home) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* Missing or refused. Try the older way. */ }
+  const field = el("textarea", { class: "sr-only", readonly: true, tabindex: "-1", "aria-hidden": "true" });
+  field.value = text; document.body.append(field); field.focus({ preventScroll: true }); field.select();
+  let done = false;
+  try { done = document.execCommand("copy"); } catch { done = false; }
+  field.remove(); home.focus({ preventScroll: true });
+  return done;
+}
+function commandBox(label, command, about) {
+  const text = String(command), odd = text.search(HIDDEN) >= 0, code = el("code", { dir: "ltr" }, spelled(text).split(/( +)/).map((word) => (word.trim() ? el("span", null, word) : word))), note = el("p", { class: "cmd-note" });
+  const button = el("button", { type: "button", "aria-label": `Copy the command: ${label}${about ? `, ${about}` : ""}` }, "Copy");
+  if (odd) { button.disabled = true; note.textContent = "This command holds hidden characters, so it is not offered for copying."; }
+  let reset = 0;
+  button.addEventListener("click", async () => {
+    const done = await copyText(text, button);
+    clearTimeout(reset);
+    note.textContent = done ? "" : "Copying is blocked here. The command is selected, so copy it by hand.";
+    if (done) { button.textContent = "Copied"; reset = setTimeout(() => { button.textContent = "Copy"; }, 2500); }
+    else { const range = document.createRange(), selection = getSelection(); range.selectNodeContents(code); selection.removeAllRanges(); selection.addRange(range); }
+    say(done ? `Copied: ${label}` : note.textContent);
+  });
+  return el("div", { class: "cmd" }, el("span", { class: "cmd-label" }, el("bdi", null, label)), button, code, note);
+}
+const offered = (run) => list(run.commands).filter((item) => item.command);
+/* The next step is the first command that does more than show this same run. */
+const stepOf = (run) => { const all = offered(run), step = all.find((item) => !(/^paper2bench status /.test(item.command) && String(item.command).includes(run.id))) || all[0]; return step ? [step] : []; };
+const commandsOf = (run, items) => el("div", { class: "cmds" }, items.map((item) => commandBox(String(item.label || "Run this"), item.command, `run ${short(run.id)}`)));
+const errorOf = (run) => { const attempt = lastOf(list(run.attempts)); return attempt && attempt.error_type ? `Reported error: ${spelled(String(attempt.error_type))}.` : ""; };
+
+/* Addresses: #run=ID opens a run, #state=, #kind= and #q= keep the choice across a reload. */
+function address(run) {
+  const query = new URLSearchParams();
+  if (run !== undefined) query.set("run", run);
+  for (const name of ["state", "kind", "q"]) if (filter[name]) query.set(name, filter[name]);
+  return `#${query}`;
+}
+let routed = null;
+function remember() { try { history.replaceState(null, "", address()); routed = location.hash; } catch { /* The filter still works, it is only not kept. */ } }
+
+/* The list */
+/* Totals describe the whole record, also when the page holds only a part of it. The headline counts only what is on the page. */
+const totalOf = (name, own) => { const value = doc.totals ? doc.totals[name] : null; return Number.isInteger(value) && value > own ? value : own; };
+function answer() {
+  const count = runs.length, all = totalOf("runs", count) === count, needy = runs.filter((run) => run.attention).length, active = runs.filter((run) => run.active).length;
+  if (!count) return all ? "No runs yet" : "No runs are on this page";
+  const one = all ? "Your one run" : "The one run shown", these = all ? `${whole.format(count)} runs` : `${whole.format(count)} runs shown`;
+  if (needy) return count === 1 ? `${one} needs you` : needy === count ? `All ${these} need you` : `${whole.format(needy)} of ${all ? "" : "the "}${these} ${needy === 1 ? "needs" : "need"} you`;
+  if (active) return count === 1 ? `${one} is still working` : `${plural(active, "run")}${all ? "" : " shown"} ${active === 1 ? "is" : "are"} still working`;
+  if (count === 1) return `${one} ${{ "passed": "passed", "did-not-pass": "did not pass", "stopped": "was stopped" }[keyOf(runs[0])] || "finished"}`;
+  if (runs.every((run) => run.state === "succeeded")) return `All ${these} finished`;
+  return all ? "Nothing needs you, and nothing is running" : `None of the ${these} needs you`;
+}
+function partialText() {
+  const count = runs.length, total = totalOf("runs", count), needy = runs.filter((run) => run.attention).length, more = totalOf("attention", needy) - needy;
+  if (total === count) return "";
+  return `Showing ${whole.format(count)} of ${plural(total, "run")}. ${more ? `${whole.format(more)} that ${more === 1 ? "needs" : "need"} you ${more === 1 ? "is" : "are"} not on this page.` : "The others were left out when this page was made."}`;
+}
+function snapshotText() {
+  const what = `This is a snapshot${doc.journal ? ` of the folder ${spelled(String(doc.journal))}` : ""}`;
+  if (madeAt === null) return `${what}. Its time was not recorded.`;
+  const date = moment(madeAt), now = new Date(Date.now()), age = now / 1000 - madeAt, yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
+  const when = date.toDateString() === now.toDateString() ? "today" : date.toDateString() === yesterday.toDateString() ? "yesterday" : `on ${FULL_DAY.format(date)}`;
+  return `${what}, made ${when} at ${SAID.format(date)}, ` + (age < -60 ? `which is ${span(-age)} ahead of this device's clock.` : `${ago(Math.max(0, age))}.`);
+}
+function head() {
+  $("answer").textContent = answer();
+  const counts = new Map();
+  for (const run of runs) { const sign = signal(run), entry = counts.get(sign.key) || { sign, count: 0 }; entry.count += 1; counts.set(sign.key, entry); }
+  const order = Object.keys(SIGNALS), place = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
+  tally = [...counts.values()].sort((a, b) => place(a.sign.key) - place(b.sign.key));
+  $("tally").replaceChildren(...(runs.length > 1 ? tally.map(({ sign, count }) => el("li", null, signalNode(sign, el("b", null, whole.format(count)), ` ${sign.short}`))) : []));
+  const total = totalOf("runs", runs.length);
+  $("partial").textContent = partialText(); $("partial").hidden = total === runs.length;
+  const still = runs.filter((run) => !run.attention && silence(run) >= 3600);
+  $("quiet").hidden = !still.length;
+  if (still.length === 1) $("quiet").replaceChildren(el("a", { href: address(still[0].id) }, el("bdi", null, taskName(still[0]))), ` is working, but it had recorded nothing for ${span(silence(still[0]))} when this snapshot was made. It may be stuck.`);
+  else if (still.length) $("quiet").replaceChildren(el("a", { href: "#state=working" }, plural(still.length, "working run")), " had recorded nothing for over an hour when this snapshot was made. They may be stuck.");
+  $("made-when").textContent = snapshotText();
+  const at = folder(), nearby = total && !/^'?[~\/]/.test(at);       /* A name that is not written out in full is only found from one place. */
+  $("made-where").hidden = !nearby; if (nearby) $("made-where").replaceChildren("The commands on this page work in the folder where ", el("bdi", null, spelled(at)), " is.");
+  if (total) $("made-how").replaceChildren(commandBox("Make a new snapshot", renew()));   /* The empty page lists it as its last step. */
+  setInterval(() => { $("made-when").textContent = snapshotText(); }, 30000);
+}
+const NEEDS_SHOWN = 5;
+let tally = [];
+function whenNode(run) {
+  const date = moment(run.created);
+  if (!date) return el("span", null, "No time");
+  return el("time", { datetime: date.toISOString() }, el("span", null, day(date)), date.getFullYear() === new Date().getFullYear() ? [" ", el("b", null, CLOCK.format(date))] : null);
+}
+function needs() {
+  const needy = runs.filter((run) => run.attention);
+  $("needs").hidden = !needy.length;
+  $("needs-list").replaceChildren(...needy.slice(0, NEEDS_SHOWN).map((run) => el("li", { class: "need" },
+    el("div", { class: "need-top" }, signalNode(signal(run)), el("div", { class: "when" }, whenNode(run))),
+    el("div", null,
+      el("h3", null, el("a", { href: address(run.id) }, el("bdi", { class: "name" }, taskName(run))), " ", el("span", { class: "muted" }, el("bdi", null, [fact(run, "Task") ? kindName(run.kind) : "", seedText(run)].filter(Boolean).join(", ")))),
+      el("p", null, el("bdi", null, String(run.attention))), errorOf(run) ? el("p", { class: "muted small" }, errorOf(run)) : null, commandsOf(run, stepOf(run))))));
+  $("needs-more").hidden = needy.length <= NEEDS_SHOWN;
+  $("needs-more").replaceChildren(el("a", { class: "back", href: "#state=needs-you" }, `See all ${whole.format(needy.length)} runs that need you`));
+}
+
+const CHUNK = 40, WHOLE = 200;
+let shown = [], chunks = [], rowHeight = 0;
+const haystacks = new WeakMap();
+function haystack(run) {
+  if (!haystacks.has(run)) haystacks.set(run, `${fact(run, "Task") ?? ""} ${taskName(run)} ${run.id}`.toLowerCase());
+  return haystacks.get(run);
+}
+function keepIf(run, wanted) {
+  return (!filter.state || (filter.state === "needs-you" ? Boolean(run.attention) : signal(run).key === filter.state))
+    && (!filter.kind || String(run.kind || "Not recorded") === filter.kind) && wanted.every((word) => haystack(run).includes(word));
+}
+function row(run, index) {
+  const cell = (look, ...children) => el("td", { class: look, role: "cell" }, ...children), aside = asideOf(run), seed = seedText(run);
+  const node = el("tr", { class: "run", role: "row", "aria-rowindex": index + 2 },
+    cell("when", whenNode(run)), cell("state", signalNode(signal(run)), aside ? el("span", { class: "aside" }, aside) : null),
+    cell("task", el("span", { class: "name" }, el("a", { href: address(run.id), "aria-label": [taskName(run), seed, signal(run).word, `run ${short(run.id)}`].filter(Boolean).join(", ") }, el("bdi", null, taskName(run))), seed ? el("span", { class: "muted" }, " ", el("bdi", null, seed)) : null)),
+    cell("kind", el("bdi", { class: "name" }, kindName(run.kind))), cell("score", scoreOf(run) ? el("bdi", { class: "name" }, scoreOf(run)) : null), cell("long", lengthOf(run), run.active && lengthOf(run) ? el("span", { class: "aside" }, " so far") : null), cell("id mono", el("bdi", null, short(run.id))));
+  node.run = run;
+  return node;
+}
+function measure() { const chunk = chunks.find((item) => item.live); if (chunk) rowHeight = chunk.body.getBoundingClientRect().height / (chunk.to - chunk.from); }
+function build(chunk) { chunk.live = true; chunk.body.replaceChildren(...shown.slice(chunk.from, chunk.to).map((run, offset) => row(run, chunk.from + offset))); }
+function rest(chunk) {
+  chunk.live = false;
+  const cell = el("td", { colspan: 7 }), guess = rowHeight * (chunk.to - chunk.from);
+  cell.style.setProperty("height", `${Math.round(chunk.height || guess)}px`);
+  chunk.body.replaceChildren(el("tr", { class: "gap", "aria-hidden": "true" }, cell));
+}
+/* Only the rows near the window exist. The others are one empty row of the right height. */
+function fill() {
+  if ($("list").hidden || shown.length <= WHOLE) return;
+  const margin = innerHeight * 1.5, boxes = chunks.map((chunk) => chunk.body.getBoundingClientRect());
+  chunks.forEach((chunk, index) => {
+    const near = boxes[index].bottom > -margin && boxes[index].top < innerHeight + margin;
+    if (near && !chunk.live) build(chunk);
+    else if (!near && chunk.live && !chunk.body.contains(document.activeElement)) { chunk.height = boxes[index].height; rest(chunk); }
+  });
+}
+function showRows() {
+  const wanted = filter.q.toLowerCase().split(/\s+/).filter(Boolean), board = $("board"), filtered = Boolean(filter.state || filter.kind || wanted.length);
+  shown = filtered ? runs.filter((run) => keepIf(run, wanted)) : runs;
+  for (const chunk of chunks) chunk.body.remove();
+  chunks = [];
+  for (let from = 0; from < shown.length; from += CHUNK) chunks.push({ body: el("tbody", { role: "rowgroup" }), from, to: Math.min(from + CHUNK, shown.length), live: false, height: 0 });
+  board.hidden = !shown.length; board.setAttribute("aria-rowcount", shown.length + 1);
+  chunks.forEach((chunk, index) => {
+    if (!index || shown.length <= WHOLE) build(chunk); else rest(chunk);
+    board.append(chunk.body);
+    if (!index) measure();
+  });
+  for (const link of document.querySelectorAll("#needs-list h3 a")) link.setAttribute("href", address(new URLSearchParams(link.hash.slice(1)).get("run")));
+  $("filters").hidden = runs.length === 1 && !filtered;
+  const here = plural(runs.length, "run") + (totalOf("runs", runs.length) === runs.length ? "" : " on this page");
+  $("count-text").textContent = !filtered ? (runs.length === 1 ? here : `${here}, newest first`) : shown.length ? `Showing ${whole.format(shown.length)} of ${here}, newest first` : "No run matches this choice.";
+  $("clear").hidden = !filtered; $("clear").textContent = runs.length === 1 ? "Show the one run" : `Show all ${whole.format(runs.length)} runs`;
+  fill();
+}
+function choices() {
+  const option = (value, text) => el("option", { value }, text), needy = runs.filter((run) => run.attention).length, kinds = new Map();
+  for (const run of runs) { const kind = String(run.kind || "Not recorded"); kinds.set(kind, (kinds.get(kind) || 0) + 1); }
+  const states = [option("", "All states"), needy ? option("needs-you", `Needs you (${needy})`) : null, ...tally.map(({ sign, count }) => option(sign.key, `${sign.word} (${count})`))];
+  const known = Object.hasOwn(SIGNALS, filter.state) ? SIGNALS[filter.state][0] : filter.state === "needs-you" ? "Needs you" : spelled(filter.state.replace(/^other:/, ""));
+  if (filter.state && !states.some((item) => item && item.value === filter.state)) states.push(option(filter.state, `${known} (0)`));
+  const sorts = [option("", "All kinds"), ...[...kinds].sort((a, b) => b[1] - a[1]).map(([kind, count]) => option(kind, `${kindName(kind)} (${count})`))];
+  if (filter.kind && !kinds.has(filter.kind)) sorts.push(option(filter.kind, `${kindName(filter.kind)} (0)`));
+  $("state").replaceChildren(...states.filter(Boolean)); $("kind").replaceChildren(...sorts);
+  $("state").value = filter.state; $("kind").value = filter.kind; if ($("q").value !== filter.q) $("q").value = filter.q;
+}
+function empty() {
+  const at = folder() === "runs" ? "" : ` --runs-dir ${folder()}`, example = "examples/tasks/linear-fit/";
+  const step = (title, text, command) => el("li", { class: "part" }, el("h2", null, title), el("div", null, el("p", null, text), el("div", { class: "cmds" }, commandBox("Run this", command, title))));
+  $("empty").replaceChildren(el("p", { class: "verdict" }, "A run is one try at a task by a program or a model. To make the first one, run these three commands in your copy of the repository."),
+    el("ol", null, step("Check the worker", "See whether Docker and the worker image are ready. No model is called.", "paper2bench doctor --execution"),
+      step("Run the example", "Run the small linear-fit example. It needs no model and no key.", `paper2bench execute --task ${example}task_manifest.json --evaluation-bundle ${example}curator_manifest.json --evaluation-profile method_output/v1${at}`),
+      step("Make this page again", "The run is then listed here.", renew())));
+}
+
+/* One run */
+const part = (title, ...children) => { const inside = children.flat().filter(Boolean); return inside.length ? el("section", { class: "part" }, el("h2", null, title), el("div", null, ...inside)) : null; };
+const pairs = (items) => el("dl", { class: "pairs" }, items.filter(Boolean).map(([label, ...value]) => el("div", null, el("dt", null, el("bdi", null, label)), el("dd", null, ...value))));
+function verdict(run) {
+  const score = run.evaluation, key = keyOf(run), quiet = silence(run);
+  if (run.attention) return String(run.attention);
+  if (key === "passed") return "It finished, and its result met the rule of its check.";
+  if (key === "did-not-pass") return score.method_output === "inconclusive" || score.evaluation_status === "error" ? "It finished, but its output could not be scored. That is not a pass." : "It finished, but its result did not meet the rule of its check.";
+  if (key === "not-scored") return "It finished. No check was recorded for it, so it neither passed nor failed one.";
+  if (key === "stopped") return "You asked for this run to stop, and it stopped.";
+  if (run.state === "cancellation_requested") return "You asked for this run to stop. It had not confirmed that when this snapshot was made.";
+  if (key === "working") return quiet ? `It had recorded nothing for ${span(quiet)} when this snapshot was made. It may be stuck.` : run.state === "pending" ? "It was waiting to start when this snapshot was made." : "It was still working when this snapshot was made.";
+  return "This page does not know this state, so it is shown as recorded.";
+}
+function result(run) {
+  const score = run.evaluation;
+  if (!score) return null;
+  const metrics = list(score.metrics), protocol = score.scientific_reproduction;
+  return part("Result", pairs([["Passed its check", score.pass === true && run.state === "succeeded" ? "Yes" : "No"], ["The code ran", words(VERDICTS, score.execution, "Not recorded")],
+    score.method_output && score.method_output !== "not_run" ? ["Output met the rule", words(VERDICTS, score.method_output, "Not recorded")] : null,
+    protocol && protocol !== "not_assessed" ? ["Met its fixed protocol", words(VERDICTS, protocol, "")] : null,
+    ["Check used", el("bdi", null, spelled(String(score.profile || "Not recorded")))],
+    ...metrics.map((item) => [spelled(String(item.name)), number(item.value)])]),
+  el("p", { class: "muted" }, keyOf(run) === "passed" ? "A pass covers only the rule and data of this one check. It does not show that the paper's results were reproduced." : "This covers only the rule and data of this one check, not the claims of the paper."));
+}
+const MEASURES = { requests: "Model requests", input_tokens: "Input tokens", output_tokens: "Output tokens", wall_seconds: "Wall time (seconds)", cpu_seconds: "CPU time (seconds)", cost_usd: "Cost (US dollars)" };
+const upper = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+/* Model budgets are named pool, dot, measure. The pool becomes a small heading over its measures. */
+function budget(run) {
+  const groups = new Map();
+  for (const item of list(run.budget)) {
+    const name = String(item.name || ""), dot = name.lastIndexOf("."), own = String(item.label || ""), plain = dot < 1;
+    const measure = name.slice(dot + 1), pool = plain ? "" : upper(spelled(name.slice(0, dot)).replace(/_/g, " ")), label = plain ? own || name || "Budget" : Object.hasOwn(MEASURES, measure) ? MEASURES[measure] : own || upper(measure.replace(/_/g, " "));
+    if (!groups.has(pool)) groups.set(pool, []);
+    groups.get(pool).push(meter(item, spelled(label)));
+  }
+  return groups.size ? part("Budget", el("div", { class: "meters" }, [...groups].map(([pool, meters]) => [pool ? el("h3", null, el("bdi", null, pool)) : null, meters]).flat(2))) : null;
+}
+function meter(item, label) {
+  const limit = isNumber(item.limit) ? item.limit : null, used = isNumber(item.used) ? item.used : 0, held = isNumber(item.reserved) ? item.reserved : 0, over = limit !== null && used > limit;
+  const bar = el("div", { class: over ? "bar over" : "bar", "aria-hidden": "true" }), share = (value) => `${Math.min(100, Math.max(0, limit ? value / limit * 100 : value ? 100 : 0))}%`;
+  for (const value of [used, held]) { const piece = el("i"); piece.style.setProperty("--part", share(value)); bar.append(piece); }
+  return el("div", { class: "meter" }, el("bdi", null, label), el("b", null, limit === null ? `${number(used)} used, no limit recorded` : `${number(used)} of ${number(limit)}`), limit === null ? null : bar,
+    over ? el("span", { class: "aside bad" }, `Over its limit by ${number(used - limit)}`) : held ? el("span", { class: "aside" }, `${number(held)} more set aside`) : null);
+}
+function attempts(run) {
+  const tries = list(run.attempts), allowed = fact(run, "Attempts allowed");
+  if (!tries.length) return part("Attempts", el("p", null, "None yet."));
+  return part("Attempts", isNumber(allowed) ? el("p", null, `${whole.format(tries.length)} used of ${whole.format(allowed)} allowed.`) : null, el("ol", { class: "tries" }, tries.map((attempt, index) => {
+    const sign = signal({ state: attempt.state, attempts: [attempt] }), took = span(attempt.updated - attempt.created), open = ["submission_intent", "running"].includes(attempt.state);
+    if (attempt.state === "succeeded") sign.word = "Finished";
+    const why = [attempt.reason ? words(REASONS, attempt.reason, "") : "", attempt.error_type ? `Reported error: ${spelled(String(attempt.error_type))}.` : ""].filter((text) => text && text !== "You stopped it.").join(" ");
+    return el("li", null, el("p", null, el("span", null, `Attempt ${index + 1}: `), signalNode(sign)), el("p", { class: "muted small" }, "Started ", stamp(attempt.created), took && !open ? `, took ${took}` : ""), why ? el("p", null, el("bdi", null, why)) : null);
+  })));
+}
+const isSeed = (run, parent) => !parent || (parent.kind === "scientific" && run.kind === "execution");
+function family(run) {
+  const seeds = list(run.evaluation && run.evaluation.seeds), named = new Set(seeds.map((seed) => seed.run)), rest = list(run.children).filter((id) => !named.has(id));
+  const more = rest.filter((id) => isSeed(byId.get(id) || { kind: "execution" }, run)), later = rest.filter((id) => !more.includes(id));
+  const line = (label, id, status) => {
+    const child = byId.get(id), sign = child ? signal(child) : signal({ state: status, evaluation: null });
+    if (!child && status === "succeeded") sign.word = "Finished";
+    if (!child && status === "not_run") sign.word = "Not run";
+    const name = `${label}${id ? `${label ? ", " : ""}run ${short(id)}` : ""}`;
+    return el("li", null, child ? el("a", { href: address(id) }, el("bdi", null, name)) : el("bdi", null, name), child || status ? signalNode(sign) : null, child && scoreOf(child) ? el("span", { class: "muted small" }, el("bdi", null, scoreOf(child))) : null, id && !child ? el("span", { class: "muted small" }, "Not in this snapshot") : null);
+  };
+  const known = (id) => { const child = byId.get(id); return line(child && seedText(child) ? `Seed ${fact(child, "Seed")}` : "", id, null); };
+  const rows = [...seeds.map((seed) => line(`Seed ${seed.seed ?? "not recorded"}`, seed.run, seed.status)), ...more.map(known)];
+  return [rows.length ? part("Seeds", el("ul", { class: "kids" }, rows)) : null, later.length ? part("Later runs", el("p", null, "Started from this one."), el("ul", { class: "kids" }, later.map(known))) : null];
+}
+const PLAIN = new Set(["attempt_id", "idempotency_key", "key", "parent_run"]), EVENTS_SHOWN = 100;
+function timeline(run) {
+  const events = list(run.events), tries = list(run.attempts).map((attempt) => attempt.id), box = el("div"), note = el("p", { class: "muted" });
+  if (!events.length) return null;
+  const draw = (from) => {
+    const items = [], first = moment(events[0].at); let before = null, lastDay = "";
+    const lull = (seconds, text, last) => {
+      const item = el("li", { class: `lull${seconds >= 600 ? " wide" : ""}${last ? " last" : ""}` }, el("span", null, text(span(seconds))));
+      item.style.setProperty("--tall", `${Math.min(8, 3 + Math.log2(seconds / 60) / 2).toFixed(2)}rem`); items.push(item);   /* A longer gap is drawn longer, up to a point. */
+    };
+    events.slice(from).forEach((event) => {
+      const date = moment(event.at), detail = event.detail && typeof event.detail === "object" ? event.detail : {}, place = tries.indexOf(detail.attempt_id);
+      if (before !== null && isNumber(event.at) && event.at - before >= 60) lull(event.at - before, (text) => `${text}, nothing recorded`);
+      const extra = Object.entries(detail).filter(([name, value]) => !PLAIN.has(name) && value !== null && !(name === "overrun" && value === false)).map(([name, value]) => (name === "overrun" ? "used more than was set aside" : `${spelled(name.replace(/_/g, " "))}: ${spelled(String(value))}`));
+      if (place >= 0 && tries.length > 1) extra.unshift(`attempt ${place + 1}`);
+      const today = date ? date.toDateString() : "", newDay = today && today !== lastDay && (first && first.toDateString() !== lastOf(events.map((item) => moment(item.at)).filter(Boolean)).toDateString()); lastDay = today || lastDay;
+      items.push(el("li", null, date ? el("time", { datetime: date.toISOString() }, newDay ? el("span", { class: "aside" }, day(date)) : null, SECONDS.format(date)) : el("time", null, "No time"),
+        el("div", null, el("b", null, el("bdi", null, words(EVENTS, event.kind, "Not named"))), extra.length ? el("span", { class: "aside" }, el("bdi", null, extra.join(", "))) : null)));
+      if (isNumber(event.at)) before = event.at;
+    });
+    if (run.active && madeAt !== null && before !== null && madeAt - before >= 60) lull(madeAt - before, (text) => `${text}, nothing recorded until this snapshot`, true);
+    box.replaceChildren(el("ol", { class: "events" }, items));
+  };
+  const hidden = events.length > EVENTS_SHOWN ? events.length - EVENTS_SHOWN : 0;
+  draw(hidden);
+  const all = hidden ? el("button", { type: "button" }, `Show ${plural(hidden, "earlier event")}`) : null;
+  if (all) all.addEventListener("click", () => { draw(0); all.remove(); note.textContent = "Every event in this snapshot is shown."; note.tabIndex = -1; note.focus(); });
+  if (madeAt !== null && isNumber(run.created) && run.created - madeAt > 60) note.textContent = `These times are up to ${span(lastNews(run) - madeAt)} later than the snapshot itself. One of the clocks was wrong.`;
+  return part("Timeline", note.textContent || all ? note : null, all ? el("p", null, all) : null, box);
+}
+function runPage(run) {
+  const sign = signal(run), parent = run.parent ? byId.get(run.parent) : null, commands = offered(run);
+  const facts = [["Run ID", el("code", null, spelled(String(run.id)))], ["Kind", kindName(run.kind)], ["Created", stamp(run.created)], ["Last change", stamp(run.updated)], lengthOf(run) ? ["How long", `${lengthOf(run)}${run.active ? " so far" : ""}`] : null,
+    ...list(run.facts).map((item) => [String(item.label ?? "Not named"), el("bdi", null, item.value === null || item.value === undefined ? "Not recorded" : spelled(String(item.value)))])];
+  return [el("div", { class: "title" }, el("h1", { id: "run-title", tabindex: "-1" }, el("bdi", null, taskName(run)), seedText(run) ? `, ${seedText(run)}` : ""), signalNode(sign),
+      el("p", { class: "verdict" }, el("bdi", null, verdict(run))), run.attention && errorOf(run) ? el("p", { class: "muted small" }, errorOf(run)) : null,
+      run.parent ? el("p", null, isSeed(run, parent) ? "Part of " : "Started from ", parent ? el("a", { class: "back", href: address(run.parent) }, el("bdi", null, `${taskName(parent)}, run ${short(run.parent)}`)) : el("bdi", null, `run ${short(run.parent)}, which is not in this snapshot`)) : null),
+    commands.length ? part("Commands", commandsOf(run, commands)) : null, result(run),
+    budget(run), attempts(run), ...family(run), timeline(run), part("Facts", pairs(facts))].filter(Boolean);
+}
+const missing = (id) => [el("div", { class: "title" }, el("h1", { id: "run-title", tabindex: "-1" }, "This run is not in the snapshot"), el("p", { class: "verdict" }, "The address names run ", el("code", null, spelled(id)), ". It may be newer than this page, or in another folder.")),
+  part("Next", el("div", { class: "cmds" }, commandBox("Make a new snapshot", renew())))];
+
+/* Moving between the list and a run. Going back returns to the same row. */
+let listTop = 0, opener = null, open = null;
+const pageTitle = document.title;
+function showRun(id) {
+  const run = byId.get(id);
+  open = id;
+  $("list").hidden = true; $("run").hidden = false; $("back").setAttribute("href", address());
+  $("run-body").replaceChildren(...(run ? runPage(run) : missing(id)));
+  document.title = run ? `${signal(run).word}: ${taskName(run)}, run ${short(id)}` : "Run not found";
+  if (started) { scrollTo(0, 0); $("run-title").focus({ preventScroll: true }); }
+}
+function showList() {
+  const from = open;
+  open = null; $("run").hidden = true; $("list").hidden = false; $("run-body").replaceChildren(); document.title = pageTitle;
+  if (!runs.length) return;
+  choices(); if (from === null || !chunks.length || drawn !== address()) { drawn = address(); showRows(); }
+  if (from === null) return;
+  const settle = () => { scrollTo(0, listTop); fill(); };
+  settle();
+  const target = opener && opener.isConnected ? opener : [...document.querySelectorAll("#board .run")].filter((node) => node.run.id === from).map((node) => node.querySelector("a"))[0];
+  (target || $("answer")).focus({ preventScroll: true });
+  requestAnimationFrame(settle);
+}
+let drawn = null;
+function route() {
+  if (started && location.hash === routed) return;   /* Going back fast reports the last address once for each step. Building the list again would lose the focus. */
+  routed = location.hash;
+  const query = new URLSearchParams(location.hash.slice(1)), id = query.get("run"), before = JSON.stringify(filter), wasList = open === null;
+  filter.state = query.get("state") || ""; filter.kind = query.get("kind") || ""; filter.q = query.get("q") || "";
+  if (id !== null) return showRun(id);
+  showList();
+  /* A link that only changes the filter moves to the rows it asked for. */
+  if (started && wasList && runs.length && before !== JSON.stringify(filter)) { $("runs-title").scrollIntoView(); $("runs-title").focus({ preventScroll: true }); }
+}
+function choose(change, later) {
+  Object.assign(filter, change);
+  drawn = address(); showRows();
+  clearTimeout(choose.timer); choose.timer = setTimeout(remember, later ? 250 : 0);
+}
+
+function start() {
+  paint();
+  $("theme").addEventListener("click", () => { const next = !isDark(); theme = next === system.matches ? null : next ? "dark" : "light"; kept.write(theme); paint(); });
+  system.addEventListener("change", paint);
+  $("skip").addEventListener("click", (event) => { event.preventDefault(); $("main").focus(); });
+  try { doc = JSON.parse($("data").textContent) || {}; } catch { $("list").hidden = false; $("answer").textContent = "This page could not read its runs"; $("made-when").textContent = "The file may be cut off. Make it again."; $("made-how").replaceChildren(commandBox("Make a new snapshot", renew())); return; }
+  const made = Date.parse(doc.generated_at) / 1000;
+  madeAt = moment(made) ? made : null;
+  runs = list(doc.runs).filter((run) => typeof run === "object").map((run) => ({ ...run, id: String(run.id ?? "not recorded"), kind: run.kind === "unknown" ? null : run.kind, active: run.active === true }));
+  runs.sort((a, b) => (isNumber(b.created) ? b.created : -Infinity) - (isNumber(a.created) ? a.created : -Infinity) || 0);
+  byId = new Map(runs.map((run) => [run.id, run]));
+  head(); needs();
+  $("runs").hidden = !runs.length; const first = !totalOf("runs", runs.length); $("empty").hidden = !first; if (first) empty();
+  $("state").addEventListener("change", (event) => choose({ state: event.target.value }));
+  $("kind").addEventListener("change", (event) => choose({ kind: event.target.value }));
+  $("q").addEventListener("input", (event) => choose({ q: event.target.value }, true));
+  $("q").addEventListener("keydown", (event) => { if (event.key === "Enter") event.target.blur(); });
+  $("clear").addEventListener("click", () => { choose({ state: "", kind: "", q: "" }); choices(); $("q").focus(); });
+  $("list").addEventListener("click", (event) => {
+    const link = event.target.closest("a"), line = event.target.closest(".run");
+    if (link) opener = link;
+    else if (line && !String(getSelection())) { opener = line.querySelector("a"); location.hash = address(line.run.id); }
+  });
+  let waiting = false;
+  const moved = () => { if (waiting) return; waiting = true; requestAnimationFrame(() => { waiting = false; if (!$("list").hidden) { listTop = scrollY; fill(); } }); };
+  addEventListener("scroll", moved, { passive: true });
+  addEventListener("resize", () => { if ($("list").hidden) return; measure(); for (const chunk of chunks) { chunk.height = 0; if (!chunk.live) rest(chunk); } moved(); });
+  addEventListener("beforeprint", () => { if (!$("list").hidden) chunks.filter((chunk) => !chunk.live).forEach(build); });
+  addEventListener("afterprint", fill);
+  addEventListener("hashchange", route);
+  route(); started = true;
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
+</script>
+</head>
+<body>
+<a class="skip" id="skip" href="#main">Skip to the runs</a>
+<header class="wrap top"><p><b>Paper2Bench runs</b></p><button type="button" id="theme" aria-pressed="false">Dark</button></header>
+<main class="wrap" id="main" tabindex="-1">
+  <noscript><p>This page needs JavaScript to show the runs. The command <code>paper2bench status --run RUN_ID</code> prints the same record for one run.</p></noscript>
+  <div id="list" hidden>
+    <div class="lead">
+      <div><h1 id="answer" tabindex="-1">Reading the runs</h1><ul class="tally" id="tally" role="list"></ul><p class="quiet" id="partial" hidden></p><p class="quiet" id="quiet" hidden></p></div>
+      <div class="made"><p id="made-when"></p><div id="made-how"></div><p class="muted small" id="made-where" hidden></p></div>
+    </div>
+    <section class="block" id="needs" aria-labelledby="needs-title" hidden>
+      <h2 id="needs-title">What needs you</h2>
+      <ol class="needs" id="needs-list" role="list"></ol>
+      <p class="more" id="needs-more" hidden></p>
+    </section>
+    <section class="block" id="runs" aria-labelledby="runs-title" hidden>
+      <h2 id="runs-title" tabindex="-1">All runs</h2>
+      <div class="filters" id="filters" role="search" aria-label="Runs">
+        <label>Search by task or ID<input type="search" id="q" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
+        <label>State<select id="state"></select></label>
+        <label>Kind<select id="kind"></select></label>
+      </div>
+      <div class="count"><p id="count-text" role="status"></p><button type="button" id="clear" hidden>Show all runs</button></div>
+      <table class="board" id="board" role="table" aria-labelledby="runs-title">
+        <colgroup><col><col><col><col><col><col><col></colgroup>
+        <thead role="rowgroup"><tr role="row" aria-rowindex="1"><th scope="col" role="columnheader">When</th><th scope="col" role="columnheader">State</th><th scope="col" role="columnheader">Task</th><th scope="col" role="columnheader">Kind</th><th scope="col" role="columnheader">Score</th><th scope="col" role="columnheader">How long</th><th scope="col" role="columnheader">Run</th></tr></thead>
+      </table>
+    </section>
+    <div class="block" id="empty" hidden></div>
+  </div>
+  <article id="run" aria-labelledby="run-title" hidden>
+    <a class="back" id="back" href="#">All runs</a>
+    <div id="run-body"></div>
+  </article>
+</main>
+<p class="sr-only" id="say" role="status"></p>
+<script type="application/json" id="data">{{PAGE_DATA}}</script>
+</body>
+</html>

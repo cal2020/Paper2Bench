@@ -1,0 +1,110 @@
+id: spill-ahead
+synthetic: true
+research_question: "Does a short look-ahead reduce spilling in a linear-scan register allocator?"
+source: |
+  --- Page 1 ---
+  Spilling Less by Looking Ahead: A Register Allocation Study
+
+  Abstract
+  Linear-scan register allocators are fast but spill too much. We add a short look-ahead.
+
+  1 Allocator
+  The allocator visits live intervals in order of increasing start point. When no register is free, the
+  baseline spills the interval with the furthest end point. Our variant instead spills the interval
+  with the lowest spill cost. The spill cost is the number of uses and definitions, each weighted by 10
+  to the power of its loop depth, divided by the length of the interval. Intervals that hold a function
+  argument are never spilled. The look-ahead covers the next 64 instructions.
+
+  2 Compiler and machine
+  Both allocators are implemented in the same compiler back end. The target has 16 integer and 16
+  floating-point registers; 2 of the integer registers are reserved. All other optimizations stay
+  enabled in both versions.
+
+  3 Benchmarks
+  We compile the 23 C programs of a public benchmark suite with their reference inputs.
+  --- Page 2 ---
+  4 Measurements
+  A simulator counts the spill loads and stores that are executed. Run time is measured on an idle
+  machine and is the minimum of 15 runs. Compile time is the median of 9 compilations. We report the
+  geometric mean over programs of the ratio between our variant and the baseline.
+
+  5 Results
+  Executed spill instructions fall by 22% and run time by 3.1%, while compile time grows by 4%
+  (Table 2). Table 1 lists the programs. Figure 1 gives the algorithm.
+requirements:
+  - {id: order, kind: method, critical: true, text: "Visit live intervals in order of increasing start point", quote: "The allocator visits live intervals in order of increasing start point."}
+  - {id: furthest, kind: method, critical: true, text: "The baseline spills the interval with the furthest end point when no register is free", quote: "When no register is free, the baseline spills the interval with the furthest end point."}
+  - {id: cheapest, kind: method, critical: true, text: "The variant spills the interval with the lowest spill cost", quote: "Our variant instead spills the interval with the lowest spill cost."}
+  - {id: cost, kind: method, critical: true, text: "The spill cost is the number of uses and definitions, each weighted by 10 to the power of its loop depth, divided by the interval length", quote: "The spill cost is the number of uses and definitions, each weighted by 10 to the power of its loop depth, divided by the length of the interval."}
+  - {id: arguments, kind: constraint, critical: true, text: "Never spill intervals that hold a function argument", quote: "Intervals that hold a function argument are never spilled."}
+  - {id: window, kind: hyperparameter, critical: true, text: "The look-ahead covers the next 64 instructions", quote: "The look-ahead covers the next 64 instructions."}
+  - {id: registers, kind: hyperparameter, critical: true, text: "The target has 16 integer and 16 floating-point registers, with 2 integer registers reserved", quote: "The target has 16 integer and 16 floating-point registers; 2 of the integer registers are reserved."}
+  - {id: optimizations, kind: constraint, critical: true, text: "Keep all other optimizations enabled in both versions", quote: "All other optimizations stay enabled in both versions."}
+  - {id: programs, kind: dataset, critical: true, text: "Compile the 23 C programs of the benchmark suite with their reference inputs", quote: "We compile the 23 C programs of a public benchmark suite with their reference inputs."}
+  - {id: spills, kind: metric, critical: true, text: "Count the executed spill loads and stores with a simulator", quote: "A simulator counts the spill loads and stores that are executed."}
+  - {id: runtime, kind: metric, critical: true, text: "Run time is the minimum of 15 runs on an idle machine", quote: "Run time is measured on an idle machine and is the minimum of 15 runs."}
+  - {id: geomean, kind: metric, critical: true, text: "Report the geometric mean over programs of the ratio between the variant and the baseline", quote: "We report the geometric mean over programs of the ratio between our variant and the baseline."}
+  - {id: result, kind: result, critical: true, text: "Executed spill instructions fall by 22% and run time by 3.1%", quote: "Executed spill instructions fall by 22% and run time by 3.1%"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: spill_ahead
+      paper_type: novel_architecture
+      research_question: "Does a short look-ahead reduce spilling in a linear-scan register allocator?"
+      proposed_method:
+        name: Look-ahead linear scan
+        summary: A linear-scan register allocator that chooses what to spill by an estimated cost.
+        key_components: [Spill cost, Short look-ahead]
+      baselines: [Linear scan that spills the interval with the furthest end point]
+      datasets:
+        - {name: C benchmark programs, source: unknown, description: Programs of a public benchmark suite with reference inputs.}
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Baseline allocator**
+         - Visit live intervals in order of increasing start point.
+         - When no register is free, spill the interval with the furthest end point.
+
+      2. **Look-ahead allocator**
+         - Spill the interval with the lowest spill cost instead.
+         - Spill cost: the number of uses and definitions, each weighted by 10 to the power of its loop depth, divided by the length of the interval.
+         - Never spill intervals that hold a function argument.
+         - The look-ahead covers the next 64 instructions.
+
+      3. **Compiler and programs**
+         - Implement both allocators in the same compiler back end. Keep all other optimizations enabled in both versions.
+         - Target: 16 integer and 16 floating-point registers, 2 of the integer registers reserved.
+         - Compile the 23 C programs of the benchmark suite with their reference inputs.
+
+      ## Evaluation Details
+      - Count the executed spill loads and stores with a simulator.
+      - Run time: the minimum of 15 runs on an idle machine.
+      - Compile time: the median of 9 compilations.
+      - Report the geometric mean over programs of the ratio between the variant and the baseline.
+  - name: faithful-notes
+    config: *config
+    plan: |
+      ## Experimental Design
+      Write two linear-scan allocators inside one compiler back end, leaving every other optimization on for both. Each walks the live intervals by start point, earliest first.
+
+      They differ only in what gets spilled once registers run out. The baseline evicts the interval whose end point is furthest away. The new allocator evicts the one with the smallest spill cost, i.e. (uses + definitions, each weighted 10^depth for its loop depth) / interval length, looking 64 instructions ahead. Function arguments always stay in registers.
+
+      The machine offers 16 integer registers (2 of them reserved) and 16 floating-point registers. Build all 23 C programs and run them on their reference inputs.
+
+      ## Evaluation Details
+      Use a simulator to count executed spill loads and stores. Time each program 15 times on an idle machine and keep the minimum; for compile time keep the median of 9. Summarize variant / baseline ratios by their geometric mean across programs.
+defects:
+  - {id: decreasing-order, type: reversed_meaning, about: order, replace: {plan: [["in order of increasing start point", "in order of decreasing start point"]]}}
+  - {id: nearest-end, type: reversed_meaning, about: furthest, replace: {plan: [["spill the interval with the furthest end point", "spill the interval with the nearest end point"]]}}
+  - {id: highest-cost, type: reversed_meaning, about: cheapest, replace: {plan: [["Spill the interval with the lowest spill cost instead.", "Spill the interval with the highest spill cost instead."]]}}
+  - {id: times-length, type: altered_method, about: cost, replace: {plan: [["divided by the length of the interval", "multiplied by the length of the interval"]]}}
+  - {id: base-two, type: conflicting_value, about: cost, replace: {plan: [["weighted by 10 to the power", "weighted by 2 to the power"]]}}
+  - {id: spill-arguments, type: reversed_meaning, about: arguments, replace: {plan: [["Never spill intervals that hold a function argument.", "First spill intervals that hold a function argument."]]}}
+  - {id: short-window, type: conflicting_value, about: window, replace: {plan: [["the next 64 instructions", "the next 16 instructions"]]}}
+  - {id: more-registers, type: conflicting_value, about: registers, replace: {plan: [["Target: 16 integer and 16 floating-point registers", "Target: 32 integer and 16 floating-point registers"]]}}
+  - {id: optimizations-off, type: reversed_meaning, about: optimizations, replace: {plan: [["Keep all other optimizations enabled in both versions.", "Turn all other optimizations off in both versions."]]}}
+  - {id: static-count, type: altered_metric, about: spills, replace: {plan: [["Count the executed spill loads and stores with a simulator.", "Count the spill loads and stores in the generated code."]]}}
+  - {id: mean-runtime, type: altered_metric, about: runtime, replace: {plan: [["the minimum of 15 runs", "the average of 15 runs"]]}}
+  - {id: arithmetic-mean, type: altered_metric, about: geomean, replace: {plan: [["Report the geometric mean over programs", "Report the arithmetic mean over programs"]]}}
+  - {id: leaked-spills, type: leaked_result, about: result, replace: {config: [["proposed_method.summary", "A linear-scan register allocator whose executed spill instructions fall by 22%."]]}}

@@ -1,0 +1,18 @@
+--- Page 1 ---
+A Doorkeeper for Tiny Caches
+
+Synthetic text written for this example. It is not a published paper.
+
+1 Method
+Both caches hold 4 objects and evict the least recently used one. The baseline admits every
+missed object. The doorkeeper cache counts every request, including the current one, and admits
+a missed object into a full cache only if its count is strictly greater than the count of the
+object it would evict. While the cache is not full, every missed object is admitted.
+
+2 Evaluation
+We replay one trace of 240 requests from an empty cache. The hit rate is the number of requests
+served from the cache divided by the number of requests. We report the difference between the
+doorkeeper and the baseline hit rate.
+--- Page 2 ---
+3 Results
+The doorkeeper raises the hit rate of a cache under a skewed load with one-time requests.

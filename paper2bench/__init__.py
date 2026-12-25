@@ -29,6 +29,8 @@ _EXPORTS = {
     "index_paper": ("evidence", "index_paper"),
     "select_context": ("paper_context", "select_context"),
     "extract_requirements": ("paper_context", "extract_requirements"),
+    "audit_draft": ("grounding", "audit_draft"),
+    "GroundingOptions": ("grounded_authoring", "GroundingOptions"),
     "freeze_protocol": ("evaluation.science", "freeze_protocol"),
     "evaluate_protocol": ("evaluation.science", "evaluate_protocol"),
     "calibration_report": ("evaluation.calibration", "calibration_report"),

@@ -167,9 +167,9 @@ All seed-specific trials are registered before execution. Failed or incomplete t
 .venv-repro/bin/paper2bench-repro resume RUN_ID
 ```
 
-Use `draft --budget shared-model-work`, or a model experiment's `policy.budget_id`, to share reservations across processes and runs. Reservations cover calls and maximum requested output tokens. Verified completion usage releases unused capacity; missing usage and uncertain outcomes retain conservative reservations. These are not monetary-billing guarantees and do not cover input-token charges or provider misreporting.
+Use `draft --budget shared-model-work`, or a model experiment's `policy.budget_id`, to share reservations across processes and runs. Reservations cover calls and maximum requested output tokens. Verified completion usage releases unused capacity; missing usage and uncertain outcomes retain conservative reservations. A request that was never sent releases its reservation. These are not monetary-billing guarantees and do not cover input-token charges or provider misreporting.
 
-SQLite transactions, leases, heartbeats, fencing tokens, and immutable terminal results prevent stale publication. Run IDs, attempts, provider dispatch records, and diagnostics survive restart. Reusing an idempotency key returns the same run; using that key for a different specification fails. A new trial requires a new key and counts toward its study budget. Interrupted external-model batches become `outcome_unknown` rather than automatically repeating potentially billable requests. Cancellation diagnostics retain cleanup uncertainty without replacing an authoritative result.
+SQLite transactions, leases, heartbeats, fencing tokens, and immutable terminal results prevent stale publication. Run IDs, attempts, provider dispatch records, and diagnostics survive restart. Reusing an idempotency key returns the same run; using that key for a different specification fails. A new trial requires a new key and counts toward its study budget. Workers leave runs queued while Docker or a local model server does not answer. `worker --once` then exits with status 2. Interrupted external-model batches become `outcome_unknown` rather than automatically repeating potentially billable requests. Cancellation diagnostics retain cleanup uncertainty without replacing an authoritative result.
 
 ## Replay and share results
 
@@ -180,7 +180,7 @@ SQLite transactions, leases, heartbeats, fencing tokens, and immutable terminal 
 
 Exported bundles include relevant source, data, code, software identity, authoring/provider provenance, results, and diagnostics. **They include held-out labels and may include source or training data captured in prompts.** Review data rights and access requirements before sharing.
 
-Replay verifies bounded archive structure, required referenced artifacts, hashes, evidence quotations, and recomputed scores. It executes no candidate code. Hashes establish internal consistency, not authenticated authorship: replay explicitly reports authentication as unverified. Replay is distinct from rerunning an experiment, which needs the retained state and appropriate runtime.
+Replay verifies bounded archive structure, required referenced artifacts, hashes, evidence quotations, and recomputed scores. It refuses files the run does not refer to, and compares predictions with retained model replies or the worker receipt. It also refuses a result with fields it cannot check, or with changed assumptions or limitations. It executes no candidate code. Hashes establish internal consistency, not authenticated authorship: replay explicitly reports authentication as unverified. Replay is distinct from rerunning an experiment, which needs the retained state and appropriate runtime.
 
 ## API and remote workers
 

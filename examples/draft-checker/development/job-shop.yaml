@@ -1,0 +1,112 @@
+id: job-shop
+synthetic: true
+research_question: "How close does a longest-job-first rule come to the optimal schedule on identical machines?"
+source: |
+  --- Page 1 ---
+  Longest First, Revisited
+
+  Abstract
+  Assigning jobs to identical machines is a classic problem. We measure how far a simple
+  greedy rule strays from the optimum on instances small enough to solve exactly.
+
+  1 Problem
+  There are m identical machines and n jobs with integer lengths. A schedule assigns each job to
+  one machine. Its makespan is the largest total length on any machine. Jobs cannot be split and
+  machines are never idle while work remains assigned to them.
+
+  2 Algorithms
+  The greedy rule sorts jobs by decreasing length and gives each job to the machine with the
+  smallest current load. Ties go to the machine with the lowest index. The optimum comes from a
+  branch-and-bound search that stops after 60 seconds; instances it does not finish are discarded.
+  As a second baseline we assign jobs in their original order (list scheduling).
+  --- Page 2 ---
+  3 Instances
+  Job lengths are drawn uniformly from 10 to 99. We use m = 3, 5 and 8 machines with n = 4m jobs,
+  and generate 200 instances for each value of m. The generator is seeded with 2024.
+
+  4 Measure
+  For each instance we divide the greedy makespan by the optimal makespan. We report the mean and
+  the worst ratio. Graham's bound says the ratio can never exceed 4/3 − 1/(3m).
+
+  5 Findings
+  The mean ratio is 1.021 and the worst is 1.147, both for m = 3. List scheduling averages 1.189.
+  Table 1 gives all ratios and Figure 1 plots their distribution. Fewer than 2% of the instances
+  were discarded.
+requirements:
+  - {id: makespan, kind: metric, critical: true, text: "The makespan is the largest total length on any machine", quote: "Its makespan is the largest total length on any machine."}
+  - {id: no-split, kind: constraint, critical: true, text: "Jobs cannot be split", quote: "Jobs cannot be split"}
+  - {id: greedy, kind: method, critical: true, text: "Sort jobs by decreasing length and give each job to the machine with the smallest current load", quote: "The greedy rule sorts jobs by decreasing length and gives each job to the machine with the\nsmallest current load."}
+  - {id: ties, kind: method, critical: true, text: "Break ties in favor of the machine with the lowest index", quote: "Ties go to the machine with the lowest index."}
+  - {id: optimum, kind: method, critical: true, text: "Compute the optimum by branch and bound with a limit of 60 seconds and discard unfinished instances", quote: "branch-and-bound search that stops after 60 seconds; instances it does not finish are discarded."}
+  - {id: lengths, kind: dataset, critical: true, text: "Draw job lengths uniformly from 10 to 99", quote: "Job lengths are drawn uniformly from 10 to 99."}
+  - {id: sizes, kind: hyperparameter, critical: true, text: "Use m = 3, 5 and 8 machines with n = 4m jobs", quote: "We use m = 3, 5 and 8 machines with n = 4m jobs"}
+  - {id: count, kind: hyperparameter, critical: true, text: "Generate 200 instances for each value of m", quote: "generate 200 instances for each value of m"}
+  - {id: seed, kind: hyperparameter, critical: false, text: "Seed the generator with 2024", quote: "The generator is seeded with 2024."}
+  - {id: ratio, kind: metric, critical: true, text: "Divide the greedy makespan by the optimal makespan and report the mean and worst ratio", quote: "we divide the greedy makespan by the optimal makespan. We report the mean and\nthe worst ratio."}
+  - {id: result, kind: result, critical: true, text: "The mean ratio is 1.021 and the worst is 1.147", quote: "The mean ratio is 1.021 and the worst is 1.147"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: job_shop
+      paper_type: empirical_study
+      research_question: "How close does a longest-job-first rule come to the optimal schedule on identical machines?"
+      study_type: algorithm comparison
+      data_sources:
+        - name: Random scheduling instances
+          source: synthetic
+          description: Integer job lengths for identical machines.
+          loader: |
+            import random
+            random.seed(2024)
+            def instance(m):
+                return [random.randint(10, 99) for _ in range(4 * m)]
+      analytical_tools: [branch-and-bound search]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Generate instances**
+         - For m in {3, 5, 8} machines, create 200 random instances each. An instance has n = 4m jobs with integer lengths drawn uniformly between 10 and 99.
+         - Seed the generator with 2024.
+
+      2. **Greedy rule**
+         - Sort the jobs from longest to shortest (decreasing length).
+         - Assign each job in turn to the machine that currently has the smallest load. If several machines tie, take the one with the lowest index.
+         - A job must stay whole; it cannot be split across machines.
+
+      3. **Exact optimum**
+         - Solve each instance with branch and bound, with a time limit of 60 seconds. Discard instances that are not solved in time.
+
+      4. **List scheduling baseline**
+         - Same assignment rule, but keep the jobs in their original order.
+
+      ## Evaluation Details
+      - Makespan = largest total job length on any machine.
+      - Ratio = greedy makespan / optimal makespan. Report the mean and the worst ratio per m.
+      - Correspondence: Table 1, Figure 1.
+  - name: faithful-terse
+    config: *config
+    plan: |
+      ## Experimental Design
+      **Instances.** 200 per machine count, m = 3, 5, 8, n = 4m jobs, lengths uniform on the integers 10 to 99, generator seed 2024.
+
+      **Longest-first.** Order jobs by decreasing length; place each on the least-loaded machine; lowest index wins ties. Jobs are indivisible, so they cannot be split.
+
+      **Reference.** Branch-and-bound, 60 s cutoff, unfinished instances are thrown out.
+
+      **Second baseline.** List scheduling in the given order.
+
+      ## Evaluation Details
+      The makespan of a schedule is the largest machine load, meaning the total length assigned to that machine. Divide the greedy makespan by the optimal one for every instance, then give the mean and the worst ratio.
+defects:
+  - {id: ascending-sort, type: reversed_meaning, about: greedy, replace: {plan: [["Sort the jobs from longest to shortest (decreasing length).", "Sort the jobs from shortest to longest (increasing length)."]]}}
+  - {id: random-ties, type: altered_method, about: ties, replace: {plan: [["If several machines tie, take the one with the lowest index.", "If several machines tie, choose one at random."]]}}
+  - {id: wrong-machines, type: conflicting_value, about: sizes, replace: {plan: [["For m in {3, 5, 8} machines", "For m in {2, 4, 6} machines"]]}}
+  - {id: wrong-count, type: conflicting_value, about: count, replace: {plan: [["create 200 random instances each", "create 1000 random instances each"]]}}
+  - {id: time-limit-minutes, type: reversed_meaning, about: optimum, replace: {plan: [["with a time limit of 60 seconds", "with a time limit of 60 minutes"]]}}
+  - {id: keep-unfinished, type: altered_method, about: optimum, replace: {plan: [["Discard instances that are not solved in time.", "For instances that are not solved in time, use the best schedule found so far."]]}}
+  - {id: average-load, type: altered_metric, about: makespan, replace: {plan: [["- Makespan = largest total job length on any machine.", "- Makespan = average total job length per machine."]]}}
+  - {id: difference-metric, type: altered_metric, about: ratio, replace: {plan: [["- Ratio = greedy makespan / optimal makespan. Report the mean and the worst ratio per m.", "- Gap = greedy makespan minus optimal makespan. Report the median gap per m."]]}}
+  - {id: preemption, type: reversed_meaning, about: no-split, replace: {plan: [["A job must stay whole; it cannot be split across machines.", "A job can be split across machines when that balances the load."]]}}
+  - {id: invented-table, type: wrong_reference, replace: {plan: [["Correspondence: Table 1, Figure 1.", "Correspondence: Table 4, Figure 1."]]}}
+  - {id: leaked-ratio, type: leaked_result, about: result, replace: {config: [["data_sources.0.description", "Integer job lengths for identical machines. The greedy rule has a mean ratio of 1.021 and a worst ratio of 1.147."]]}}

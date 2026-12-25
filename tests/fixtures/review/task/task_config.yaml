@@ -1,0 +1,23 @@
+task_id: cache_policy
+paper_type: novel_architecture
+research_question: Does an admission filter improve the hit rate of a small key-value cache under skewed
+  load?
+proposed_method:
+  name: FilterCache
+  summary: A small cache with an admission filter that estimates how often objects are requested.
+  key_components:
+  - Count-min sketch of recent requests
+  - Admission test against the eviction candidate
+  - LRU eviction
+baselines:
+- LRU
+- FIFO
+- ARC
+- TinyLFU
+datasets:
+- name: Zipf trace
+  source: synthetic
+  description: Requests whose keys follow a skewed Zipf distribution.
+constraints:
+- Do NOT use web search
+- Run FULL end-to-end experiments

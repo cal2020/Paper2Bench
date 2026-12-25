@@ -15,6 +15,7 @@ import shutil
 import stat
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 
@@ -22,12 +23,36 @@ from pydantic import Field, StrictInt, StrictStr
 
 from .bundles import export_bundle, replay_bundle
 from .models import SHA256, Dataset, ExperimentSpec, FrozenModel, canonical_bytes
-from .studies import _assessment, _bootstrap_seed, _check_budget, _FrozenPlan, _resources
+from .studies import (
+    STUDY_LIMITATIONS,
+    _assessment,
+    _bootstrap_seed,
+    _check_budget,
+    _FrozenPlan,
+    _resources,
+)
 
 if TYPE_CHECKING:
     from .engine import Engine
 
 
+# Every field of a study result; replay recomputes or compares each of them.
+_RESULT_FIELDS = {
+    "schema_version",
+    "kind",
+    "plan_hash",
+    "dataset_sha256",
+    "evaluator_identity_sha256",
+    "original_specs",
+    "seeds",
+    "trials",
+    "assessment",
+    "resources",
+    "conditions",
+    "implementation_fidelity",
+    "protocol_fidelity",
+    "limitations",
+}
 MAX_STUDY_BYTES = 64 * 1024 * 1024
 MAX_MEMBERS = 20_000
 MAX_MANIFEST_BYTES = 1024 * 1024
@@ -175,6 +200,10 @@ def _verify_study(manifest, blobs, nested, temporary):
         or result.get("protocol_fidelity") != "unverified"
     ):
         raise ValueError("study result differs from its frozen plan")
+    if added := set(result) - _RESULT_FIELDS:
+        raise ValueError(f"study has fields that replay cannot check: {', '.join(sorted(added))}")
+    if result.get("limitations") != list(STUDY_LIMITATIONS):
+        raise ValueError("study result changes its stated limitations")
 
     records, ledger, dataset = [], [], None
     for index, (declared, member) in enumerate(zip(plan.trials, manifest.trials, strict=True)):
@@ -360,7 +389,9 @@ def replay_study(path: str | Path) -> dict:
         TypeError,
         AttributeError,
         UnicodeError,
-        RecursionError,
+        RuntimeError,
+        EOFError,
+        zlib.error,
         zipfile.BadZipFile,
         zipfile.LargeZipFile,
     ) as exc:

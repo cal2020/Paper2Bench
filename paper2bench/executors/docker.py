@@ -196,6 +196,11 @@ def _safe_name(name: str) -> str:
         return ""
     if path.is_absolute() or ".." in path.parts or "\\" in name or ":" in name or "\x00" in name:
         raise ExecutionPolicyError("Invalid workspace artifact path")
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        # The name goes into JSON evidence, which cannot hold undecodable bytes.
+        raise ExecutionPolicyError("Workspace file names must be valid UTF-8") from exc
     parts = tuple(part for part in path.parts if part != ".")
     if any(part in _BLOCKED_NAMES or part.startswith(".env.") for part in parts):
         raise ExecutionPolicyError("Credential/control files are prohibited in candidate workspaces")
@@ -208,7 +213,9 @@ def _snapshot(workspace: Path, request: ExecutionRequest) -> bytes:
     workspace.mkdir(parents=True, exist_ok=True)
     stream = io.BytesIO()
     total, count = 0, 0
-    with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+    # USTAR cannot store a path part above 100 bytes; GNU headers can, within the
+    # 2048 bytes per file that the archive limits allow for.
+    with tarfile.open(fileobj=stream, mode="w", format=tarfile.GNU_FORMAT) as archive:
         for path in sorted(workspace.rglob("*")):
             name = _safe_name(path.relative_to(workspace).as_posix())
             info = path.lstat()
@@ -271,6 +278,9 @@ def _restore(archive_bytes: bytes, workspace: Path, request: ExecutionRequest) -
                     raise ExecutionPolicyError("Output artifact content length mismatch")
                 destination.write_bytes(content)
                 artifacts[name] = {"sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content)}
+            # tarfile reports no error for an archive that was cut between two files.
+            if archive_bytes[archive.offset:archive.offset + 1024] != bytes(1024):
+                raise ExecutionPolicyError("Output archive is incomplete")
         backup = parent / (".p2b-previous-" + uuid.uuid4().hex)
         workspace.rename(backup)
         try:
@@ -310,7 +320,7 @@ def _export_script(request):
 import os, sys, stat, tarfile
 root = "/workspace"
 count = total = 0
-with tarfile.open(fileobj=sys.stdout.buffer, mode="w|", format=tarfile.USTAR_FORMAT) as archive:
+with tarfile.open(fileobj=sys.stdout.buffer, mode="w|", format=tarfile.GNU_FORMAT) as archive:
     for current, dirs, files in os.walk(root, followlinks=False):
         for name in sorted(dirs + files):
             path = os.path.join(current, name)
@@ -330,6 +340,8 @@ with tarfile.open(fileobj=sys.stdout.buffer, mode="w|", format=tarfile.USTAR_FOR
 class DockerExecutor:
     """Single-job-at-a-time disposable Linux executor using a staged Python image."""
 
+    _removal_wait_seconds = 10
+
     def __init__(self, image="python:3.11-slim", binary="docker", lifecycle_callback=None,
                  gpu_request=None):
         self.image, self.binary = image, binary
@@ -338,6 +350,8 @@ class DockerExecutor:
         self.lifecycle_callback = lifecycle_callback
         self._lock = threading.Lock()
         self._active = None
+        self._unconfirmed = None
+        self._calls = 0
         self._cancel = threading.Event()
         from .gpu import GPURequest
         self.gpu_request = GPURequest.from_dict(gpu_request) if gpu_request is not None else None
@@ -359,7 +373,7 @@ class DockerExecutor:
         image = _command([self.binary, "image", "inspect", "--format", "{{.Id}}", self.image], timeout=10)
         identity = image.stdout.decode(errors="replace").strip()
         if image.returncode != 0 or not re.fullmatch(r"sha256:[a-f0-9]{64}", identity):
-            raise ExecutionUnavailable("Configured image is not staged locally; pull it explicitly before execution")
+            raise ExecutionUnavailable(f"The image {self.image} is not on this machine; run: docker pull {self.image}")
         result = {"backend": "docker", "image": self.image, "image_id": identity, "daemon_endpoint": endpoint,
                   "isolation": "single_user_linux_container", "network": "none"}
         if self.gpu_request is not None:
@@ -375,7 +389,8 @@ class DockerExecutor:
             "--network", "none", "--read-only", "--user", "65534:65534",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges=true",
             "--pids-limit", str(request.pids_limit), "--memory", str(request.memory_bytes),
-            "--memory-swap", str(request.memory_bytes), "--cpus", str(request.cpus),
+            # Docker takes at most nine decimals. Never pass zero: it means "no limit".
+            "--memory-swap", str(request.memory_bytes), "--cpus", str(round(request.cpus, 9) or request.cpus),
             "--ulimit", "nofile=256:256", "--ulimit", "fsize=67108864:67108864",
             "--log-driver", "none", "--workdir", "/workspace",
             "--tmpfs", f"/workspace:rw,noexec,nosuid,nodev,size={request.workspace_bytes},mode=700,uid=65534,gid=65534",
@@ -397,10 +412,22 @@ class DockerExecutor:
             "python", "-I", "-u", "-c", code,
         ], data=data, timeout=timeout, limit=limit, cancel=cancel)
 
-    def _remove(self, name):
-        cleanup = _command([self.binary, "rm", "--force", name], timeout=10)
-        missing = b"No such container" in cleanup.stderr or b"No such object" in cleanup.stderr
-        return cleanup.returncode == 0 or missing
+    def _remove(self, name, *, may_appear=False):
+        """Return true only when no container with this name is left.
+
+        A cancel and the job's own cleanup can overlap, and Docker refuses the
+        second removal while the first one runs. After an unanswered create
+        (``may_appear``) a missing container proves nothing: the engine may
+        still be creating it. Both cases are asked again before giving up.
+        """
+        deadline = time.monotonic() + self._removal_wait_seconds
+        while True:
+            cleanup = _command([self.binary, "rm", "--force", name], timeout=10)
+            missing = b"No such container" in cleanup.stderr or b"No such object" in cleanup.stderr
+            unsettled = b"is already in progress" in cleanup.stderr or (missing and may_appear)
+            if not unsettled or time.monotonic() >= deadline:
+                return not unsettled and (cleanup.returncode == 0 or missing)
+            time.sleep(0.1)
 
     def _notify(self, event, payload):
         if self.lifecycle_callback is not None:
@@ -440,19 +467,31 @@ class DockerExecutor:
                     state={key: state.get(key) for key in ("Status", "Running", "Paused", "OOMKilled", "ExitCode")})
 
     def cancel(self) -> bool:
-        """Request cancellation; return true only when Docker confirms removal."""
+        """Request cancellation; return true only when no container can be left.
+
+        After Ctrl-C the interrupted job has already removed its own container,
+        so there may be nothing to do. A call that is still starting, or an
+        earlier removal that failed, is not a confirmation.
+        """
         self._cancel.set()
         with self._lock:
-            name = self._active
-        return bool(name and self._remove(name))
+            name = self._active or self._unconfirmed
+            starting = self._active is None and self._calls > 0
+        return (name is None or self._remove(name)) and not starting
 
     def execute(self, request: ExecutionRequest) -> ExecutionResult:
-        if self.gpu_request is None:
-            return self._execute_isolated(request)
-        from .gpu import GPUDeviceLease
-        self.preflight()
-        with GPUDeviceLease(self._gpu_devices):
-            return self._execute_isolated(request)
+        with self._lock:
+            self._calls += 1
+        try:
+            if self.gpu_request is None:
+                return self._execute_isolated(request)
+            from .gpu import GPUDeviceLease
+            self.preflight()
+            with GPUDeviceLease(self._gpu_devices):
+                return self._execute_isolated(request)
+        finally:
+            with self._lock:
+                self._calls -= 1
 
     def _execute_isolated(self, request: ExecutionRequest) -> ExecutionResult:
         started = time.monotonic()
@@ -469,12 +508,13 @@ class DockerExecutor:
         metadata["seed"] = request.seed
         metadata["seed_scope"] = "python_random_and_PAPER2BENCH_SEED_only" if request.seed is not None else "unset"
         status, error, output, artifacts = "execution_error", "", _CommandResult(None), {}
-        create_attempted = False
+        create_attempted, create_answered = False, False
         try:
             self._notify("job_intent", {"container_name": name, "image_id": metadata["image_id"],
                                         "input_sha256": metadata["input_sha256"]})
             create_attempted = True
             created_result = _command(self._create_command(name, request, metadata["image_id"]), timeout=15)
+            create_answered = not created_result.timed_out
             if created_result.returncode != 0:
                 error = "Container creation failed: " + created_result.stderr.decode(errors="replace")
             else:
@@ -525,9 +565,11 @@ class DockerExecutor:
             status, error = "execution_error", str(exc)
         finally:
             # Even an ambiguous create response may have created the named job.
-            metadata["cleanup_confirmed"] = self._remove(name) if create_attempted else True
+            metadata["cleanup_confirmed"] = (self._remove(name, may_appear=not create_answered)
+                                             if create_attempted else True)
             with self._lock:
                 self._active = None
+                self._unconfirmed = None if metadata["cleanup_confirmed"] else name
             try:
                 self._notify("job_cleanup", {"container_name": name, "container_id": metadata.get("container_id"),
                                              "cleanup_confirmed": metadata["cleanup_confirmed"]})

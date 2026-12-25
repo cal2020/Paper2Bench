@@ -424,6 +424,14 @@ class DockerRunner:
             )
         return result.stdout
 
+    def available(self) -> bool:
+        """Whether the daemon answers now. This says nothing about any one image."""
+        try:
+            self._control(["version", "--format", "{{.Server.Version}}"])
+        except RuntimeUnavailable:
+            return False
+        return True
+
     def resolve_image(self, reference: str) -> str:
         """Resolve a locally staged reference to its immutable image ID; never pull."""
         if (

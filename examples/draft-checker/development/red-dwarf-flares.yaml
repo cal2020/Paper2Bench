@@ -1,0 +1,183 @@
+id: red-dwarf-flares
+synthetic: true
+research_question: "What is the slope of the flare energy distribution of nearby M dwarfs, and do fast rotators flare more often than slow ones?"
+source: |
+  --- Page 1 ---
+  How Often Do Nearby Red Dwarfs Flare? White-Light Flares in Two-Minute Vessary Photometry
+
+  Abstract
+  From light curves of the Vessary satellite, taken at a cadence of 120 s, we derive the energy distribution
+  of white-light flares on nearby M dwarfs, and compare fast with slow rotators.
+
+  1 Sample
+  The sample holds the 1,340 M dwarfs within 25 pc that Vessary observed for at least 40 days. Stars with a
+  neighbour closer than 20 arcsec that is less than 3 mag fainter were removed, because the light of such a
+  neighbour falls into the photometric aperture, which leaves 1,012 stars.
+
+  2 Light curves
+  Cadences with a quality flag were discarded, as were the first and the last 6 hours of every pointing, when
+  scattered light is strongest. Slow variations were then removed by dividing each light curve by a running
+  median 8 hours wide. The median was computed twice, the second time with the flare candidates of the first
+  pass masked, so that a long flare does not raise its own baseline.
+
+  3 Flare detection and energies
+  A flare candidate is a run of at least three consecutive cadences more than 4 sigma above the running
+  median, where sigma is 1.48 times the median absolute deviation (MAD) within one day. Candidates that
+  appear within 10 minutes of each other on three or more stars of the same detector are rejected as
+  instrumental. No candidate was accepted or rejected by eye, so that the recovery test covers the whole
+  procedure. The energy of a flare is its equivalent duration times the quiescent luminosity of the star in
+  the Vessary band; it is not converted to a bolometric energy.
+  --- Page 2 ---
+  4 Completeness
+  For every star 300 artificial flares were added to the light curve before the running median was divided
+  out, and were passed through the same steps as the real data. The completeness limit of a star is the
+  energy above which 90% of the artificial flares are recovered, and flares below the limit of their star do
+  not enter the energy distribution.
+
+  5 Slope and rotation
+  The slope of the energy distribution is estimated by maximum likelihood from the individual energies and
+  not by a straight-line fit to a histogram. Its uncertainty comes from 1,000 bootstrap samples in which
+  stars, not flares, are drawn, since the flares of one star are not independent. Rotation periods between
+  0.1 and 20 days were searched with a Lomb-Scargle periodogram, applied with the flares masked to the light
+  curves as they were before the running median was divided out; a period is accepted if its false-alarm
+  probability is below 0.1%. Stars with a period below 5 days count as fast rotators, those with a longer
+  one as slow, and the groups are compared by their rate of flares above 10^32 erg. Stars without an accepted
+  period are left out of this comparison and are not counted as slow.
+
+  6 Results
+  We find 18,204 flares on 611 stars (Table 1). The slope is 1.87 with an uncertainty of 0.03 (Table 2), and
+  fast rotators flare 6.4 times as often as slow ones (Table 3). Figure 1 shows the recovery by energy.
+requirements:
+  - {id: stars, kind: dataset, critical: true, text: "Use the 1,340 M dwarfs within 25 pc that Vessary observed for at least 40 days", quote: "The sample holds the 1,340 M dwarfs within 25 pc that Vessary observed for at least 40 days."}
+  - {id: neighbours, kind: constraint, critical: true, text: "Remove stars with a neighbour closer than 20 arcsec that is less than 3 mag fainter, which leaves 1,012 stars", quote: "Stars with a neighbour closer than 20 arcsec that is less than 3 mag fainter were removed, because the light of such a neighbour falls into the photometric aperture, which leaves 1,012 stars."}
+  - {id: cleaning, kind: method, critical: true, text: "Discard cadences with a quality flag and the first and last 6 hours of every pointing", quote: "Cadences with a quality flag were discarded, as were the first and the last 6 hours of every pointing, when scattered light is strongest."}
+  - {id: flattening, kind: method, critical: true, text: "Divide each light curve by a running median 8 hours wide, computed twice, the second time with the flare candidates of the first pass masked", quote: "Slow variations were then removed by dividing each light curve by a running median 8 hours wide. The median was computed twice, the second time with the flare candidates of the first pass masked, so that a long flare does not raise its own baseline."}
+  - {id: detection, kind: method, critical: true, text: "A flare candidate is a run of at least three consecutive cadences more than 4 sigma above the running median, with sigma equal to 1.48 times the median absolute deviation within one day", quote: "A flare candidate is a run of at least three consecutive cadences more than 4 sigma above the running median, where sigma is 1.48 times the median absolute deviation (MAD) within one day."}
+  - {id: instrumental, kind: constraint, critical: true, text: "Reject candidates that appear within 10 minutes of each other on three or more stars of the same detector, and do not accept or reject any candidate by eye", quote: "Candidates that appear within 10 minutes of each other on three or more stars of the same detector are rejected as instrumental.", also: "No candidate was accepted or rejected by eye, so that the recovery test covers the whole procedure."}
+  - {id: energy, kind: metric, critical: true, text: "The energy of a flare is its equivalent duration times the quiescent luminosity of the star in the Vessary band, not converted to a bolometric energy", quote: "The energy of a flare is its equivalent duration times the quiescent luminosity of the star in the Vessary band; it is not converted to a bolometric energy."}
+  - {id: injection, kind: method, critical: true, text: "For every star add 300 artificial flares to the light curve before the running median is divided out and pass them through the same steps as the real data", quote: "For every star 300 artificial flares were added to the light curve before the running median was divided out, and were passed through the same steps as the real data."}
+  - {id: limit, kind: metric, critical: true, text: "The completeness limit of a star is the energy above which 90% of the artificial flares are recovered; flares below the limit of their star do not enter the energy distribution", quote: "The completeness limit of a star is the energy above which 90% of the artificial flares are recovered, and flares below the limit of their star do not enter the energy distribution."}
+  - {id: slope, kind: method, critical: true, text: "Estimate the slope by maximum likelihood from the individual energies and its uncertainty from 1,000 bootstrap samples in which stars, not flares, are drawn", quote: "The slope of the energy distribution is estimated by maximum likelihood from the individual energies and not by a straight-line fit to a histogram.", also: "Its uncertainty comes from 1,000 bootstrap samples in which stars, not flares, are drawn, since the flares of one star are not independent."}
+  - {id: periods, kind: method, critical: true, text: "Search periods between 0.1 and 20 days with a Lomb-Scargle periodogram, with the flares masked, on the light curves as they were before the running median was divided out, and accept a period if its false-alarm probability is below 0.1%", quote: "Rotation periods between 0.1 and 20 days were searched with a Lomb-Scargle periodogram, applied with the flares masked to the light curves as they were before the running median was divided out; a period is accepted if its false-alarm probability is below 0.1%."}
+  - {id: rotators, kind: metric, critical: true, text: "Compare stars with a period below 5 days with those with a longer one by their rate of flares above 10^32 erg, and leave stars without an accepted period out instead of counting them as slow", quote: "Stars with a period below 5 days count as fast rotators, those with a longer one as slow, and the groups are compared by their rate of flares above 10^32 erg.", also: "Stars without an accepted period are left out of this comparison and are not counted as slow."}
+  - {id: findings, kind: result, critical: true, text: "The slope is 1.87 with an uncertainty of 0.03, and fast rotators flare 6.4 times as often as slow ones", quote: "The slope is 1.87 with an uncertainty of 0.03 (Table 2), and fast rotators flare 6.4 times as often as slow ones (Table 3)."}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: red_dwarf_flares
+      paper_type: empirical_study
+      research_question: "What is the slope of the flare energy distribution of nearby M dwarfs, and do fast rotators flare more often than slow ones?"
+      study_type: observational data analysis
+      data_sources:
+        - {name: Vessary light curves, source: unknown, description: "Brightness against time for every star at a cadence of 120 s, with quality flags and pointing times."}
+        - {name: Star catalogue, source: unknown, description: "Distance, spectral type, brightness, quiescent luminosity and close neighbours of every star."}
+      analytical_tools: [Running median, Lomb-Scargle periodogram, Maximum likelihood, Bootstrap]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Select the stars**
+         - Start from the 1,340 M dwarfs within 25 pc that Vessary observed for at least 40 days. The light curves have a cadence of 120 s.
+         - Remove stars with a neighbour closer than 20 arcsec that is less than 3 mag fainter, because its light falls into the photometric aperture. This leaves 1,012 stars.
+
+      2. **Clean and flatten the light curves**
+         - Discard cadences with a quality flag. Also discard the first and last 6 hours of every pointing.
+         - Divide each light curve by a running median 8 hours wide.
+         - Compute the median twice. The second time, mask the flare candidates found in the first pass.
+
+      3. **Find flares**
+         - A candidate is a run of at least three consecutive cadences more than 4 sigma above the running median. Sigma is 1.48 times the median absolute deviation within one day.
+         - Reject candidates that appear within 10 minutes of each other on three or more stars of the same detector.
+         - Do not accept or reject any candidate by eye.
+
+      4. **Measure completeness**
+         - For every star, add 300 artificial flares to the light curve before the running median is divided out. Pass them through the same steps as the real data.
+         - The completeness limit of a star is the energy above which 90% of the artificial flares are recovered.
+
+      5. **Measure rotation**
+         - Search for periods between 0.1 and 20 days with a Lomb-Scargle periodogram. Mask the flares and use the light curves as they were before the running median was divided out.
+         - Accept a period if its false-alarm probability is below 0.1%.
+
+      ## Evaluation Details
+      - Flare energy: equivalent duration times the quiescent luminosity of the star in the Vessary band. Do not convert it to a bolometric energy.
+      - Leave flares below the completeness limit of their star out of the energy distribution.
+      - Slope: estimate it by maximum likelihood from the individual energies, not by a straight-line fit to a histogram.
+      - Uncertainty of the slope: 1,000 bootstrap samples. Draw stars, not flares, because the flares of one star are not independent.
+      - Rotation: stars with a period below 5 days are fast rotators, stars with a longer period are slow. Compare the two groups by their rate of flares above 10^32 erg.
+      - Leave stars without an accepted period out of this comparison. Do not count them as slow.
+      - Report the slope as in Table 2 and the rates of fast and slow rotators as in Table 3.
+  - name: faithful-student
+    config: *config
+    plan: |
+      ## Experimental Design
+      A few words before you start coding, because the order of the steps is where this usually goes wrong.
+
+      Stars first: every M dwarf inside 25 parsecs with forty days or more of two-minute Vessary data. That is 1,340. Then get rid of the blends, meaning anything with a second star less than 20 arcsec away, unless that second star is at least three magnitudes fainter and harmless. You should be left with 1,012.
+
+      Flagged points go, and so do six hours at either end of each pointing. Save a copy at this stage! You need it two more times, for the rotation and for the fake flares. For the flare search itself, divide by an eight-hour running median, look for candidates, mask them and do the median over again, otherwise a long flare lifts its own baseline.
+
+      What is a flare? Three or more points in a row, all higher than 4 sigma, where sigma is the one-day MAD times 1.48. When three stars or more on one detector light up inside the same ten minutes, that is the spacecraft and not the stars, and all of those go. After that please keep your eyes off the list. We don't rescue events by hand and we don't kill them by hand, because the recovery test only means something if the code takes every decision.
+
+      The fake flares: 300 per star, put into the saved copy, then the median and everything after it exactly as for the real ones. The energy above which nine in ten come back is the limit for that star.
+
+      Rotation: Lomb-Scargle on the saved copy with the flares cut out, 0.1 to 20 days. Not on the flattened curves, the running median has eaten the signal there. Only believe a period if its false-alarm probability is under one in a thousand.
+
+      ## Evaluation Details
+      Energy is equivalent duration times quiescent luminosity, both in the Vessary band, and we leave it at that. No bolometric correction.
+
+      Anything below its star's limit stays out of the distribution. For the slope, use maximum likelihood on the individual energies; please don't bin them and lay a ruler through the histogram. Error bar: bootstrap a thousand times over the stars. A star brings all its flares with it, they are not independent.
+
+      Periods under five days make a star a fast rotator, longer ones a slow rotator, and we compare how often the two kinds flare above 1e32 erg. A star with no period we believe belongs to neither group. Leave it out, don't call it slow.
+  - name: faithful-readme
+    config: *config
+    plan: |
+      ## Experimental Design
+      README, flare pipeline, 25 pc sample
+
+      stage 0, star list
+        in: M dwarfs within 25 pc, 40 d or more of Vessary data at 120 s cadence (1,340 stars)
+        cut: neighbour inside 20 arcsec and less than 3 mag fainter than the target
+        out: 1,012 stars
+      stage 1, cleaning
+        drop cadences with a quality flag
+        drop the first 6 h and the last 6 h of each pointing
+      stage 2, flattening
+        divide by running median, width 8 h
+        two passes, first-pass flare candidates masked in the second
+      stage 3, detection
+        3 or more cadences in a row, each more than 4 sigma above the running median
+        sigma = 1.48 x MAD, one-day window
+        veto: candidates on 3 or more stars of one detector within 10 min
+        no manual vetting, neither to keep nor to drop
+      stage 4, injection and recovery
+        300 artificial flares per star, added to the output of stage 1
+        then stages 2 and 3 with the same settings as for the real data
+        limit of a star = energy above which 90 % of them are recovered
+      stage 5, rotation
+        input is the output of stage 1, NOT of stage 2; flares from stage 3 masked
+        Lomb-Scargle, 0.1 d to 20 d
+        keep a period only if the false-alarm probability is under 0.1 %
+
+      ## Evaluation Details
+      energy      equivalent duration x quiescent luminosity, Vessary band, no bolometric conversion
+      selection   flares at energies under the limit of their own star are not used for the slope
+      slope       maximum likelihood, unbinned (one energy per flare, no histogram fit)
+      error       1,000 bootstrap samples, resampling unit = star, not flare
+      rotation    fast: period under 5 d. slow: period longer than that. no accepted period: not in either group
+      comparison  rate of flares above 10^32 erg, fast against slow
+      output      slope to Table 2, rates by rotation to Table 3, recovered fraction against energy to Figure 1
+defects:
+  - {id: harmless-neighbours, type: reversed_meaning, about: neighbours, replace: {plan: [["Remove stars with a neighbour closer than 20 arcsec that is less than 3 mag fainter, because its light falls into the photometric aperture.", "Remove stars with a neighbour closer than 20 arcsec that is more than 3 mag fainter, because its light falls into the photometric aperture."]]}}
+  - {id: periods-from-flattened, type: reversed_meaning, about: periods, base: faithful-readme, replace: {plan: [["input is the output of stage 1, NOT of stage 2; flares from stage 3 masked", "input is the output of stage 2, NOT of stage 1; flares from stage 3 masked"]]}}
+  - {id: no-period-means-slow, type: reversed_meaning, about: rotators, base: faithful-student, replace: {plan: [["A star with no period we believe belongs to neither group. Leave it out, don't call it slow.", "A star with no period we believe is most likely turning too slowly for us to see it, so put it with the slow ones."]]}}
+  - {id: injected-after-flattening, type: altered_method, about: injection, replace: {plan: [["add 300 artificial flares to the light curve before the running median is divided out. Pass them through the same steps as the real data.", "add 300 artificial flares to the light curve after the running median is divided out. Pass them through the same detection step as the real data."]]}}
+  - {id: flares-resampled, type: altered_method, about: slope, replace: {plan: [["Draw stars, not flares, because the flares of one star are not independent.", "Draw flares, not stars, because most stars have only a few flares."]]}}
+  - {id: hours-swapped, type: conflicting_value, about: flattening, replace: {plan: [["Also discard the first and last 6 hours of every pointing.", "Also discard the first and last 8 hours of every pointing."], ["Divide each light curve by a running median 8 hours wide.", "Divide each light curve by a running median 6 hours wide."]]}}
+  - {id: four-at-three-sigma, type: conflicting_value, about: detection, base: faithful-student, replace: {plan: [["Three or more points in a row, all higher than 4 sigma,", "Four or more points in a row, all higher than 3 sigma,"]]}}
+  - {id: half-recovered, type: conflicting_value, about: limit, base: faithful-readme, replace: {plan: [["limit of a star = energy above which 90 % of them are recovered", "limit of a star = energy above which 50 % of them are recovered"]]}}
+  - {id: bolometric-energy, type: altered_metric, about: energy, replace: {plan: [["Do not convert it to a bolometric energy.", "Convert it to a bolometric energy before the comparison with the completeness limit."]]}}
+  - {id: no-instrument-veto, type: omitted, about: instrumental, replace: {plan: [["   - Reject candidates that appear within 10 minutes of each other on three or more stars of the same detector.\n", ""]]}}
+  - {id: outside-catalogue, type: fabricated_name, about: instrumental, base: faithful-readme, replace: {plan: [["  no manual vetting, neither to keep nor to drop", "  no manual vetting; keep only events that are also in the Vessary-Ostrevane flare catalogue"]]}}
+  - {id: longest-flare, type: fabricated_value, about: detection, replace: {plan: [["Sigma is 1.48 times the median absolute deviation within one day.", "Sigma is 1.48 times the median absolute deviation within one day. Runs longer than 90 minutes are not counted as flares."]]}}
+  - {id: tables-swapped, type: wrong_reference, about: findings, replace: {plan: [["Report the slope as in Table 2 and the rates of fast and slow rotators as in Table 3.", "Report the slope as in Table 3 and the rates of fast and slow rotators as in Table 2."]]}}
+  - {id: known-slope, type: leaked_result, about: findings, base: faithful-student, replace: {plan: [["please don't bin them and lay a ruler through the histogram.", "please don't bin them and lay a ruler through the histogram. If you end up far from 1.87, look for a bug."]]}}

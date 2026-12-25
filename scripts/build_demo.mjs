@@ -29,6 +29,8 @@ for (const page of ["index.html", "example.html"]) {
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
   if (!scripts.length) throw new Error(`Missing demo scripts: ${page}`);
   for (const [, attributes, content] of scripts) {
+    // This one runs before the first paint, so it stays in the page as it is.
+    if (/\bdata-inline\b/.test(attributes)) continue;
     const src = attributes.match(/\bsrc\s*=\s*["']([^"']+)["']/i)?.[1];
     if (src) {
       if (/^(?:https?:)?\/\//i.test(src)) {
@@ -54,7 +56,7 @@ for (const page of ["index.html", "example.html"]) {
   const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 16);
   const filename = `assets/${path.basename(page, ".html")}-${hash}.js`;
   await writeFile(path.join(output, filename), bytes);
-  const clean = html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
+  const clean = html.replace(/<script\b(?![^>]*\bdata-inline\b)[^>]*>[\s\S]*?<\/script\s*>/gi, "")
     .replace(/\n{3,}/g, "\n\n")
     .replace(/<\/body\s*>/i, `<script defer src="${filename}"></script>\n</body>`);
   if (/<script\b[^>]*src\s*=\s*["'](?:https?:)?\/\//i.test(clean) || /text\/babel/.test(clean)) {

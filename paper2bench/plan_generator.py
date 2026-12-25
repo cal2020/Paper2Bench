@@ -3,12 +3,14 @@
 import json
 import argparse
 import os
+import re
 from pathlib import Path
 from typing import Optional
 
 
 from .llm import chat
 from .pdf_utils import extract_text_from_pdf
+from .tree_parser import without_reasoning
 
 
 
@@ -66,10 +68,14 @@ def generate_supplementary_plan(
     max_tokens: int = 16384,
     temperature: float = 0.0,
     tree_json_path: Optional[str] = None,
+    source_requirements: Optional[str] = None,
 ) -> str:
     """
     Read a paper PDF plus its existing base instruction and return only the
     supplementary detail (Markdown) that the base instruction does not cover.
+
+    ``source_requirements`` is a tagged list of quote-grounded facts. When given,
+    the plan is asked to reflect them and to cite their tags.
     """
     paper_text = extract_text_from_pdf(pdf_path)
     if not paper_text.strip():
@@ -98,25 +104,38 @@ def generate_supplementary_plan(
         else:
             print(f"[warn] Tree JSON not found at {tree_json_path}, skipping.")
 
+    system_prompt = SUPPLEMENTARY_PLAN_PROMPT
+    if source_requirements:
+        from .grounded_authoring import GROUNDED_PLAN_RULES
+        system_prompt += GROUNDED_PLAN_RULES
+        user_message += "\n\n---\n\nSOURCE REQUIREMENTS:\n\n" + source_requirements
+
     user_message += "\n\nNow write the supplementary experiment plan."
 
     response = chat(
         model=model,
         messages=[
-            {"role": "system", "content": SUPPLEMENTARY_PLAN_PROMPT},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_message},
         ],
         max_tokens=max_tokens,
         temperature=temperature,
         api_key=api_key,
     )
-    supplement = response.content
+    # Some models put the whole document in one fence, with or without an opening line.
+    supplement = without_reasoning(response.content)
+    wrapped = (re.fullmatch(r"(?:[^\n`#]*\n\s*)?```(?:markdown|md)[ \t]*\r?\n(.*?)\r?\n?```\s*", supplement, re.DOTALL | re.IGNORECASE)
+               or re.fullmatch(r"\s*```[ \t]*\r?\n(#.*?)\r?\n?```\s*", supplement, re.DOTALL))
+    if wrapped:
+        supplement = wrapped.group(1)
     print(
         f"Tokens  --  input: {response.input_tokens}  |  "
         f"output: {response.output_tokens}  |  "
         f"total: {response.total_tokens}  |  provider: {response.provider}"
     )
 
+    if not re.search(r"\w", supplement):
+        raise ValueError("The model returned an empty reference plan")
     return supplement
 
 

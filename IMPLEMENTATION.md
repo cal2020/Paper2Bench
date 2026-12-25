@@ -112,14 +112,65 @@ requirements in checkpointed chunks:
 ```
 
 Selections expose omitted/partial spans, coverage, missing sections, and review
-needs. Extracted quotes must match their cited source spans exactly. Requirements
+needs. The model supplies quotes and never offsets: the controller finds each quote
+in the excerpts it sent, tolerating line breaks and split words, and stores the exact
+source characters. A quote that is absent, or that stops inside a number, is refused.
+One bad requirement no longer discards its whole chunk. Requirements
 distinguish stated, inferred, assumed, unresolved, and conflicting information;
 model prose cannot create source evidence. Checkpoints bind source, index,
 prompt/schema, and model identity. An interrupted unknown dispatch is not
 automatically replayed. Section/equation/table/figure references are heuristic;
-PDF layout, visual content, and extraction loss still require review. These
-explicit tools are composable with the generation workflow; indexing alone does
-not establish a complete experimental method.
+PDF layout, visual content, and extraction loss still require review. Indexing
+alone does not establish a complete experimental method.
+
+### Grounded drafting
+
+`run --ground` uses these tools inside the generation workflow. Without the flag,
+generation is unchanged.
+
+| Step | Who does it | Saved in `tasks/<id>/grounding/` |
+|---|---|---|
+| Extract requirements with quotes | author model, quotes located by the controller | `evidence_index.json`, `requirements.json` |
+| Draft the configuration and plan | author model, given the requirements without results | `original/` |
+| Audit the draft | controller only | `original/report.json` |
+| Propose line edits for errors and `repairable` warnings | author model, up to `--max-repairs` rounds | `repairs.json`, including every refusal |
+| Accept or refuse each edit, then audit again | controller only | `report.json`, `report.md`, `review.html`, `plan_with_citations.md` |
+
+The audit compares values, units, names, model and dataset identifiers, table and
+figure references, limits, negations, metrics and critical requirements with the
+source, and checks that no result reaches text the candidate can read. The same
+quantity in another exact unit (45 minutes, 0.75 h) counts as stated. An edit is
+kept only if errors and `repairable` warnings together
+decrease and no new one appears. It cannot change the
+research question, constraints or other protected fields. Text in a paper can
+influence what a model extracts, but it cannot change what the audit does with a
+given requirement list.
+
+A kind of finding raises an error only if it was right at least nine times out of ten on
+unseen papers, and on at least three of them (`TRACK_RECORD` in `paper2bench/grounding.py`,
+counted from six recorded rounds). Any other kind raises a warning: it has been wrong too
+often, or has come up too rarely, to block, so a person compares the draft with the paper
+and decides. A report is `findings` (at least one error), `inconclusive`
+(partial extraction or no critical requirement), `warnings` (only warnings) or `clean`
+(neither). The task is `blocked` while errors remain and `needs_review` otherwise.
+`stopped_because` says why repairs ended, for example
+`budget_exhausted`; the finished draft is kept in every case. Extraction needs
+about one model call per 12 KB of paper text. A paper that cannot fit the request
+budget is refused before the first call.
+
+`check-draft` repeats the audit on a task directory without calling a model, and
+exits 0 only for a clean report, so a draft with warnings exits 1. Pass
+`--requirements` to `run` or `check-draft` to
+use a corrected list.
+
+Limits: the audit reads words and numbers, not meaning. The best estimate comes from rounds
+6 and 7, nine synthetic papers written without access to the checker: it flagged 35 of 57
+factual mistakes and 27 of 69 changes of wording, and wrongly blocked 9 of 27 correct plans.
+Most of what caused those blocks is corrected, but the present version has not been tried on
+new papers. Earlier rounds looked better (191 of 253 flagged) because their papers were written
+together with the checker ([measurements](examples/draft-checker/README.md)). It cannot
+report a requirement that extraction missed, although it lists passages with settings that no
+requirement cites. A clean report is not a scientific review.
 
 Downloads use bounded public-only HTTP(S), validate redirects and DNS answers,
 connect to the validated address with TLS hostname verification, and ignore
@@ -204,8 +255,8 @@ enforce limits on actual bytes read, and reject symlink substitution. Public YAM
 projection also limits expanded nodes and text, including compact alias graphs.
 Source downloads reject contradictory HTTP framing and incomplete bodies.
 
-`execution/v1` checks isolated job completion; `method_output/v1` supports the
-installed linear and knapsack demonstration scorers. Legacy `verify` uses strict
+`execution/v1` checks isolated job completion; `method_output/v1` uses an installed
+scorer or a declared scoring file. Legacy `verify` uses strict
 version-2 claim-F1 or rubric scoring and reports conclusion similarity separately.
 Malformed/truncated responses, string booleans, empty claims, and invalid scores
 are rejected. `execution_verified` means a successful code block was observed;
@@ -215,10 +266,37 @@ reproduction. New model-generated tasks remain `needs_review`, and
 
 Scored runs pin the installed scorer revision; scientific parents also pin the
 scientific evaluator revision. Resume and linked re-execution reject changed or
-missing revision pins. Corrected numeric comparisons retain exact integer and
-binary-float values, so rounding cannot turn a failed discrete objective or a
+missing revision pins. Coded scorers retain exact integer and binary-float values, and the
+scientific evaluator reads numbers as written, so rounding cannot turn a failed discrete objective or a
 zero-tolerance comparison into a pass. Interval equivalence validates the interval
 and its declared construction before using it as evidence.
+
+### Declared scoring
+
+`declared_metrics/v1` scores a submission from data in the protected curator file, so a
+new paper needs no new scoring code. The file declares outputs, hidden reference data,
+named formulas, `valid_when` conditions, `pass_when` conditions and the reported metric.
+
+- Formulas are parsed and interpreted over a closed set of operations. Nothing in the
+  file is imported, looked up by name or executed.
+- Numbers mean what is written, and values are kept as whole numbers over a common
+  denominator. Sums, products, means, medians, ranks and comparisons are exact. Dividing
+  by a list, `sqrt`, `log` and `exp` round to 34 significant digits.
+- A failed `valid_when` condition makes the observation invalid: the submission fails and
+  a scientific run records missing evidence instead of a value.
+- Work and size limits are counted, never timed, so a verdict does not depend on the
+  machine. An output that breaks its declared format cannot be scored.
+- Reports name conditions by position and leave out quantities computed only from hidden
+  data.
+
+Written as data, the rules of the three coded scorers gave the same verdict on 4,000
+linear, 1,500 knapsack and 150 Adam submissions, most of them altered at random. The
+recorded Adam trajectories score 0.6150479326113306 either way.
+
+`build-task` freezes a task from one description after checking that it can tell right
+from wrong (see the [README](README.md#scoring-a-new-paper-without-writing-code)). It
+never runs the submission. `readiness: ready` has to be written by the curator, and the
+scientific profiles below still need their own reviewed protocol.
 
 For an explicitly reviewed contract, `reproduction/v1` and `transfer/v1` freeze
 the exact source, task, code, data, seed schedule, stopping rule, metric criteria,
@@ -244,7 +322,7 @@ Run the synthetic contract fixture to exercise this orchestration:
 Use a new destination for the builder. Its source text and author review are
 explicit synthetic test evidence, not an independent review or a published-paper
 reproduction. Real research needs a curator-supplied source, implementation
-review, protocol, and installed trusted scorer. No general training/simulation
+review, protocol, and an installed scorer or declared scoring file. No general training/simulation
 plugin or arbitrary-paper scientific guarantee is implemented.
 
 Metric rules include absolute/relative agreement and prespecified interval
@@ -270,6 +348,7 @@ re-executing completed work.
 .venv/bin/python -m paper2bench cancel --run RUN_ID
 .venv/bin/python -m paper2bench reconcile --run RUN_ID
 .venv/bin/python -m paper2bench reconcile --run RUN_ID --terminate
+.venv/bin/python -m paper2bench reconcile --run RUN_ID --count-as-used
 ```
 
 Normal non-`--split-rqs` `run` with a runtime profile checkpoints parse,
@@ -287,6 +366,19 @@ resume rejects changed source inputs or historical snapshot artifacts. The task
 lock covers journal creation through finalization. After a controller crash,
 resume can recover fully settled stages and completed receipts without replaying
 model calls. Running/unknown stages or reserved usage still require reconciliation.
+
+A request that the provider refused or never answered, such as an HTTP 429, stays
+reserved because it may have been billed, and the run waits as `reconciling`.
+`reconcile --run RUN_ID` lists these requests with their reserved amounts and the
+state of each stage, and changes nothing. After checking the provider's usage page,
+a person can add `--count-as-used`. The requests then count as used at their full
+reserved amount, or at the measured amount where that is higher. The decision is
+recorded, the attempt ends as failed, and `resume` continues: finished stages are
+kept, and a stage without a known outcome runs, and may be billed, again. The flag is
+refused while the program of the run may still be working, does nothing the second
+time, and does not apply to execution or protocol runs. A run that saved no stages can
+be settled this way but not resumed.
+
 Cancellation that wins finalization raises an error instead of returning authoring
 success. Checkpoint limits apply to the exact serialized bytes written.
 
@@ -297,7 +389,9 @@ used, but no automatic generation-stage orchestration. Model journals default to
 
 For computational runs, `resume` returns a completed report or retries a known
 failed execution within remaining limits. Scientific parents recover their fixed
-child schedule, preserving completed observations. `reproduce` creates a linked
+child schedule, preserving completed observations. A seed whose worker was lost
+before its job started is run then; a seed that had a job is never run again.
+`reproduce` creates a linked
 fresh run using pinned identities; the command name alone establishes no
 scientific conclusion. Cancellation requests are distinct from confirmed
 termination. Reconciliation inspects only recorded exact jobs; `--terminate`
@@ -347,6 +441,17 @@ local test receipts.
 .venv/bin/python -m pytest -q
 P2B_DOCKER_TESTS=1 .venv/bin/python -m pytest -q
 ```
+
+Grounded drafting, declared scoring and `build-task` were added on 24 December 2026 and
+tested in a restricted Linux workspace on Python 3.13: **1,033 passed, 12 skipped, 2 failed**.
+Both failures were missing packages there (`huggingface_hub`, and this package itself not
+being installed for the MCP subprocess test), and both occurred before the change. The 361
+tests that cover this change also passed on Python 3.11 and 3.12. Not exercised: a real
+model, real PDF text extraction (`pymupdf` was unavailable, so tests supply the text),
+Docker execution and Python 3.10. Two measurements are ready for a real model and have only
+been run against a scripted one: `scripts/measure_model_drafts.py` (does grounding improve
+drafts?) and `scripts/measure_second_reader.py` (does a second model catch the mistakes of
+wording that the checker misses?). `examples/runtime.measure-local.yaml` fits both.
 
 Actual CLI runs completed linear fitting (MSE 0), knapsack (objective 12 checked
 by the independent oracle), fixed three-seed synthetic scientific orchestration,

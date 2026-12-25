@@ -11,6 +11,7 @@ import yaml
 
 from .llm import chat
 from .pdf_utils import extract_text_from_pdf
+from .tree_parser import bare_backslashes_doubled, without_reasoning
 
 
 
@@ -254,60 +255,165 @@ def extract_yaml_from_pdf(
         temperature=temperature,
         api_key=api_key,
     )
-    raw_output = response.content
+    raw_output = without_reasoning(response.content)
     print(
         f"Tokens  --  input: {response.input_tokens}  |  "
         f"output: {response.output_tokens}  |  "
         f"total: {response.total_tokens}  |  provider: {response.provider}"
     )
 
-    # Strip markdown fences if present
-    cleaned = re.sub(r"^```(?:ya?ml)?\s*\n", "", raw_output, flags=re.MULTILINE)
-    cleaned = re.sub(r"\n```\s*$", "", cleaned, flags=re.MULTILINE)
+    # Strip markdown fences if present, and any words around a single block
+    blocks = re.findall(r"^```(?:ya?ml|json)?[ \t]*\r?\n(.*?)\r?\n```[ \t]*$", raw_output, flags=re.MULTILINE | re.DOTALL | re.IGNORECASE)
+    if len(blocks) == 1 and re.search(r"^(?:[A-Za-z_]\w*:|\{)", blocks[0], flags=re.MULTILINE):
+        cleaned = blocks[0]
+    else:
+        cleaned = re.sub(r"^```(?:ya?ml)?\s*\n", "", raw_output, flags=re.MULTILINE)
+        cleaned = re.sub(r"\n```\s*$", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"^\t+", lambda tabs: "  " * len(tabs.group(0)), cleaned, flags=re.MULTILINE)  # YAML refuses a tab there.
     cleaned = cleaned.strip()
 
-    cleaned = _quote_unparseable_top_level_scalars(cleaned)
+    # "$\beta$" in double quotes would lose its first letter to an escape.
+    cleaned = re.sub(r'(?m)^ *(?:- +)*(?:- +|[A-Za-z_][\w-]*:[ \t]+)"[^\n]*"[ \t]*$', lambda m: bare_backslashes_doubled(m.group(0)), cleaned)
+    cleaned = _quote_unparseable_scalars(cleaned)
+    cleaned = _keep_given_values(cleaned, {
+        "task_id": task_id, "paper_type": paper_type, "research_question": research_question})
 
     if validate_hf_loaders:
         cleaned = _validate_hf_loaders(cleaned)
         cleaned = resolve_unknown_datasets(cleaned, model=model, api_key=api_key)
-        cleaned = find_external_dataset_links(cleaned, model=model, api_key=api_key)
+        cleaned = find_external_dataset_links(cleaned, model=model, api_key=api_key, paper_text=paper_text)
 
     return cleaned
 
 
-def _quote_unparseable_top_level_scalars(yaml_text: str) -> str:
-    """If the YAML fails to parse, wrap any top-level unquoted scalar value
-    that contains a colon in double quotes and retry. LLMs frequently emit
-    `research_question: RQ1: Do X...` which YAML reads as a nested mapping.
-    """
-    import yaml as _yaml
-    try:
-        _yaml.safe_load(yaml_text)
-        return yaml_text
-    except _yaml.YAMLError:
-        pass
+_SCALAR_LINE = re.compile(r"^(\s*(?:- +)*(?:[A-Za-z_][\w-]*:[ \t]+)?)(\S.*?)[ \t]*$")
 
-    fixed_lines = []
-    for line in yaml_text.splitlines():
-        m = re.match(r'^([A-Za-z_][A-Za-z0-9_]*):[ \t]+(.+?)[ \t]*$', line)
-        if m:
-            key, value = m.group(1), m.group(2)
-            if value and value[0] not in '"\'[{|>&*!' and ':' in value:
-                escaped = value.replace('\\', '\\\\').replace('"', '\\"')
-                line = f'{key}: "{escaped}"'
-        fixed_lines.append(line)
-    candidate = '\n'.join(fixed_lines)
+
+def _quote_unparseable_scalars(yaml_text: str) -> str:
+    """If the YAML fails to parse, quote the value on each line the parser
+    stops at and retry. LLMs frequently emit `research_question: RQ1: Do X...`,
+    which YAML reads as a nested mapping, or `description: "QM9" molecules`.
+    Text that still does not parse is returned unchanged.
+    """
+    lines, quoted = yaml_text.splitlines(), set()
+    while True:
+        try:
+            _load_plain("\n".join(lines))
+            return "\n".join(lines) if quoted else yaml_text
+        except yaml.MarkedYAMLError as error:
+            number = error.problem_mark.line if error.problem_mark else len(lines)
+        except yaml.YAMLError:
+            return yaml_text
+        match = _SCALAR_LINE.match(lines[number]) if number < len(lines) and number not in quoted else None
+        if not match or not match.group(1).strip():  # Neither a "key: value" nor a "- item" line.
+            return yaml_text
+        lines[number] = match.group(1) + _quoted(match.group(2))
+        quoted.add(number)
+
+
+def _quoted(value: str) -> str:
+    """The value as one double-quoted YAML string, without quotes it already has around it."""
+    inner = value[1:-1]
+    if value[0] in "\"'" and len(value) > 1 and value.endswith(value[0]):
+        before, another, after = inner.partition(value[0])
+        # `"a "b" c"` is one quoted text; `"a" and "b"` only starts and ends with a quoted word.
+        if not another or not before or before[-1] in " ([-/" or after[:1].isalnum():
+            value = inner
+    return json.dumps(value, ensure_ascii=False)
+
+
+class _PlainLoader(yaml.SafeLoader):
+    """YAML without its silent changes: 80:20 is not 4820, 3.10 is not 3.1, `no` is
+    a word, a date is text, and a list written twice does not lose its first half."""
+
+    def construct_mapping(self, node, deep=False):
+        names = [key.value for key, _ in node.value if isinstance(key, yaml.ScalarNode)]
+        restated = names.count("task_id") > 1  # A second version of the whole config replaces the first.
+        kept, places = [], {}
+        for key, value in node.value:
+            name = key.value if isinstance(key, yaml.ScalarNode) else None
+            if name is None or name not in places:
+                places[name] = len(kept)
+                kept.append((key, value))
+                continue
+            self.repeated = [*getattr(self, "repeated", ()), name]
+            earlier = kept[places[name]][1]
+            if isinstance(earlier, yaml.SequenceNode) and isinstance(value, yaml.SequenceNode) and not restated:
+                value = yaml.SequenceNode(value.tag, earlier.value + value.value, value.start_mark, value.end_mark)
+            kept[places[name]] = (key, value)
+        node.value = kept
+        return super().construct_mapping(node, deep=deep)
+
+
+_PlainLoader.yaml_implicit_resolvers = {
+    first: [(tag, pattern) for tag, pattern in pairs if tag.endswith((":null", ":merge"))]
+    for first, pairs in yaml.SafeLoader.yaml_implicit_resolvers.items()}
+for _tag, _pattern, _first in (("bool", r"(?:true|True|TRUE|false|False|FALSE)$", "tTfF"), ("int", r"[-+]?(?:0|[1-9][0-9]*)$", "-+0123456789"),
+                               ("float", r"(?:[-+]?(?:0|[1-9][0-9]*)\.(?:0|[0-9]*[1-9])|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$", "-+.0123456789")):
+    _PlainLoader.add_implicit_resolver("tag:yaml.org,2002:" + _tag, re.compile(_pattern), list(_first))
+
+
+def _load_plain(yaml_text: str, *, report: bool = False):
+    loader = _PlainLoader(yaml_text)
     try:
-        _yaml.safe_load(candidate)
-        return candidate
-    except _yaml.YAMLError:
+        data = loader.get_single_data()
+    finally:
+        loader.dispose()
+    for name in dict.fromkeys(getattr(loader, "repeated", ())) if report else ():
+        print(f"[warn] The model wrote {name!r} more than once; check the saved configuration")
+    return data
+
+
+def _reads_as(yaml_text: str, config: dict) -> bool:
+    try:
+        return yaml.safe_load(yaml_text) == config
+    except (yaml.YAMLError, ValueError):  # Such as the date 2020-13-45.
+        return False
+
+
+def _keep_given_values(yaml_text: str, given: dict) -> str:
+    """Put back the values the caller gave, which the model only has to repeat.
+
+    The question is printed in the public instruction and the paper type picks
+    its template, so a reworded copy could show the agent a result of the paper
+    or give it the wrong kind of task. A faithful reply is returned unchanged,
+    unless YAML would change one of its values (see ``_PlainLoader``).
+    """
+    try:
+        config = _load_plain(yaml_text, report=True)
+    except yaml.YAMLError:
         return yaml_text
+    if isinstance(config, dict) and len(config) == 1:  # The whole config under one name, such as `config:`.
+        [inner] = config.values()
+        if isinstance(inner, dict) and set(given) & set(inner):
+            config = inner
+    if not isinstance(config, dict) or (all(config.get(key) == value for key, value in given.items()) and _reads_as(yaml_text, config)):
+        return yaml_text
+    return yaml.safe_dump({**given, **config, **given}, sort_keys=False, allow_unicode=True)
 
 
 # ---------------------------------------------------------------------------
 # HF loader validation
 # ---------------------------------------------------------------------------
+
+def _offline_resource_validation(yaml_text):
+    from .runtime_config import get_context
+    context = get_context()
+    if context and context.config.policy.get("data_egress") == "local_only":
+        try:
+            config = yaml.safe_load(yaml_text)
+        except yaml.YAMLError:
+            return yaml_text  # Kept for editing by hand, as without this policy.
+        if not isinstance(config, dict):
+            raise ValueError("Task configuration must be a mapping")
+        config["resource_validation"] = {"status": "not_run", "reason": "local_only"}
+        return yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
+    return None
+
+
+# load_dataset("csv", data_files=...) reads files; no Hub repository has these names.
+_FILE_BUILDERS = frozenset("json csv parquet arrow text xml pandas sql imagefolder audiofolder videofolder webdataset".split())
+
 
 def _validate_hf_loaders(yaml_text: str) -> str:
     """Demote any dataset claiming a HuggingFace source whose ID does not
@@ -336,31 +442,39 @@ def _validate_hf_loaders(yaml_text: str) -> str:
 
     # Both schemas use the same dataset shape under different keys.
     for key in ("datasets", "data_sources"):
-        items = config.get(key, [])
-        if not isinstance(items, list):
-            continue
-        for item in items:
+        items = config.get(key)
+        for item in items if isinstance(items, list) else [items]:
             if not isinstance(item, dict):
                 continue
-            if item.get("source") != "huggingface":
+            source = _text(item.get("source")).lower()
+            if source not in {"huggingface", "hugging face", "hf"}:
+                if item.get("loader") and source not in {"synthetic", "unknown", "external"}:
+                    item["loader_checked"] = False  # Nothing here can check it.
                 continue
-            loader = item.get("loader", "")
-            m = re.search(r'load_dataset\(\s*["\']([^"\']+)["\']', loader)
-            ds_id = m.group(1) if m else None
-            if not ds_id:
-                continue
-            try:
-                HfApi().dataset_info(ds_id)
-            except RepositoryNotFoundError:
-                print(f"[validate] HF dataset '{ds_id}' not found, "
-                      "demoting to source: unknown")
-                item["source"] = "unknown"
-                item.pop("loader", None)
-            except Exception as e:
-                # Network errors etc. -- don't mutate the config on failure.
-                print(f"[validate] skipped HF check for '{ds_id}': {e}")
+            loader = str(item.get("loader") or "")
+            named = re.findall(r'load_dataset\(\s*(?:path\s*=\s*)?["\']([^"\']+)["\']', loader)
+            confirmed = bool(named)
+            for ds_id in named:
+                if ds_id in _FILE_BUILDERS:
+                    confirmed = False
+                    continue
+                try:
+                    HfApi().dataset_info(ds_id)
+                except RepositoryNotFoundError:
+                    print(f"[validate] HF dataset '{ds_id}' not found, "
+                          "demoting to source: unknown")
+                    item["source"] = "unknown"
+                    item.pop("loader", None)
+                    break
+                except Exception as e:
+                    # Network errors etc. -- keep the loader, but say so.
+                    print(f"[validate] skipped HF check for '{ds_id}': {e}")
+                    confirmed = False
+            item.pop("loader_checked", None)
+            if item.get("loader") and not confirmed:
+                item["loader_checked"] = False
 
-    return _yaml.safe_dump(config, sort_keys=False)
+    return _yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
 
 
 # ---------------------------------------------------------------------------
@@ -437,10 +551,10 @@ def resolve_unknown_datasets(yaml_text: str, model: str = "gpt-4o", api_key: Opt
         for item in items:
             if not isinstance(item, dict):
                 continue
-            if (item.get("source") or "").lower() != "unknown":
+            if _text(item.get("source")).lower() != "unknown":
                 continue
-            name = (item.get("name") or "").strip()
-            desc = (item.get("description") or "").strip()
+            name = _text(item.get("name"))
+            desc = _text(item.get("description"))
             if not name or _is_paper_internal_data(name, desc):
                 continue
             unknowns.append(item)
@@ -450,8 +564,8 @@ def resolve_unknown_datasets(yaml_text: str, model: str = "gpt-4o", api_key: Opt
 
     user_msg = "Resolve these dataset names to HuggingFace Hub IDs:\n\n"
     for it in unknowns:
-        name = it["name"]
-        desc = (it.get("description") or "")[:200]
+        name = _text(it["name"])
+        desc = _text(it.get("description"))[:200]
         user_msg += f"- {name}: {desc}\n"
 
     try:
@@ -478,7 +592,7 @@ def resolve_unknown_datasets(yaml_text: str, model: str = "gpt-4o", api_key: Opt
     api = HfApi()
     changed = False
     for it in unknowns:
-        name = it["name"]
+        name = _text(it["name"])
         suggested = suggestions.get(name)
         if not suggested or not isinstance(suggested, str):
             continue
@@ -492,6 +606,7 @@ def resolve_unknown_datasets(yaml_text: str, model: str = "gpt-4o", api_key: Opt
             continue
         it["source"] = "huggingface"
         it["loader"] = (
+            "# Found by name: this repository exists, but that it holds this dataset was not checked.\n"
             "from datasets import load_dataset\n"
             f"ds = load_dataset({suggested!r})\n"
         )
@@ -500,7 +615,7 @@ def resolve_unknown_datasets(yaml_text: str, model: str = "gpt-4o", api_key: Opt
 
     if not changed:
         return yaml_text
-    return _yaml.safe_dump(config, sort_keys=False)
+    return _yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
 
 
 # ---------------------------------------------------------------------------
@@ -538,14 +653,20 @@ def _url_reachable(url: str, timeout: float = 6.0) -> bool:
     return url_reachable(url, timeout=timeout)
 
 
-def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: Optional[str] = None) -> str:
+# The stamp arXiv prints on the first page, with its date, names the paper itself and not a cited one.
+_ARXIV_STAMP = re.compile(r"arXiv:(\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?\s*\[[^\]\n]+\]\s*\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4}")
+
+
+def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: Optional[str] = None, paper_text: str = "") -> str:
     """For each dataset still ``source: unknown``, ask an LLM for an
     authoritative public URL (GitHub / project page / arxiv) and validate
     it with an HTTP request. Confirmed URLs are written into the dataset
     entry as ``source: external`` plus a ``url:`` field, so the renderer
     can show the agent where to fetch the data.
 
-    Skips datasets whose name/description looks paper-internal.
+    Skips datasets whose name/description looks paper-internal. With
+    ``paper_text``, a link to that paper is refused: it would hand the agent
+    the results it is asked to find.
     """
     offline = _offline_resource_validation(yaml_text)
     if offline is not None:
@@ -570,10 +691,10 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
         for item in items:
             if not isinstance(item, dict):
                 continue
-            if (item.get("source") or "").lower() != "unknown":
+            if _text(item.get("source")).lower() != "unknown":
                 continue
-            name = (item.get("name") or "").strip()
-            desc = (item.get("description") or "").strip()
+            name = _text(item.get("name"))
+            desc = _text(item.get("description"))
             if not name or _is_paper_internal_data(name, desc):
                 continue
             unknowns.append(item)
@@ -583,8 +704,8 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
 
     user_msg = "Find an authoritative URL for each of these datasets:\n\n"
     for it in unknowns:
-        desc = (it.get("description") or "")[:200]
-        user_msg += f"- {it['name']}: {desc}\n"
+        desc = _text(it.get("description"))[:200]
+        user_msg += f"- {_text(it['name'])}: {desc}\n"
 
     try:
         response = chat(
@@ -608,27 +729,34 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
         return yaml_text
 
     changed = False
+    stamp = _ARXIV_STAMP.search(paper_text)
     for it in unknowns:
-        name = it["name"]
+        name = _text(it["name"])
         sug = suggestions.get(name) or {}
         if not isinstance(sug, dict):
             continue
         url = sug.get("url")
-        kind = sug.get("kind") or "website"
+        kind = _text(sug.get("kind")).lower() or "website"
         if not url or not isinstance(url, str) or not url.startswith(("http://", "https://")):
             continue
         if "google.com/search" in url or "bing.com/search" in url:
             continue
+        if stamp and stamp.group(1) in url:
+            print(f"[external-link] {name!r} -> {url} (the paper itself, skipped)")
+            continue
         if not _url_reachable(url):
             print(f"[external-link] {name!r} -> {url} (unreachable, skipped)")
             continue
+        repository = re.match(r"https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/?#]|$)", url)
+        if kind == "github" and not repository:
+            kind = "website"
         it["source"] = "external"
         it["url"] = url
         it["url_kind"] = kind
         if kind == "github":
             it["loader"] = (
                 f"# Clone the repo and follow its README to load the data:\n"
-                f"# git clone {url}.git\n"
+                f"# git clone https://github.com/{repository.group(1)}.git\n"
             )
         else:
             it["loader"] = (
@@ -639,7 +767,7 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
 
     if not changed:
         return yaml_text
-    return _yaml.safe_dump(config, sort_keys=False)
+    return _yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
 
 
 # ---------------------------------------------------------------------------
@@ -654,6 +782,30 @@ _TEMPLATE_BY_TYPE = {
 }
 
 
+_CODE_LINK = re.compile(r"://|\bwww\.|\bgit@|\b(?:github|gitlab|huggingface|bitbucket|hf)\.(?:com|org|co|io)\b", re.IGNORECASE)
+_CODE_PATH = re.compile(r"[\w.-]+/[\w.-]+")  # "author/widget" is a repository, "PyTorch/XLA" is not.
+_FRAMEWORKS = frozenset("""pytorch torch tensorflow keras jax flax numpy scipy scikit-learn sklearn python theano mxnet
+ caffe matlab julia spark cuda java r""".split())
+
+
+def _text(value) -> str:
+    """One line of text for a field of any YAML type; empty when there is nothing to show."""
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return ", ".join(filter(None, map(_text, value)))
+    if isinstance(value, dict):  # `- Gate: opens the layer` is a mapping to YAML.
+        if value.get("name"):
+            value = {_text(value["name"]): value.get("description") or value.get("summary") or value.get("role")}
+        return "; ".join(": ".join(filter(None, (_text(key), _text(item)))) for key, item in value.items() if _text(item) or len(value) == 1)
+    return re.sub(r"\s*\n\s*", " ", str(value).strip())
+
+
+def _items(value) -> list:
+    """The entries of a list field. A model may give one value alone, or leave some empty."""
+    return [entry for entry in (value if isinstance(value, list) else [value]) if _text(entry)]
+
+
 def render_instruction(config: dict, template_path: Optional[str] = None) -> str:
     """Render a task_config dict into an instruction.txt string using a template.
 
@@ -661,70 +813,79 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
     on ``config['paper_type']`` (falling back to the default LLM-eval template).
     """
 
+    question = _text(config.get("research_question")) if isinstance(config, dict) else ""
+    if not question:
+        raise ValueError("The task configuration needs a research_question")
+
     # --- Template selection ---
     if template_path:
         tpl_path = Path(template_path)
     else:
-        paper_type = config.get("paper_type", "llm_evaluation")
-        tpl_path = _TEMPLATE_BY_TYPE.get(paper_type, _DEFAULT_TEMPLATE)
+        tpl_path = _TEMPLATE_BY_TYPE.get(_text(config.get("paper_type")), _DEFAULT_TEMPLATE)
     template = tpl_path.read_text(encoding="utf-8")
 
     # --- Models / method section (schema depends on paper type) ---
     models_lines = []
-    if "proposed_method" in config:
+    models = config.get("models")
+    if config.get("proposed_method") or ("proposed_method" in config and not models):
         # novel_architecture schema
-        method = config["proposed_method"] or {}
-        if method.get("name"):
-            models_lines.append(f"- {method['name']}: {method.get('summary', '').strip()}")
-        for comp in method.get("key_components", []) or []:
-            models_lines.append(f"  - Component: {comp}")
-        for base in config.get("baselines", []) or []:
-            models_lines.append(f"- Baseline for comparison: {base}")
-        for ref in config.get("reference_implementation", []) or []:
+        method = config["proposed_method"]
+        if not isinstance(method, dict):
+            method = {"name": method}
+        described = _text({"name": method.get("name"), "summary": method.get("summary")} if method.get("name") else method.get("summary"))
+        if described:
+            models_lines.append(f"- {described}")
+        for comp in _items(method.get("key_components")):
+            models_lines.append(f"  - Component: {_text(comp)}")
+        for base in _items(config.get("baselines")):
+            models_lines.append(f"- Baseline for comparison: {_text(base)}")
+        for ref in _items(config.get("reference_implementation")):
             if not isinstance(ref, str):
                 continue
-            ref_clean = ref.strip()
-            if not ref_clean:
-                continue
+            ref_clean = _text(ref)
             # Defense-in-depth: even though the extract prompt forbids
             # URLs/repos in reference_implementation, the LLM occasionally
             # ignores it. Drop anything that looks like a link.
-            lowered = ref_clean.lower()
-            if (lowered.startswith(("http://", "https://", "www.", "github.com/",
-                                    "huggingface.co/"))
-                    or "://" in lowered
-                    or "github.com/" in lowered
-                    or "huggingface.co/" in lowered):
+            owner, slash, _ = ref_clean.lower().partition("/")
+            if _CODE_LINK.search(ref_clean) or (slash and owner not in _FRAMEWORKS and _CODE_PATH.fullmatch(ref_clean)):
                 continue
             models_lines.append(f"- Reference hint: {ref_clean}")
-    elif "analytical_tools" in config:
+    elif config.get("analytical_tools"):
         # empirical_study schema
-        for tool in config.get("analytical_tools", []) or []:
-            models_lines.append(f"- {tool}")
-    else:
+        for tool in _items(config["analytical_tools"]):
+            models_lines.append(f"- {_text(tool)}")
+    elif isinstance(models, dict):
         # llm_evaluation schema
-        api_models = config.get("models", {}).get("api", []) or []
-        hf_models = config.get("models", {}).get("huggingface", []) or []
+        api_models = _items(models.get("api"))
         if api_models:
-            models_lines.append("- " + " and ".join(api_models) + " via API")
-        for hf in hf_models:
-            models_lines.append(f"- Load with HuggingFace: {hf}")
+            models_lines.append("- " + " and ".join(map(_text, api_models)) + " via API")
+        for hf in _items(models.get("huggingface")):
+            models_lines.append(f"- Load with HuggingFace: {_text(hf)}")
+    else:
+        for model in _items(models):
+            models_lines.append(f"- {_text(model)}")
     models_section = "\n".join(models_lines) if models_lines else "- (none specified -- the agent must choose appropriate tools)"
 
     # --- Datasets / data-sources section ---
-    dataset_list = config.get("datasets") or config.get("data_sources") or []
+    dataset_list = config.get("datasets") or config.get("data_sources")
+    if isinstance(dataset_list, dict) and all(isinstance(entry, dict) for entry in dataset_list.values()):
+        dataset_list = [{"name": key, **entry} for key, entry in dataset_list.items()]
+    validation = config.get("resource_validation")
+    skipped = isinstance(validation, dict) and validation.get("status") == "not_run"
     datasets_lines = []
-    for ds in dataset_list:
-        name = ds.get("name", "Dataset")
-        desc = ds.get("description", name)
-        source = ds.get("source", "")
-        loader = (ds.get("loader") or "").strip()
+    for ds in _items(dataset_list):
+        if not isinstance(ds, dict):
+            ds = {"name": ds}
+        name = _text(ds.get("name")) or "Dataset"
+        desc = _text(ds.get("description")) or name
+        source = _text(ds.get("source")).lower()
+        loader = str(ds.get("loader") or "").strip()
 
         if source == "unknown":
             datasets_lines.append(f"- {name}: {desc}  [loader unverified -- locate the data yourself]")
         elif source == "external":
             url = ds.get("url", "")
-            kind = ds.get("url_kind", "website")
+            kind = _text(ds.get("url_kind")) or "website"
             label = {"github": "GitHub repo", "paper": "Paper page",
                      "website": "Project page"}.get(kind, "Source")
             datasets_lines.append(f"- {name}: {desc}")
@@ -741,7 +902,8 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
                 for line in loader.split("\n"):
                     datasets_lines.append(f"    {line}")
         elif loader:
-            datasets_lines.append(f"- {name}: {desc}")
+            unchecked = "  [loader not checked]" if skipped or ds.get("loader_checked") is False else ""
+            datasets_lines.append(f"- {name}: {desc}{unchecked}")
             datasets_lines.append("  Loading code:")
             for line in loader.split("\n"):
                 datasets_lines.append(f"    {line}")
@@ -749,26 +911,30 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
             datasets_lines.append(f"- {name}: {desc}")
 
     # Surface unverified citations so the agent knows about them.
-    for ref in config.get("references", []) or []:
-        datasets_lines.append(f"- Referenced but not loaded: {ref}")
+    for ref in _items(config.get("references")):
+        datasets_lines.append(f"- Referenced but not loaded: {_text(ref)}")
 
     datasets_section = "\n".join(datasets_lines) if datasets_lines else "- (no datasets specified)"
 
     # --- Constraints ---
-    constraints = config.get("constraints", [
+    constraints = _items(config.get("constraints")) or [
         "You should **NOT** use any web search tool or try to answer the question "
         "based on your prior knowledge, but run **FULL** end to end experiment and "
         "draw conclusion from your experiment results."
-    ])
-    constraints_section = "\n".join(f"- {c}" for c in constraints)
+    ]
+    constraints_section = "\n".join(f"- {_text(c)}" for c in constraints)
 
-    return template.format(
-        research_question=config["research_question"],
-        models_section=models_section,
-        budget_per_model=config.get("budget_per_model", 1000),
-        datasets_section=datasets_section,
-        constraints_section=constraints_section,
-    )
+    try:
+        return template.format(
+            research_question=question,
+            models_section=models_section,
+            budget_per_model=_text(config.get("budget_per_model")) or 1000,
+            datasets_section=datasets_section,
+            constraints_section=constraints_section,
+        )
+    except (KeyError, IndexError, ValueError) as error:
+        raise ValueError(f"The template {tpl_path} has a brace that is not a placeholder ({error}); "
+                         "write a literal brace as {{ or }}") from error
 
 
 # ---------------------------------------------------------------------------
@@ -847,15 +1013,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-def _offline_resource_validation(yaml_text):
-    from .runtime_config import get_context
-    context = get_context()
-    if context and context.config.policy.get("data_egress") == "local_only":
-        config = yaml.safe_load(yaml_text)
-        if not isinstance(config, dict):
-            raise ValueError("Task configuration must be a mapping")
-        config["resource_validation"] = {"status": "not_run", "reason": "local_only"}
-        return yaml.safe_dump(config, sort_keys=False)
-    return None

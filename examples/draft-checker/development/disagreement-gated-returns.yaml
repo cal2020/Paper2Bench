@@ -1,0 +1,161 @@
+id: disagreement-gated-returns
+synthetic: true
+research_question: "Does choosing between one-step and five-step targets by critic disagreement improve continuous control over using either target alone?"
+source: |
+  --- Page 1 ---
+  Look Further When in Doubt: Disagreement-Gated Returns for Continuous Control
+
+  Abstract
+  One-step targets lean on a critic that may be wrong, five-step targets on actions the policy would no
+  longer take. We let an ensemble of critics decide, transition by transition, which of the two is used.
+
+  1 Method
+  The agent is a soft actor-critic with an ensemble of five critics. For every transition in a mini-batch the
+  disagreement is the standard deviation of the five target critics at the next state, with the action drawn
+  from the current policy. Transitions whose disagreement lies above the median of the mini-batch are trained
+  on a five-step target and all others on a one-step target. Both targets bootstrap from the smaller of two
+  target critics, which are drawn at random from the five at every update. Episodes are cut after 1,000
+  environment steps; the cut is a time limit and not a terminal state, so the target still bootstraps there,
+  whereas a fall is terminal.
+
+  2 Tasks and training
+  We report twelve tasks of the Tarnwood control suite. Hyperparameters were tuned on three further tasks of
+  the suite, which do not appear in the results, and were then held fixed for all twelve. Each run lasts one
+  million environment steps, which are 500,000 decisions, since every action is repeated twice. The first
+  10,000 decisions are taken by a uniformly random policy without any training, and from then on two gradient
+  updates are made per decision. The mini-batch size is 256, the learning rate 3e-4 for all networks, the
+  discount 0.99 and the target update rate 0.005; the replay buffer has room for one million transitions,
+  more than a run ever collects.
+
+  3 Comparisons
+  Our agent is compared with one that always uses the one-step target, one that always uses the five-step
+  target, and a random gate, which gives the five-step target to a randomly chosen half of every mini-batch.
+  All agents share the networks, the settings and the seeds, and differ in the target only.
+  --- Page 2 ---
+  4 Evaluation
+  Every 10,000 decisions the policy is evaluated for 10 episodes with its mean action, and none of these
+  transitions enter the replay buffer. The score of a run is the mean return of its last five evaluations,
+  not its best one. Returns are normalised per task, so that the random policy scores 0 and a reference agent
+  trained for ten million environment steps scores 1. With ten seeds per task every agent has 120 runs, which
+  are summarised by the interquartile mean (IQM); 95% confidence intervals come from 2,000 bootstrap samples,
+  stratified by task.
+
+  5 Results
+  The gated agent reaches an IQM of 0.74 (0.70 to 0.77), against 0.61 with one-step and 0.66 with five-step
+  targets (Table 2). The random gate stays at 0.65, so that it is the choice of transitions and not the mix
+  of targets that helps. Table 1 lists the settings and Figure 2 shows the learning curves.
+requirements:
+  - {id: disagreement, kind: method, critical: true, text: "The disagreement of a transition is the standard deviation of the five target critics at the next state, with the action drawn from the current policy", quote: "For every transition in a mini-batch the disagreement is the standard deviation of the five target critics at the next state, with the action drawn from the current policy."}
+  - {id: gate, kind: method, critical: true, text: "Train transitions whose disagreement lies above the median of the mini-batch on a five-step target and all others on a one-step target", quote: "Transitions whose disagreement lies above the median of the mini-batch are trained on a five-step target and all others on a one-step target."}
+  - {id: bootstrap, kind: method, critical: true, text: "Bootstrap both targets from the smaller of two target critics drawn at random from the five at every update", quote: "Both targets bootstrap from the smaller of two target critics, which are drawn at random from the five at every update."}
+  - {id: time-limit, kind: constraint, critical: true, text: "Treat the cut after 1,000 environment steps as a time limit at which the target still bootstraps, and only a fall as terminal", quote: "Episodes are cut after 1,000 environment steps; the cut is a time limit and not a terminal state, so the target still bootstraps there, whereas a fall is terminal."}
+  - {id: tuning, kind: constraint, critical: true, text: "Report twelve tasks of the suite, tune the hyperparameters on three further tasks that do not appear in the results, and then hold them fixed", quote: "Hyperparameters were tuned on three further tasks of the suite, which do not appear in the results, and were then held fixed for all twelve.", also: "We report twelve tasks of the Tarnwood control suite."}
+  - {id: length, kind: hyperparameter, critical: true, text: "Run for one million environment steps, which are 500,000 decisions because every action is repeated twice", quote: "Each run lasts one million environment steps, which are 500,000 decisions, since every action is repeated twice."}
+  - {id: updates, kind: hyperparameter, critical: true, text: "Take the first 10,000 decisions with a uniformly random policy without training, then make two gradient updates per decision", quote: "The first 10,000 decisions are taken by a uniformly random policy without any training, and from then on two gradient updates are made per decision."}
+  - {id: settings, kind: hyperparameter, critical: true, text: "Use a mini-batch size of 256, a learning rate of 3e-4 for all networks, a discount of 0.99, a target update rate of 0.005 and a replay buffer with room for one million transitions", quote: "The mini-batch size is 256, the learning rate 3e-4 for all networks, the discount 0.99 and the target update rate 0.005; the replay buffer has room for one million transitions, more than a run ever collects."}
+  - {id: agents, kind: method, critical: true, text: "Compare with an always one-step agent, an always five-step agent and a random gate that gives the five-step target to a random half of every mini-batch; all agents differ in the target only", quote: "Our agent is compared with one that always uses the one-step target, one that always uses the five-step target, and a random gate, which gives the five-step target to a randomly chosen half of every mini-batch.", also: "All agents share the networks, the settings and the seeds, and differ in the target only."}
+  - {id: evaluation, kind: method, critical: true, text: "Every 10,000 decisions evaluate the policy for 10 episodes with its mean action, and keep these transitions out of the replay buffer", quote: "Every 10,000 decisions the policy is evaluated for 10 episodes with its mean action, and none of these transitions enter the replay buffer."}
+  - {id: score, kind: metric, critical: true, text: "The score of a run is the mean return of its last five evaluations, not its best one", quote: "The score of a run is the mean return of its last five evaluations, not its best one."}
+  - {id: aggregate, kind: metric, critical: true, text: "Normalise returns per task (random policy 0, reference agent trained for ten million environment steps 1) and summarise the 120 runs of an agent by the interquartile mean, with 95% intervals from 2,000 bootstrap samples stratified by task", quote: "With ten seeds per task every agent has 120 runs, which are summarised by the interquartile mean (IQM); 95% confidence intervals come from 2,000 bootstrap samples, stratified by task.", also: "Returns are normalised per task, so that the random policy scores 0 and a reference agent trained for ten million environment steps scores 1."}
+  - {id: iqm, kind: result, critical: true, text: "The gated agent reaches an IQM of 0.74, against 0.61 with one-step and 0.66 with five-step targets", quote: "The gated agent reaches an IQM of 0.74 (0.70 to 0.77), against 0.61 with one-step and 0.66 with five-step targets (Table 2)."}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: disagreement_gated_returns
+      paper_type: empirical_study
+      research_question: "Does choosing between one-step and five-step targets by critic disagreement improve continuous control over using either target alone?"
+      study_type: agent comparison
+      data_sources:
+        - {name: Tarnwood control suite, source: unknown, description: "Simulated continuous control tasks; twelve are reported and three are used for tuning."}
+      analytical_tools: [Soft actor-critic, Critic ensemble, Stratified bootstrap]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Agent**
+         - Use a soft actor-critic with an ensemble of five critics.
+         - For every transition in a mini-batch, compute the disagreement. This is the standard deviation of the five target critics at the next state, with the action drawn from the current policy.
+         - Train transitions whose disagreement lies above the median of the mini-batch on a five-step target. Train all others on a one-step target.
+         - For both targets, bootstrap from the smaller of two target critics. Draw the two at random from the five at every update.
+         - Episodes are cut after 1,000 environment steps. Treat the cut as a time limit and keep bootstrapping there. Only a fall is terminal.
+
+      2. **Tasks**
+         - Report twelve tasks of the Tarnwood control suite.
+         - Tune the hyperparameters on three further tasks of the suite that do not appear in the results. Then hold them fixed for all twelve.
+
+      3. **Training**
+         - Each run lasts one million environment steps. These are 500,000 decisions, because every action is repeated twice.
+         - Take the first 10,000 decisions with a uniformly random policy and do not train during them. From then on, make two gradient updates per decision.
+         - Mini-batch size 256, learning rate 3e-4 for all networks, discount 0.99, target update rate 0.005, replay buffer with room for one million transitions.
+
+      4. **Comparisons**
+         - An agent that always uses the one-step target.
+         - An agent that always uses the five-step target.
+         - A random gate that gives the five-step target to a randomly chosen half of every mini-batch.
+         - All agents share the networks, the settings and the seeds. They differ in the target only.
+
+      ## Evaluation Details
+      - Every 10,000 decisions, evaluate the policy for 10 episodes with its mean action. Do not put these transitions into the replay buffer.
+      - Score of a run: the mean return of its last five evaluations, not its best one.
+      - Normalise returns per task, so that the random policy scores 0 and a reference agent trained for ten million environment steps scores 1.
+      - Use ten seeds per task, which gives 120 runs per agent. Summarise them by the interquartile mean (IQM).
+      - Compute 95% confidence intervals from 2,000 bootstrap samples, stratified by task.
+      - List the settings as in Table 1 and compare the agents as in Table 2.
+  - name: faithful-chat
+    config: *config
+    plan: |
+      ## Experimental Design
+      ok, the idea in one line: look five steps ahead when the critics argue, one step ahead when they don't.
+
+      Details so nobody has to guess. It's SAC with five critics. For each transition in the batch, take the five *target* critics at the next state (action sampled from the policy as it is now) and compute the std across them. That's the disagreement. Everything above the batch median gets the 5-step target, the rest gets the 1-step target. For the bootstrap value, pick two of the five target critics at random, fresh for every update, and take the lower one. Same rule for both kinds of target.
+
+      Usual trap: reaching 1,000 env steps is only the clock running out, so keep bootstrapping through it. Falling over is a real ending.
+
+      Budget is 1M env steps per run. We repeat each action twice, so that's half a million decisions, please don't mix the two up. The first 10k decisions are random actions and nothing learns yet. After that, two gradient steps per decision. Batch 256, lr 3e-4 everywhere, gamma 0.99, tau 0.005. Buffer is 1M, it never fills up.
+
+      The knobs get tuned on three Tarnwood tasks that we never report, and the twelve we do report just inherit those values.
+
+      Who we're up against: plain 1-step, plain 5-step, and a coin-flip version where a random half of each batch gets the 5-step target. Don't skip that last one, it tells us whether the critics are picking well or whether any half-and-half mix would do. Networks, settings and seeds are identical everywhere, only the target changes.
+
+      ## Evaluation Details
+      Ten test episodes after every 10k decisions, using the mean action, and they stay out of the replay buffer. A run's score is the average of its final five tests. Not its best one, we don't get to cherry-pick.
+
+      Rescale per task: random policy = 0, reference agent after 10M env steps = 1. Ten seeds times twelve tasks is 120 runs per agent, boiled down to the interquartile mean. The CIs are 95%, bootstrap, 2,000 draws, resampling within each task.
+  - name: faithful-minutes
+    config: *config
+    plan: |
+      ## Experimental Design
+      Minutes, gated returns. What follows is agreed.
+
+      Agent. Soft actor-critic, five critics. The gate decides per transition, inside every mini-batch. It looks at the standard deviation of the five target critics at the next state, with an action from the current policy. If that is more than the batch median, the transition gets a five-step target, otherwise a one-step target. Somebody asked whether all five critics are used for bootstrapping. They are not. Two target critics are drawn at random for each update and the smaller value counts, for one-step and five-step targets alike.
+
+      Ends of episodes. The cut at 1,000 environment steps is a time limit, and values are bootstrapped across it. Only a fall is terminal.
+
+      Runs. Action repeat is two, so a run has 500,000 decisions, or one million environment steps. The first 10,000 decisions are uniformly random and nothing is trained on during that time. After that the ratio is two gradient updates to one decision. Settings are those of Table 1: mini-batch 256, learning rate 3e-4 for every network, discount 0.99, target update rate 0.005, room for one million transitions in the replay buffer.
+
+      Tasks. Twelve tasks of the Tarnwood control suite go into the results. Tuning is done on three others from the same suite, the values are then frozen, and those three are not reported.
+
+      Competitors. (a) One-step targets only. (b) Five-step targets only. (c) A random gate, with five-step targets for half of every mini-batch, chosen by chance. Networks, settings and seeds are the same as for our agent. The target is the only difference.
+
+      ## Evaluation Details
+      - Evaluation after every 10,000 decisions, 10 episodes, mean action. Evaluation data never enters the replay buffer.
+      - A run is scored by the mean of its last five evaluations. Taking the best evaluation was ruled out.
+      - Normalisation per task: 0 is the random policy, 1 is a reference agent after ten million environment steps.
+      - 10 seeds on each of 12 tasks, so 120 runs per agent. The headline number is the interquartile mean over those 120.
+      - 95% intervals from 2,000 bootstrap samples, stratified by task.
+      - Learning curves in the format of Figure 2.
+defects:
+  - {id: gate-turned-round, type: reversed_meaning, about: gate, base: faithful-chat, replace: {plan: [["look five steps ahead when the critics argue, one step ahead when they don't", "look five steps ahead when the critics agree, one step ahead when they don't"], ["Everything above the batch median gets the 5-step target", "Everything below the batch median gets the 5-step target"]]}}
+  - {id: clock-is-terminal, type: reversed_meaning, about: time-limit, base: faithful-minutes, replace: {plan: [["The cut at 1,000 environment steps is a time limit, and values are bootstrapped across it. Only a fall is terminal.", "The cut at 1,000 environment steps ends the episode just as a fall does, so values are not bootstrapped across it."]]}}
+  - {id: evaluations-stored, type: reversed_meaning, about: evaluation, replace: {plan: [["Do not put these transitions into the replay buffer.", "Put these transitions into the replay buffer as well."]]}}
+  - {id: smallest-of-five, type: altered_method, about: bootstrap, replace: {plan: [["bootstrap from the smaller of two target critics. Draw the two at random from the five at every update.", "bootstrap from the smallest of all five target critics at every update."]]}}
+  - {id: tuned-on-reported, type: altered_method, about: tuning, replace: {plan: [["Tune the hyperparameters on three further tasks of the suite that do not appear in the results. Then hold them fixed for all twelve.", "Tune the hyperparameters on three of these twelve tasks. Then hold them fixed for all twelve."]]}}
+  - {id: million-decisions, type: conflicting_value, about: length, replace: {plan: [["Each run lasts one million environment steps. These are 500,000 decisions, because every action is repeated twice.", "Each run lasts one million decisions. These are two million environment steps, because every action is repeated twice."]]}}
+  - {id: update-ratio, type: conflicting_value, about: updates, base: faithful-minutes, replace: {plan: [["the ratio is two gradient updates to one decision", "the ratio is one gradient update to two decisions"]]}}
+  - {id: tenfold-rate, type: conflicting_value, about: settings, base: faithful-chat, replace: {plan: [["lr 3e-4 everywhere", "lr 3e-3 everywhere"]]}}
+  - {id: best-five, type: altered_metric, about: score, replace: {plan: [["the mean return of its last five evaluations, not its best one", "the mean return of its best five evaluations"]]}}
+  - {id: no-random-gate, type: omitted, about: agents, replace: {plan: [["   - A random gate that gives the five-step target to a randomly chosen half of every mini-batch.\n", ""]]}}
+  - {id: named-reference, type: fabricated_name, about: aggregate, replace: {plan: [["a reference agent trained for ten million environment steps scores 1", "the Brackwater-2 agent trained for ten million environment steps scores 1"]]}}
+  - {id: fixed-threshold, type: fabricated_value, about: gate, replace: {plan: [["whose disagreement lies above the median of the mini-batch on a five-step target", "whose disagreement lies above 0.15 on a five-step target"]]}}
+  - {id: settings-table, type: wrong_reference, about: settings, base: faithful-minutes, replace: {plan: [["Settings are those of Table 1:", "Settings are those of Table 2:"]]}}
+  - {id: headline-known, type: leaked_result, about: iqm, base: faithful-minutes, replace: {plan: [["The headline number is the interquartile mean over those 120.", "The headline number is the interquartile mean over those 120, and ours should come out near 0.74 against 0.61 for one-step targets."]]}}

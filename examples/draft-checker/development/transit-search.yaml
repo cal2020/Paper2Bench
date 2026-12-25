@@ -1,0 +1,116 @@
+id: transit-search
+synthetic: true
+research_question: "Does a box-shaped matched filter recover more small transiting planets than a phase-dispersion search?"
+source: |
+  --- Page 1 ---
+  Finding Shallow Transits with a Matched Box
+
+  ABSTRACT
+  We search light curves of bright stars for small planets with a box-shaped matched filter and
+  measure how many injected planets it recovers.
+
+  1. OBSERVATIONS
+  We use light curves of 4,120 dwarf stars brighter than magnitude 11 from one survey sector of 27
+  days. The cadence is 2 minutes. Stars with a known eclipsing binary companion are excluded.
+
+  2. DETRENDING
+  Slow stellar variability is removed by dividing each light curve by a running median with a window
+  of 0.75 days. Points more than 4 standard deviations above the median are clipped. We do not clip
+  points below the median, because they may belong to a transit.
+
+  3. SEARCH
+  A box least squares (BLS) periodogram is computed for periods between 0.5 and 13.5 days on a grid
+  that is uniform in frequency. Transit durations run from 1 to 8 hours. A candidate needs a
+  signal-to-noise ratio of at least 7.1 and at least two transits.
+  --- Page 2 ---
+  4. INJECTION TEST
+  Synthetic transits are injected into the raw light curves before detrending. Each star receives one
+  planet with a radius drawn uniformly between 0.5 and 4 Earth radii and a random phase. A planet
+  counts as recovered if the detected period agrees with the injected period within 1%.
+
+  5. BASELINE
+  We compare with a search that uses phase-dispersion minimization (PDM) on the same detrended light
+  curves. The metric is the recovery rate, the fraction of injected planets that are recovered.
+
+  6. RESULTS
+  The matched box recovers 71% of planets larger than 2 Earth radii and the baseline 48% (Table 2).
+  Figure 1 shows an example light curve and Figure 2 the recovery rate by radius. Table 1 lists the stars.
+requirements:
+  - {id: stars, kind: dataset, critical: true, text: "Use light curves of 4,120 dwarf stars brighter than magnitude 11 from one 27-day survey sector", quote: "We use light curves of 4,120 dwarf stars brighter than magnitude 11 from one survey sector of 27 days."}
+  - {id: binaries, kind: dataset, critical: true, text: "Exclude stars with a known eclipsing binary companion", quote: "Stars with a known eclipsing binary companion are excluded."}
+  - {id: detrend, kind: method, critical: true, text: "Divide each light curve by a running median with a window of 0.75 days", quote: "dividing each light curve by a running median with a window of 0.75 days."}
+  - {id: clipping, kind: method, critical: true, text: "Clip points more than 4 standard deviations above the median and do not clip points below the median", quote: "Points more than 4 standard deviations above the median are clipped. We do not clip points below the median"}
+  - {id: periods, kind: method, critical: true, text: "Compute a box least squares periodogram for periods between 0.5 and 13.5 days on a grid uniform in frequency", quote: "A box least squares (BLS) periodogram is computed for periods between 0.5 and 13.5 days on a grid that is uniform in frequency."}
+  - {id: durations, kind: hyperparameter, critical: true, text: "Use transit durations from 1 to 8 hours", quote: "Transit durations run from 1 to 8 hours."}
+  - {id: threshold, kind: hyperparameter, critical: true, text: "A candidate needs a signal-to-noise ratio of at least 7.1 and at least two transits", quote: "A candidate needs a signal-to-noise ratio of at least 7.1 and at least two transits."}
+  - {id: injection, kind: method, critical: true, text: "Inject synthetic transits into the raw light curves before detrending", quote: "Synthetic transits are injected into the raw light curves before detrending."}
+  - {id: planets, kind: method, critical: true, text: "Each star receives one planet with a radius drawn uniformly between 0.5 and 4 Earth radii", quote: "Each star receives one planet with a radius drawn uniformly between 0.5 and 4 Earth radii and a random phase."}
+  - {id: recovery, kind: metric, critical: true, text: "The recovery rate is the fraction of injected planets whose detected period agrees with the injected period within 1%", quote: "A planet counts as recovered if the detected period agrees with the injected period within 1%.", also: "The metric is the recovery rate, the fraction of injected planets that are recovered."}
+  - {id: baseline, kind: method, critical: true, text: "Compare with phase-dispersion minimization on the same detrended light curves", quote: "We compare with a search that uses phase-dispersion minimization (PDM) on the same detrended light curves."}
+  - {id: result, kind: result, critical: true, text: "The matched box recovers 71% of planets larger than 2 Earth radii and the baseline 48%", quote: "The matched box recovers 71% of planets larger than 2 Earth radii and the baseline 48%"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: transit_search
+      paper_type: novel_architecture
+      research_question: "Does a box-shaped matched filter recover more small transiting planets than a phase-dispersion search?"
+      proposed_method:
+        name: Matched box search
+        summary: A box least squares periodogram applied to detrended light curves.
+        key_components: [Running-median detrending, Box least squares periodogram, Injection test]
+      baselines: [Phase-dispersion minimization]
+      datasets:
+        - {name: Bright dwarf light curves, source: unknown, description: Light curves of dwarf stars from one survey sector.}
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Light curves**
+         - Use the 4,120 dwarf stars brighter than magnitude 11 from one 27-day sector (2-minute cadence).
+         - Exclude stars with a known eclipsing binary companion.
+
+      2. **Injection**
+         - Inject synthetic transits into the raw light curves before detrending.
+         - Give each star one planet with a radius drawn uniformly between 0.5 and 4 Earth radii and a random phase.
+
+      3. **Detrending**
+         - Divide each light curve by a running median with a window of 0.75 days.
+         - Clip points more than 4 standard deviations above the median. Do not clip points below the median.
+
+      4. **Search**
+         - Compute a box least squares (BLS) periodogram for periods between 0.5 and 13.5 days on a grid uniform in frequency.
+         - Search transit durations from 1 to 8 hours.
+         - Accept a candidate with a signal-to-noise ratio of at least 7.1 and at least two transits.
+
+      5. **Baseline**
+         - Run phase-dispersion minimization (PDM) on the same detrended light curves.
+
+      ## Evaluation Details
+      - Recovery rate: the fraction of injected planets whose detected period agrees with the injected period within 1%.
+      - Report the recovery rate by radius, as in Figure 2.
+  - name: faithful-chatty
+    config: *config
+    plan: |
+      ## Experimental Design
+      Start from the raw light curves of 4,120 dwarfs (brighter than magnitude 11, a single 27-day sector) after throwing out known eclipsing binaries. Put one fake planet into every star first: radius uniform between 0.5 and 4 Earth radii, phase random.
+
+      Only then detrend, by dividing by a 0.75-day running median. Clip upward outliers beyond 4 standard deviations; leave everything below the median alone.
+
+      For the search itself, run BLS over periods of 0.5 to 13.5 days, with trial frequencies equally spaced and box widths of 1 to 8 hours. Keep a detection only when its signal-to-noise ratio reaches 7.1 and it shows two or more transits. Repeat the search on the identical detrended curves with phase-dispersion minimization as the baseline.
+
+      ## Evaluation Details
+      An injected planet is recovered when the detected period matches the injected one to within 1%. Report the recovered fraction for both searches.
+defects:
+  - {id: fewer-stars, type: conflicting_value, about: stars, replace: {plan: [["Use the 4,120 dwarf stars", "Use the 1,420 dwarf stars"]]}}
+  - {id: fainter, type: reversed_meaning, about: stars, replace: {plan: [["brighter than magnitude 11", "fainter than magnitude 11"]]}}
+  - {id: keep-binaries, type: reversed_meaning, about: binaries, replace: {plan: [["Exclude stars with a known eclipsing binary companion.", "Include stars with a known eclipsing binary companion."]]}}
+  - {id: long-window, type: conflicting_value, about: detrend, replace: {plan: [["with a window of 0.75 days", "with a window of 7.5 days"]]}}
+  - {id: running-mean, type: altered_method, about: detrend, replace: {plan: [["Divide each light curve by a running median", "Divide each light curve by a running mean"]]}}
+  - {id: clip-transits, type: reversed_meaning, about: clipping, replace: {plan: [["Clip points more than 4 standard deviations above the median. Do not clip points below the median.", "Clip points more than 4 standard deviations above or below the median."]]}}
+  - {id: uniform-period, type: altered_method, about: periods, replace: {plan: [["on a grid uniform in frequency", "on a grid uniform in period"]]}}
+  - {id: duration-days, type: reversed_meaning, about: durations, replace: {plan: [["transit durations from 1 to 8 hours", "transit durations from 1 to 8 days"]]}}
+  - {id: one-transit, type: conflicting_value, about: threshold, replace: {plan: [["at least 7.1 and at least two transits", "at least 5.0 and at least two transits"]]}}
+  - {id: inject-late, type: altered_method, about: injection, replace: {plan: [["into the raw light curves before detrending", "into the light curves after detrending"]]}}
+  - {id: loose-match, type: conflicting_value, about: recovery, replace: {plan: [["agrees with the injected period within 1%", "agrees with the injected period within 5%"]]}}
+  - {id: no-baseline, type: omitted, about: baseline, replace: {plan: [["5. **Baseline**\n   - Run phase-dispersion minimization (PDM) on the same detrended light curves.\n\n", ""]], config: [["baselines", []]]}}
+  - {id: leaked-recovery, type: leaked_result, about: result, replace: {config: [["proposed_method.summary", "A box least squares periodogram that recovers 71% of planets larger than 2 Earth radii."]]}}

@@ -6,8 +6,10 @@ import json
 import math
 import os
 import re
+import shutil
 import stat
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 MAX_JSON_BYTES = 2 * 1024 * 1024
@@ -82,7 +84,7 @@ def read_json(path, limit=MAX_JSON_BYTES):
         return json.loads(raw, object_pairs_hook=_pairs, parse_float=_finite_float,
                           parse_constant=lambda x: (_ for _ in ()).throw(BundleError("Nonfinite JSON value")))
     except (ValueError, UnicodeDecodeError, RecursionError) as error:
-        raise BundleError("Invalid bounded JSON input") from error
+        raise BundleError(f"Invalid bounded JSON input: {str(error)[:200]}") from error
 
 
 def atomic_json(path, data):
@@ -184,6 +186,10 @@ def validate_task(manifest_path, *, require_executable=False):
     files = data.get("files")
     if not isinstance(files, dict) or not 1 <= len(files) <= 128:
         raise BundleError("Task must enumerate 1 to 128 public files")
+    folded = {}
+    for name in files:
+        if folded.setdefault(name.casefold(), name) != name:
+            raise BundleError(f"Public file names differ only by letter case: {name}")
     total = 0
     for name, expected in files.items():
         if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
@@ -191,8 +197,8 @@ def validate_task(manifest_path, *, require_executable=False):
         raw = read_artifact(manifest_path.parent, name)
         total += len(raw)
         if total > MAX_BUNDLE_BYTES or digest(raw) != expected:
-            raise BundleError("Bundle exceeds bounds or file digest mismatch")
-        if any(x.lower() in {"curator", "evaluator", "curator_manifest.json", "metadata.json", "instances.json", "instruction_gt.txt"}
+            raise BundleError(f"Bundle exceeds bounds or file digest mismatch: {name}")
+        if any(x.lower() in {"curator", "evaluator", "grounding", "curator_manifest.json", "metadata.json", "instances.json", "instruction_gt.txt"}
                for x in PurePosixPath(name).parts):
             raise BundleError("Curator artifact cannot be a candidate file")
     limits = data.get("limits", {})
@@ -223,7 +229,7 @@ def validate_task(manifest_path, *, require_executable=False):
             raise BundleError("Entrypoint must be a pinned Python source file")
         if data["inputs"] not in files:
             raise BundleError("Inputs must be pinned in the task file map")
-        if (data["predictions"] in files or not data["predictions"].endswith(".json")):
+        if (data["predictions"].casefold() in folded or not data["predictions"].endswith(".json")):
             raise BundleError("Predictions must be a new relative JSON artifact")
     return data
 
@@ -261,9 +267,14 @@ def public_config(config):
     return {k: project(v) for k, v in config.items() if k in CONFIG_FIELDS}
 
 
-def write_draft_manifest(task_dir, config, *, source=None):
-    """Create safe draft exports without copying reference instructions or arbitrary fields."""
+def write_draft_manifest(task_dir, config, *, source=None, readiness="needs_review"):
+    """Create safe draft exports without copying reference instructions or arbitrary fields.
+
+    Automation may withhold a draft ("blocked") but can never declare it ready.
+    """
     import yaml
+    if readiness not in {"needs_review", "blocked"}:
+        raise BundleError("A generated draft can only need review or be blocked")
     task_dir = Path(task_dir)
     projected = public_config(config)
     for field in ("research_question", "paper_type", "method_kind"):
@@ -289,7 +300,7 @@ def write_draft_manifest(task_dir, config, *, source=None):
     manifest = {"schema_version": 1, "task_id": task_id, "revision": 1,
                 "research_question": question, "paper_type": config.get("paper_type", "empirical_study"),
                 "method_kind": config.get("method_kind", "unspecified"), "task_mode": "from_scratch",
-                "readiness": "needs_review", "source": source or {},
+                "readiness": readiness, "source": source or {},
                 "files": {p.name: digest(p.read_bytes()) for p in (config_file, instruction)}}
     atomic_json(candidate / "task_manifest.json", manifest)
     # Root manifest is a locator for compatibility. Execution/export resolves the candidate projection.
@@ -307,10 +318,12 @@ def _candidate_projection(task):
     manifest = validate_task(manifest_path)
     projected = {k: v for k, v in manifest.items() if k in PUBLIC_FIELDS}
     projected["files"] = dict(manifest["files"])
-    if isinstance(projected.get("source"), dict):
-        projected["source"] = {k: v for k, v in projected["source"].items()
+    if "source" in projected:
+        source = projected["source"] if isinstance(projected["source"], dict) else {}
+        projected["source"] = {k: v for k, v in source.items()
                                if k in {"paper_sha256", "paper_id", "version", "url", "fixture"}
-                               and isinstance(v, str)}
+                               and isinstance(v, str)
+                               and (k != "url" or v.lower().startswith(("https://", "http://")))}
     payloads = {}
     total_bytes = 0
     for name in projected["files"]:
@@ -319,7 +332,7 @@ def _candidate_projection(task):
         # between validation and deriving the projection's new public identity.
         if digest(raw) != manifest["files"][name]:
             raise BundleError("Source artifact changed during export")
-        if name.endswith((".yaml", ".yml")):
+        if name.lower().endswith((".yaml", ".yml")):
             import yaml
             try:
                 data = public_config(yaml.safe_load(raw.decode("utf-8")))
@@ -332,6 +345,17 @@ def _candidate_projection(task):
         payloads[name] = raw
         projected["files"][name] = digest(raw)
     return root, manifest, projected, payloads
+
+
+@contextmanager
+def _new_folder(path):
+    """Create ``path`` and remove it again when filling it fails: a partial one would block the next try."""
+    path.mkdir(parents=True, mode=0o700)
+    try:
+        yield
+    except BaseException:
+        shutil.rmtree(path, ignore_errors=True)
+        raise
 
 
 def export_bundle(task, output, *, audience="candidate"):
@@ -367,14 +391,14 @@ def export_bundle(task, output, *, audience="candidate"):
                 raise BundleError("Scientific protocol is invalid for the source task") from error
         rebound = dict(data, task_manifest_sha256=projected_identity,
                        export_source_task_manifest_sha256=source_identity)
-        output.mkdir(parents=True, mode=0o700)
-        atomic_json(output / "curator_manifest.json", rebound)
+        with _new_folder(output):
+            atomic_json(output / "curator_manifest.json", rebound)
         return output / "curator_manifest.json"
-    output.mkdir(parents=True, mode=0o700)
-    for name, raw in payloads.items():
-        dest = output / name
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(raw)
-    atomic_json(output / "task_manifest.json", projected)
-    validate_task(output / "task_manifest.json")
+    with _new_folder(output):
+        for name, raw in payloads.items():
+            dest = output / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(raw)
+        atomic_json(output / "task_manifest.json", projected)
+        validate_task(output / "task_manifest.json")
     return output / "task_manifest.json"

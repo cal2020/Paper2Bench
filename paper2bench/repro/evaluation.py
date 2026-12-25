@@ -23,6 +23,19 @@ from .models import (
     parse_predictions,
 )
 
+# Accuracies and optimality ratios are ratios of whole numbers. A gap this small
+# is float rounding, far below the step that one more solved case can make.
+ROUNDING_GAP = 1e-12
+
+
+def settle_tie(end: float, threshold: float) -> float:
+    """Return the threshold itself when an interval end exceeds it only by rounding.
+
+    A tie must not read as an effect above the declared minimum, and summation
+    details differ between Python versions.
+    """
+    return threshold if threshold < end <= threshold + ROUNDING_GAP else end
+
 
 def evaluate(
     dataset: Dataset | KnapsackDataset,

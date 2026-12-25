@@ -1,0 +1,147 @@
+id: riffle-restoration
+synthetic: true
+research_question: "Do engineered riffles raise macroinvertebrate richness in a channelized lowland river?"
+source: |
+  --- Page 1 ---
+  Engineered Riffles and Macroinvertebrate Recovery in the Lower Ashwell
+
+  Abstract
+  Four reaches of a channelized lowland river were rebuilt with gravel riffles. Recovery of the
+  macroinvertebrate community was followed for three years against unrestored reaches in the same river.
+
+  1 Study site and design
+  The lower Ashwell drains a catchment of 184 km2 of mixed arable land and falls 0.4 m per km. Eight
+  reaches of 100 m were selected, of which four received engineered riffles in the summer of 2017 and
+  four were left as controls. The control reaches lie upstream of the restored reaches, so that animals
+  drifting out of the restored gravel cannot reach them. Sampling covers two years before and three
+  years after construction, giving a before-after-control-impact (BACI) design.
+
+  2 Benthic sampling
+  Each reach was sampled in April and in October with a kick net of 500 micrometre mesh and 250 mm
+  width. Five kicks of one minute each were spread over the habitats of the reach in proportion to
+  their area, and the five kicks were pooled into one sample. Samples collected within 14 days of a
+  flood above the mean annual flood were discarded and the reach was sampled again. Material was
+  preserved in 80% ethanol in the field.
+
+  3 Identification
+  Animals were identified to genus, except that Chironomidae and Oligochaeta were taken to family. A
+  sample holding more than 300 individuals was subsampled to 300 in a gridded tray, and the remainder
+  was searched for taxa not already found, which were recorded as present but not counted.
+  --- Page 2 ---
+  4 Physical variables
+  Water temperature was logged hourly in every reach. Mean daily discharge for the 30 days before each
+  sampling date was taken from the gauge 1.2 km downstream of the lowest reach. Substrate was described
+  by a pebble count of 100 stones per reach on each visit.
+
+  5 Analysis
+  The response is the number of Ephemeroptera, Plecoptera and Trichoptera (EPT) genera per sample. It
+  was modelled with a generalized linear mixed model with negative binomial errors, with treatment,
+  period and their interaction as fixed effects, mean discharge over the preceding 30 days as a
+  covariate, and reach as a random intercept. The BACI effect is the treatment by period interaction;
+  the main effect of treatment is not interpreted. Taxa present but not counted were left out of the
+  richness counts.
+
+  6 Results
+  EPT richness rose from 7.4 to 11.2 genera in the restored reaches and from 7.1 to 7.6 in the
+  controls, an interaction of 3.3 genera (95% confidence interval 1.8 to 4.9). The average score per
+  taxon rose from 4.9 to 5.6 in the restored reaches (Table 3). Figure 2 shows richness by year and
+  Table 1 the physical variables.
+requirements:
+  - {id: reaches, kind: dataset, critical: true, text: "Select eight reaches of 100 m, four of which receive engineered riffles in the summer of 2017 and four of which are left as controls", quote: "Eight reaches of 100 m were selected, of which four received engineered riffles in the summer of 2017 and four were left as controls."}
+  - {id: upstream, kind: constraint, critical: true, text: "Place the control reaches upstream of the restored reaches", quote: "The control reaches lie upstream of the restored reaches, so that animals drifting out of the restored gravel cannot reach them."}
+  - {id: baci, kind: method, critical: true, text: "Sample two years before and three years after construction, giving a BACI design", quote: "Sampling covers two years before and three years after construction, giving a before-after-control-impact (BACI) design."}
+  - {id: netting, kind: method, critical: true, text: "Sample each reach in April and in October with a kick net of 500 micrometre mesh and 250 mm width", quote: "Each reach was sampled in April and in October with a kick net of 500 micrometre mesh and 250 mm width."}
+  - {id: kicks, kind: method, critical: true, text: "Spread five kicks of one minute each over the habitats of the reach in proportion to their area and pool them into one sample", quote: "Five kicks of one minute each were spread over the habitats of the reach in proportion to their area, and the five kicks were pooled into one sample."}
+  - {id: floods, kind: constraint, critical: true, text: "Discard samples collected within 14 days of a flood above the mean annual flood and sample the reach again", quote: "Samples collected within 14 days of a flood above the mean annual flood were discarded and the reach was sampled again."}
+  - {id: taxonomy, kind: method, critical: true, text: "Identify animals to genus, except Chironomidae and Oligochaeta, which are taken to family", quote: "Animals were identified to genus, except that Chironomidae and Oligochaeta were taken to family."}
+  - {id: subsample, kind: method, critical: true, text: "Subsample a sample holding more than 300 individuals to 300 in a gridded tray, then search the remainder for taxa not already found and record them as present but not counted", quote: "A sample holding more than 300 individuals was subsampled to 300 in a gridded tray, and the remainder was searched for taxa not already found, which were recorded as present but not counted."}
+  - {id: discharge, kind: dataset, critical: true, text: "Take mean daily discharge for the 30 days before each sampling date from the gauge 1.2 km downstream of the lowest reach", quote: "Mean daily discharge for the 30 days before each sampling date was taken from the gauge 1.2 km downstream of the lowest reach."}
+  - {id: ept, kind: metric, critical: true, text: "The response is the number of Ephemeroptera, Plecoptera and Trichoptera genera per sample, leaving out taxa recorded as present but not counted", quote: "The response is the number of Ephemeroptera, Plecoptera and Trichoptera (EPT) genera per sample.", also: "Taxa present but not counted were left out of the richness counts."}
+  - {id: glmm, kind: method, critical: true, text: "Fit a generalized linear mixed model with negative binomial errors, with treatment, period and their interaction as fixed effects, mean discharge over the preceding 30 days as a covariate, and reach as a random intercept", quote: "It was modelled with a generalized linear mixed model with negative binomial errors, with treatment, period and their interaction as fixed effects, mean discharge over the preceding 30 days as a covariate, and reach as a random intercept."}
+  - {id: interaction, kind: metric, critical: true, text: "Read the BACI effect off the treatment by period interaction and do not interpret the main effect of treatment", quote: "The BACI effect is the treatment by period interaction; the main effect of treatment is not interpreted."}
+  - {id: recovery, kind: result, critical: true, text: "EPT richness rose from 7.4 to 11.2 genera in the restored reaches and from 7.1 to 7.6 in the controls", quote: "EPT richness rose from 7.4 to 11.2 genera in the restored reaches and from 7.1 to 7.6 in the controls, an interaction of 3.3 genera (95% confidence interval 1.8 to 4.9)."}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: riffle_restoration
+      paper_type: empirical_study
+      research_question: "Do engineered riffles raise macroinvertebrate richness in a channelized lowland river?"
+      study_type: before-after-control-impact field study
+      data_sources:
+        - {name: Benthic samples, source: unknown, description: Kick-net samples by reach, date and taxon with counts.}
+        - {name: Gauge and logger records, source: unknown, description: Daily discharge from the river gauge and hourly water temperature from each reach.}
+      analytical_tools: [Generalized linear mixed model]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Reaches**
+         - Select eight reaches of 100 m on the lower Ashwell. Four receive engineered riffles in the summer of 2017; four are left as controls.
+         - Place the control reaches upstream of the restored reaches, so that animals drifting out of the restored gravel cannot reach them.
+         - Sample two years before and three years after construction, which gives a before-after-control-impact design.
+
+      2. **Benthic sampling**
+         - Sample every reach in April and in October with a kick net of 500 micrometre mesh and 250 mm width.
+         - Take five kicks of one minute each, spread over the habitats of the reach in proportion to their area, and pool the five kicks into one sample.
+         - Discard any sample collected within 14 days of a flood above the mean annual flood and sample that reach again.
+         - Preserve the material in 80% ethanol in the field.
+
+      3. **Identification**
+         - Identify animals to genus. Chironomidae and Oligochaeta are taken to family.
+         - If a sample holds more than 300 individuals, subsample it to 300 in a gridded tray, then search the remainder for taxa not already found and record them as present but not counted.
+
+      4. **Physical variables**
+         - Log water temperature hourly in every reach.
+         - Take mean daily discharge for the 30 days before each sampling date from the gauge 1.2 km downstream of the lowest reach.
+         - Describe the substrate with a pebble count of 100 stones per reach on each visit.
+
+      ## Evaluation Details
+      - Response: the number of Ephemeroptera, Plecoptera and Trichoptera (EPT) genera per sample. Leave taxa recorded as present but not counted out of the richness counts.
+      - Fit a generalized linear mixed model with negative binomial errors: treatment, period and their interaction as fixed effects, mean discharge over the preceding 30 days as a covariate, and reach as a random intercept.
+      - Report the treatment by period interaction as the BACI effect. Do not interpret the main effect of treatment.
+      - Also report the average score per taxon.
+  - name: faithful-fieldnote
+    config: *config
+    plan: |
+      ## Experimental Design
+      Eight 100 m reaches on the lower Ashwell, half of them re-gravelled with engineered riffles in summer 2017 and half left alone as controls. The untouched reaches sit upstream of the rebuilt ones on purpose, since anything drifting off the new gravel travels downstream and would otherwise land in a control. Two years of sampling before the build and three years of it afterwards, so the whole thing is a BACI.
+
+      Two visits a year, April and October. Kick net is the 250 mm one with half-millimetre mesh. Five one-minute kicks per reach, shared out across habitat types by how much area each covers, then the lot is bulked into a single sample. If a flood bigger than the mean annual flood has gone through in the previous fortnight, bin the sample and come back. Everything goes into 80% ethanol on the bank.
+
+      In the lab: genus level, with the exception of the chironomids and the worms, which stop at family. Anything over three hundred animals gets cut back to three hundred on the gridded tray; then pick through what is left purely for taxa you have not already logged and mark those present, no counts.
+
+      Hourly temperature loggers in all eight reaches, 100-stone pebble count each visit, and mean daily flow for the month before each visit from the gauge sitting 1.2 km below the bottom reach.
+
+      ## Evaluation Details
+      Response variable is EPT genus richness per sample - the present-but-not-counted taxa stay out of it. Negative binomial GLMM: treatment, period, treatment x period, flow over the previous thirty days as a covariate, reach as a random intercept. The interaction is the answer; the treatment main effect is not something we interpret. Average score per taxon reported alongside.
+  - name: faithful-email
+    config: *config
+    plan: |
+      ## Experimental Design
+      Hi - here is the protocol as agreed, for the file.
+
+      Sites: eight reaches, 100 m each, lower Ashwell. Riffles went into four of them in summer 2017. The other four are controls and are deliberately the upstream ones, because drift from the new gravel can only go downstream. We have two years of pre-construction data and three years post, i.e. a before-after-control-impact comparison.
+
+      Sampling: April and October, every reach, every year. Kick net, 500 micrometre mesh, 250 mm wide. Five kicks, a minute each, allocated across the reach's habitats in proportion to area, then pooled as one sample per reach per visit. Anything collected inside a fortnight of a flood over the mean annual flood is thrown out and the reach is redone. Preserve on site in 80% ethanol.
+
+      Identification: genus throughout, family for Chironomidae and Oligochaeta. Over 300 individuals, subsample down to 300 using the gridded tray; the rest of the sample is then scanned only for new taxa, which go in as present with no count attached.
+
+      Physical: hourly temperature in each reach, pebble count of 100 stones per reach per visit, and mean daily discharge over the preceding 30 days from the gauge 1.2 km below the lowest reach.
+
+      ## Evaluation Details
+      Outcome is EPT genera per sample (Ephemeroptera, Plecoptera, Trichoptera), with present-but-not-counted taxa excluded from the counts. Model is a GLMM, negative binomial, fixed effects treatment + period + treatment:period, 30-day mean discharge as a covariate, random intercept for reach. We take the BACI effect from the interaction term and leave the treatment main effect uninterpreted. ASPT goes in as a secondary measure.
+defects:
+  - {id: controls-downstream, type: reversed_meaning, about: upstream, replace: {plan: [["Place the control reaches upstream of the restored reaches, so that animals drifting out of the restored gravel cannot reach them.", "Place the control reaches downstream of the restored reaches, so that animals drifting out of the restored gravel can reach them."]]}}
+  - {id: swapped-years, type: reversed_meaning, about: baci, base: faithful-email, replace: {plan: [["We have two years of pre-construction data and three years post", "We have three years of pre-construction data and two years post"]]}}
+  - {id: six-reaches, type: conflicting_value, about: reaches, replace: {plan: [["Select eight reaches of 100 m on the lower Ashwell. Four receive engineered riffles in the summer of 2017; four are left as controls.", "Select six reaches of 100 m on the lower Ashwell. Three receive engineered riffles in the summer of 2017; three are left as controls."]]}}
+  - {id: coarse-mesh, type: conflicting_value, about: netting, replace: {plan: [["a kick net of 500 micrometre mesh and 250 mm width", "a kick net of 5 mm mesh and 250 mm width"]]}}
+  - {id: kicks-by-habitat-count, type: altered_method, about: kicks, replace: {plan: [["spread over the habitats of the reach in proportion to their area", "spread evenly over the habitats of the reach, one kick per habitat type"]]}}
+  - {id: keep-flood-samples, type: reversed_meaning, about: floods, base: faithful-fieldnote, replace: {plan: [["If a flood bigger than the mean annual flood has gone through in the previous fortnight, bin the sample and come back.", "If a flood bigger than the mean annual flood has gone through in the previous fortnight, keep the sample and note the flood as a covariate."]]}}
+  - {id: family-level, type: reversed_meaning, about: taxonomy, replace: {plan: [["Identify animals to genus. Chironomidae and Oligochaeta are taken to family.", "Identify animals to family. Chironomidae and Oligochaeta are taken to genus."]]}}
+  - {id: subsample-floor, type: reversed_meaning, about: subsample, replace: {plan: [["If a sample holds more than 300 individuals, subsample it to 300 in a gridded tray", "If a sample holds fewer than 300 individuals, subsample it to 300 in a gridded tray"]]}}
+  - {id: count-the-extras, type: altered_metric, about: ept, base: faithful-email, replace: {plan: [["with present-but-not-counted taxa excluded from the counts", "with present-but-not-counted taxa added into the counts"]]}}
+  - {id: poisson, type: altered_method, about: glmm, replace: {plan: [["Fit a generalized linear mixed model with negative binomial errors", "Fit a generalized linear mixed model with Poisson errors"]]}}
+  - {id: no-covariate, type: omitted, about: glmm, base: faithful-fieldnote, replace: {plan: [["treatment, period, treatment x period, flow over the previous thirty days as a covariate, reach as a random intercept", "treatment, period, treatment x period, reach as a random intercept"]]}}
+  - {id: main-effect, type: altered_metric, about: interaction, replace: {plan: [["Report the treatment by period interaction as the BACI effect. Do not interpret the main effect of treatment.", "Report the main effect of treatment as the BACI effect. Do not interpret the treatment by period interaction."]]}}
+  - {id: upstream-gauge, type: wrong_reference, about: discharge, replace: {plan: [["from the gauge 1.2 km downstream of the lowest reach", "from the gauge 1.2 km upstream of the highest reach"]]}}
+  - {id: leaked-interaction, type: leaked_result, about: recovery, replace: {config: [["data_sources.0.description", "Kick-net samples by reach, date and taxon; EPT richness rose from 7.4 to 11.2 genera in the restored reaches and from 7.1 to 7.6 in the controls."]]}}

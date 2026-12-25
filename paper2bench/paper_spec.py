@@ -23,6 +23,7 @@ from typing import Optional
 
 from .llm import chat
 from .pdf_utils import extract_text_from_pdf
+from .tree_parser import object_with
 
 
 # ---------------------------------------------------------------------------
@@ -130,15 +131,51 @@ def extract_paper_spec(
         f"output: {response.output_tokens}  |  "
         f"total: {response.total_tokens}  |  provider: {response.provider}"
     )
-    return _parse_json(response.content)
+    return _checked_spec(_parse_json(response.content))
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
+_COMPONENTS = ("scientific_question", "method", "claim", "evaluation_protocol", "assumptions", "ablation_structure", "future_work")
+
+
+def _checked_spec(data: dict) -> dict:
+    """The specification with every list field as a list.
+
+    Variants are compared with the authors and claims to find leaks. A single
+    text read letter by letter, or a missing part, would disarm that check.
+    """
+    if "spec" not in data and any(name in data for name in _COMPONENTS):
+        data = {**{key: value for key, value in data.items() if key not in _COMPONENTS},
+                "spec": {name: data[name] for name in _COMPONENTS if name in data}}
+    spec, paper = data.get("spec"), data.get("paper")
+    if not isinstance(spec, dict) or not any(spec.values()):
+        raise ValueError("The model returned an empty paper specification")
+    lists = [(spec, ("claim", "assumptions", "ablation_structure", "future_work")), (spec.get("method"), ("key_components",)),
+             (spec.get("evaluation_protocol"), ("datasets", "metrics", "baselines"))]
+    for holder, names in lists:
+        for name in names if isinstance(holder, dict) else ():
+            if name in holder and not isinstance(holder[name], list):
+                holder[name] = [holder[name]] if holder[name] else []
+    if isinstance(paper, dict) and isinstance(paper.get("authors"), str):
+        names = re.split(r"[,;&]|\band\b", paper["authors"])
+        paper["authors"] = [name.strip() for name in names if len(name.strip(" .")) > 1]
+    return data
+
+
 def _parse_json(text: str) -> dict:
     """Best-effort JSON extraction from LLM output."""
+    found = object_with(text, "spec")
+    if found is None:
+        found = _parse_loose_json(text)
+    if not isinstance(found, dict):
+        raise ValueError("No valid JSON found in the model response")
+    return found
+
+
+def _parse_loose_json(text: str):
     # Strip markdown fences if present
     m = re.search(r"```(?:json)?\s*\n(.*?)```", text, re.DOTALL)
     if m:

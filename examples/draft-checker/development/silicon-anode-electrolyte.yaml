@@ -1,0 +1,166 @@
+id: silicon-anode-electrolyte
+synthetic: true
+research_question: "Does adding the fluorinated ether TFME to a carbonate electrolyte improve the cycle life of silicon-graphite anodes?"
+source: |
+  --- Page 1 ---
+  A Fluorinated Ether Co-Solvent for Silicon-Graphite Anodes in Full Cells
+
+  Abstract
+  The fluorinated ether trifluoroethyl methyl ether (TFME) was added to a carbonate electrolyte and
+  tested in silicon-graphite full cells against an unmodified baseline.
+
+  1 Electrodes
+  Anode slurries contained 15 wt% silicon nanoparticles of 80 nm nominal diameter, 73 wt% graphite,
+  2 wt% carbon black and 10 wt% lithium polyacrylate binder in water. The slurry was cast on 10
+  micrometre copper foil, dried at 80 degrees C in air and then at 120 degrees C under vacuum for 12
+  hours, and calendered to a porosity of 35%. The areal capacity of the anode is 2.4 mAh/cm2. Cathodes
+  were commercial NMC811 and the cells were built with a negative to positive capacity ratio of 1.10.
+
+  2 Electrolytes and cells
+  The baseline electrolyte is 1.2 M LiPF6 in ethylene carbonate and ethyl methyl carbonate, 3:7 by
+  weight. The test electrolyte is the baseline with 10 vol% TFME. Both contain 2 wt% vinylene
+  carbonate. CR2032 coin cells were assembled in an argon glovebox with water and oxygen below 1 ppm,
+  with 75 microlitres of electrolyte and a single glass fibre separator. Five cells were built per
+  electrolyte. A cell whose first-cycle coulombic efficiency was below 80% was discarded before
+  cycling and was not replaced.
+  --- Page 2 ---
+  3 Cycling protocol
+  Cells rested for 12 hours after assembly. Two formation cycles were run at C/20 between 2.8 and
+  4.2 V. Cycling then continued with charge at C/3 and discharge at 1C to the same cut-offs, with a
+  constant-voltage hold at 4.2 V until the current fell below C/20. The chamber was held at 25 plus or
+  minus 1 degrees C.
+
+  4 Diagnostics
+  Impedance spectra were recorded every 25 cycles at 50% state of charge from 100 kHz to 10 mHz with an
+  amplitude of 10 mV. After 100 cycles a subset of cells was opened in the glovebox; the anodes were
+  rinsed three times in dimethyl carbonate, dried under vacuum in the antechamber, and carried to the
+  spectrometer in a sealed holder.
+
+  5 Analysis
+  Capacity retention is the discharge capacity at cycle 200 divided by the discharge capacity at the
+  third cycle, that is the first cycle after formation. The average coulombic efficiency is the mean
+  over cycles 10 to 100. Values are means over the surviving cells with the sample standard deviation.
+
+  6 Results
+  Retention at cycle 200 was 81.3% with TFME and 62.7% for the baseline, and the average coulombic
+  efficiency was 99.72% against 99.41% (Table 2). The charge-transfer resistance after 100 cycles was
+  roughly half that of the baseline. Figure 3 shows the capacity curves and Figure 4 the spectra.
+requirements:
+  - {id: slurry, kind: dataset, critical: true, text: "Make anode slurries of 15 wt% silicon nanoparticles of 80 nm nominal diameter, 73 wt% graphite, 2 wt% carbon black and 10 wt% lithium polyacrylate binder in water", quote: "Anode slurries contained 15 wt% silicon nanoparticles of 80 nm nominal diameter, 73 wt% graphite, 2 wt% carbon black and 10 wt% lithium polyacrylate binder in water."}
+  - {id: drying, kind: method, critical: true, text: "Cast on 10 micrometre copper foil, dry at 80 degrees C in air and then at 120 degrees C under vacuum for 12 hours, and calender to a porosity of 35%", quote: "The slurry was cast on 10 micrometre copper foil, dried at 80 degrees C in air and then at 120 degrees C under vacuum for 12 hours, and calendered to a porosity of 35%."}
+  - {id: loading, kind: hyperparameter, critical: true, text: "Use an anode areal capacity of 2.4 mAh/cm2 and build the cells with a negative to positive capacity ratio of 1.10", quote: "The areal capacity of the anode is 2.4 mAh/cm2.", also: "Cathodes were commercial NMC811 and the cells were built with a negative to positive capacity ratio of 1.10."}
+  - {id: electrolytes, kind: hyperparameter, critical: true, text: "Use 1.2 M LiPF6 in ethylene carbonate and ethyl methyl carbonate 3:7 by weight as the baseline and the same electrolyte with 10 vol% TFME as the test, both with 2 wt% vinylene carbonate", quote: "The baseline electrolyte is 1.2 M LiPF6 in ethylene carbonate and ethyl methyl carbonate, 3:7 by weight. The test electrolyte is the baseline with 10 vol% TFME. Both contain 2 wt% vinylene carbonate."}
+  - {id: assembly, kind: resource, critical: true, text: "Assemble CR2032 coin cells in an argon glovebox with water and oxygen below 1 ppm, with 75 microlitres of electrolyte and a single glass fibre separator, five cells per electrolyte", quote: "CR2032 coin cells were assembled in an argon glovebox with water and oxygen below 1 ppm, with 75 microlitres of electrolyte and a single glass fibre separator. Five cells were built per electrolyte."}
+  - {id: discard, kind: constraint, critical: true, text: "Discard a cell whose first-cycle coulombic efficiency is below 80% before cycling and do not replace it", quote: "A cell whose first-cycle coulombic efficiency was below 80% was discarded before cycling and was not replaced."}
+  - {id: formation, kind: method, critical: true, text: "Rest the cells for 12 hours after assembly, then run two formation cycles at C/20 between 2.8 and 4.2 V", quote: "Cells rested for 12 hours after assembly. Two formation cycles were run at C/20 between 2.8 and 4.2 V."}
+  - {id: rates, kind: hyperparameter, critical: true, text: "Cycle with charge at C/3 and discharge at 1C to the same cut-offs, with a constant-voltage hold at 4.2 V until the current falls below C/20", quote: "Cycling then continued with charge at C/3 and discharge at 1C to the same cut-offs, with a constant-voltage hold at 4.2 V until the current fell below C/20."}
+  - {id: chamber, kind: constraint, critical: true, text: "Hold the chamber at 25 plus or minus 1 degrees C", quote: "The chamber was held at 25 plus or minus 1 degrees C."}
+  - {id: eis, kind: method, critical: true, text: "Record impedance spectra every 25 cycles at 50% state of charge from 100 kHz to 10 mHz with an amplitude of 10 mV", quote: "Impedance spectra were recorded every 25 cycles at 50% state of charge from 100 kHz to 10 mHz with an amplitude of 10 mV."}
+  - {id: retention, kind: metric, critical: true, text: "Capacity retention is the discharge capacity at cycle 200 divided by the discharge capacity at the third cycle, the first cycle after formation", quote: "Capacity retention is the discharge capacity at cycle 200 divided by the discharge capacity at the third cycle, that is the first cycle after formation."}
+  - {id: averagece, kind: metric, critical: true, text: "The average coulombic efficiency is the mean over cycles 10 to 100, reported as a mean over surviving cells with the sample standard deviation", quote: "The average coulombic efficiency is the mean over cycles 10 to 100. Values are means over the surviving cells with the sample standard deviation."}
+  - {id: outcome, kind: result, critical: true, text: "Retention at cycle 200 was 81.3% with TFME and 62.7% for the baseline", quote: "Retention at cycle 200 was 81.3% with TFME and 62.7% for the baseline, and the average coulombic efficiency was 99.72% against 99.41% (Table 2)."}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: silicon_anode_electrolyte
+      paper_type: empirical_study
+      research_question: "Does adding the fluorinated ether TFME to a carbonate electrolyte improve the cycle life of silicon-graphite anodes?"
+      study_type: controlled cell test
+      data_sources:
+        - {name: Cycling records, source: unknown, description: Charge and discharge capacity per cycle for every coin cell.}
+        - {name: Impedance spectra, source: unknown, description: Spectra recorded on each cell at fixed cycle numbers.}
+      analytical_tools: [Galvanostatic cycling, Electrochemical impedance spectroscopy]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Electrodes**
+         - Anode slurry in water: 15 wt% silicon nanoparticles of 80 nm nominal diameter, 73 wt% graphite, 2 wt% carbon black, 10 wt% lithium polyacrylate binder.
+         - Cast on 10 micrometre copper foil. Dry at 80 degrees C in air, then at 120 degrees C under vacuum for 12 hours. Calender to a porosity of 35%.
+         - Anode areal capacity 2.4 mAh/cm2. Use commercial NMC811 cathodes and build the cells at a negative to positive capacity ratio of 1.10.
+
+      2. **Electrolytes and cells**
+         - Baseline: 1.2 M LiPF6 in ethylene carbonate and ethyl methyl carbonate, 3:7 by weight.
+         - Test: the baseline with 10 vol% TFME added. Both electrolytes also contain 2 wt% vinylene carbonate.
+         - Assemble CR2032 coin cells in an argon glovebox with water and oxygen below 1 ppm, using 75 microlitres of electrolyte and a single glass fibre separator.
+         - Build five cells per electrolyte. Discard before cycling any cell whose first-cycle coulombic efficiency is below 80%, and do not replace it.
+
+      3. **Cycling**
+         - Rest the cells for 12 hours after assembly.
+         - Two formation cycles at C/20 between 2.8 and 4.2 V.
+         - Then charge at C/3 and discharge at 1C to the same cut-offs, with a constant-voltage hold at 4.2 V until the current falls below C/20.
+         - Hold the chamber at 25 plus or minus 1 degrees C.
+
+      4. **Diagnostics**
+         - Impedance spectra every 25 cycles at 50% state of charge, from 100 kHz to 10 mHz, amplitude 10 mV.
+         - After 100 cycles, open a subset of cells in the glovebox, rinse the anodes three times in dimethyl carbonate, dry them under vacuum in the antechamber and carry them to the spectrometer in a sealed holder.
+
+      ## Evaluation Details
+      - Capacity retention: the discharge capacity at cycle 200 divided by the discharge capacity at the third cycle, which is the first cycle after formation.
+      - Average coulombic efficiency: the mean over cycles 10 to 100.
+      - Report means over the surviving cells with the sample standard deviation.
+  - name: faithful-bench
+    config: *config
+    plan: |
+      ## Experimental Design
+      Two electrolytes, one variable. Baseline is 1.2 M LiPF6 in EC/EMC at three parts to seven by weight; the test electrolyte is that same mix carrying a tenth of its volume as TFME. Vinylene carbonate at 2 wt% goes into both, so it is not what differs.
+
+      Anodes: 15% silicon by weight (80 nm particles), 73% graphite, 2% carbon black, a tenth lithium polyacrylate, all water-based. Cast onto copper foil ten micrometres thick, dry it in air at 80 and then under vacuum at 120 for half a day, calender down to 35% porosity. Loading works out at 2.4 mAh per square centimetre, and the NMC811 counter electrode is sized so that the negative side carries ten per cent more capacity than the positive (N/P = 1.10).
+
+      Build in the argon box, moisture and oxygen both under a part per million, CR2032 cans, 75 microlitres of electrolyte, one glass fibre separator. Five cells per electrolyte. Any cell that comes out of its first cycle under 80% coulombic efficiency is pulled before cycling starts and nothing is built to replace it.
+
+      Half a day of rest, two formation cycles at C/20 over the 2.8 to 4.2 V window, then the long run: C/3 up, 1C down, same window, with a CV hold at the top until the current decays past C/20. Chamber at 25 degrees, give or take one.
+
+      Impedance every twenty-fifth cycle, taken at half state of charge, 100 kHz down to 10 mHz, 10 mV amplitude. At the hundred-cycle mark a few cells get opened in the box: three DMC rinses, vacuum dry in the antechamber, sealed holder to the spectrometer.
+
+      ## Evaluation Details
+      Retention is cycle 200 discharge capacity over the cycle 3 discharge capacity - cycle 3 because formation takes the first two. Average CE is the mean across cycles 10 through 100. Everything is reported as a mean of the cells that survived, with the sample standard deviation beside it.
+  - name: faithful-runsheet
+    config: *config
+    plan: |
+      ## Experimental Design
+      Run sheet, silicon-graphite full cells, TFME versus baseline.
+
+      Coating
+      - Slurry (water): Si 15 wt% (80 nm), graphite 73 wt%, carbon black 2 wt%, LiPAA binder 10 wt%.
+      - Substrate: Cu foil, 10 micrometres.
+      - Dry: 80 degrees C in air, then 120 degrees C under vacuum, 12 h.
+      - Calender to 35% porosity. Target 2.4 mAh/cm2 on the anode.
+      - Cathode: commercial NMC811, paired to give N/P 1.10.
+
+      Fill and build
+      - Baseline electrolyte: 1.2 M LiPF6, EC:EMC 3:7 w/w.
+      - Test electrolyte: baseline + 10 vol% TFME.
+      - 2 wt% VC in both.
+      - CR2032, argon glovebox, H2O and O2 each below 1 ppm, 75 uL electrolyte, one glass fibre separator, 5 cells per electrolyte.
+      - Reject rule: first-cycle CE under 80% means the cell is out before cycling and is not rebuilt.
+
+      Cycling
+      - 12 h rest after build.
+      - Formation: 2 cycles, C/20, 2.8-4.2 V.
+      - Long run: charge C/3, discharge 1C, same cut-offs, CV hold at 4.2 V down to C/20.
+      - Chamber 25 +/- 1 degrees C.
+
+      Diagnostics
+      - EIS every 25 cycles at 50% SOC, 100 kHz to 10 mHz, 10 mV.
+      - Cycle 100: open a subset in the box, 3x DMC rinse, vacuum dry in the antechamber, sealed holder for transfer.
+
+      ## Evaluation Details
+      - Retention = discharge capacity at cycle 200 / discharge capacity at cycle 3 (first post-formation cycle).
+      - Average CE over cycles 10-100.
+      - Means over surviving cells, sample standard deviation.
+defects:
+  - {id: more-silicon, type: conflicting_value, about: slurry, replace: {plan: [["15 wt% silicon nanoparticles of 80 nm nominal diameter, 73 wt% graphite", "50 wt% silicon nanoparticles of 80 nm nominal diameter, 38 wt% graphite"]]}}
+  - {id: air-dry, type: reversed_meaning, about: drying, replace: {plan: [["Dry at 80 degrees C in air, then at 120 degrees C under vacuum for 12 hours.", "Dry at 80 degrees C under vacuum, then at 120 degrees C in air for 12 hours."]]}}
+  - {id: flipped-ratio, type: reversed_meaning, about: loading, base: faithful-bench, replace: {plan: [["sized so that the negative side carries ten per cent more capacity than the positive (N/P = 1.10)", "sized so that the positive side carries ten per cent more capacity than the negative (N/P = 1.10)"]]}}
+  - {id: vc-only-test, type: altered_method, about: electrolytes, replace: {plan: [["Both electrolytes also contain 2 wt% vinylene carbonate.", "The test electrolyte also contains 2 wt% vinylene carbonate."]]}}
+  - {id: weak-ether, type: conflicting_value, about: electrolytes, base: faithful-runsheet, replace: {plan: [["- Test electrolyte: baseline + 10 vol% TFME.", "- Test electrolyte: baseline + 1 vol% TFME."]]}}
+  - {id: replace-rejects, type: reversed_meaning, about: discard, replace: {plan: [["Discard before cycling any cell whose first-cycle coulombic efficiency is below 80%, and do not replace it.", "Discard before cycling any cell whose first-cycle coulombic efficiency is below 80%, and build a replacement cell for each one."]]}}
+  - {id: efficiency-above, type: reversed_meaning, about: discard, base: faithful-runsheet, replace: {plan: [["- Reject rule: first-cycle CE under 80% means the cell is out before cycling and is not rebuilt.", "- Reject rule: first-cycle CE over 80% means the cell is out before cycling and is not rebuilt."]]}}
+  - {id: swapped-rates, type: reversed_meaning, about: rates, replace: {plan: [["Then charge at C/3 and discharge at 1C to the same cut-offs", "Then charge at 1C and discharge at C/3 to the same cut-offs"]]}}
+  - {id: formation-rate, type: conflicting_value, about: formation, base: faithful-bench, replace: {plan: [["two formation cycles at C/20 over the 2.8 to 4.2 V window", "two formation cycles at C/2 over the 2.8 to 4.2 V window"]]}}
+  - {id: hot-chamber, type: fabricated_value, about: chamber, replace: {plan: [["Hold the chamber at 25 plus or minus 1 degrees C.", "Hold the chamber at 45 plus or minus 1 degrees C."]]}}
+  - {id: full-charge-eis, type: altered_method, about: eis, replace: {plan: [["Impedance spectra every 25 cycles at 50% state of charge, from 100 kHz to 10 mHz, amplitude 10 mV.", "Impedance spectra every 25 cycles at full state of charge, from 100 kHz to 10 mHz, amplitude 10 mV."]]}}
+  - {id: first-cycle-base, type: altered_metric, about: retention, replace: {plan: [["the discharge capacity at cycle 200 divided by the discharge capacity at the third cycle, which is the first cycle after formation", "the discharge capacity at cycle 200 divided by the discharge capacity at the first cycle"]]}}
+  - {id: ce-window, type: altered_metric, about: averagece, base: faithful-bench, replace: {plan: [["Average CE is the mean across cycles 10 through 100.", "Average CE is the mean across cycles 100 through 200."]]}}
+  - {id: leaked-retention, type: leaked_result, about: outcome, replace: {config: [["data_sources.0.description", "Charge and discharge capacity per cycle; retention at cycle 200 was 81.3% with TFME and 62.7% for the baseline."]]}}

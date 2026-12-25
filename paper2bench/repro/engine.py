@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .authoring import validate_evidence
-from .budgets import BudgetExceeded, BudgetStore
+from .budgets import BudgetExceeded, BudgetStore, failed_outcome
 from .evaluation import evaluate
 from .models import (
     Dataset,
@@ -33,7 +33,15 @@ from .runtime import (
     ResourceExhausted,
     RuntimeUnavailable,
 )
-from .storage import ArtifactStore, RunStore
+from .storage import ArtifactStore, RunStore, StorageError
+
+
+# Replay refuses a result that does not say this. Keep an older text valid there when it changes.
+RUN_LIMITATIONS = (
+    "Numerical agreement does not verify implementation or protocol fidelity.",
+    "Wilson intervals assume independent test cases, conditional on this fit.",
+    "This version does not estimate variation across independent training runs.",
+)
 
 
 class InvalidExperiment(ValueError):
@@ -173,8 +181,11 @@ class Engine:
         before = self.runs.get_run(run_id)
         if before["state"] not in {"queued", "running"}:
             return before
-        if self.load_spec(before["spec_hash"]).policy.placement == "remote":
-            return before
+        try:
+            if self.load_spec(before["spec_hash"]).policy.placement == "remote":
+                return before
+        except (ValueError, StorageError):
+            pass  # The attempt below records why, so one bad run cannot stop a worker.
         claim = self.runs.claim(run_id, worker or uuid.uuid4().hex, lease_seconds)
         if claim is None:
             return self.runs.get_run(run_id)
@@ -242,11 +253,7 @@ class Engine:
                     "provider_calls": receipts,
                     "authoring_receipt_sha256": spec.authoring_receipt_sha256,
                     "assumptions": list(spec.assumptions),
-                    "limitations": [
-                        "Numerical agreement does not verify implementation or protocol fidelity.",
-                        "Wilson intervals assume independent test cases, conditional on this fit.",
-                        "This version does not estimate variation across independent training runs.",
-                    ],
+                    "limitations": list(RUN_LIMITATIONS),
                 }
             )
             state = "completed"
@@ -405,7 +412,10 @@ class Engine:
             except Exception as exc:
                 if budget_id:
                     self.budgets.reconcile(
-                        budget_id, call["call_id"], actual_output_tokens=None, outcome="unknown"
+                        budget_id,
+                        call["call_id"],
+                        actual_output_tokens=None,
+                        outcome=failed_outcome(exc),
                     )
                 record_call({**call, "phase": "failed", "error": type(exc).__name__})
                 raise

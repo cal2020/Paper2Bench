@@ -64,7 +64,7 @@ paper2bench-repro = "paper2bench.repro.cli:main"
 include = ["paper2bench*"]
 
 [tool.setuptools.package-data]
-paper2bench = ["templates/*.txt", "schemas/*.json"]
+paper2bench = ["templates/*.txt", "templates/*.html", "templates/*.css", "schemas/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

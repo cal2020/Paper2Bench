@@ -54,24 +54,64 @@ def _positive_int(value: Any, label: str, *, zero: bool = False) -> int:
     return value
 
 
+def _one_of(value: Any, choices) -> bool:
+    return isinstance(value, str) and value in choices
+
+
+def _unknown(data: dict, allowed) -> str:
+    return ", ".join(sorted(str(name) for name in set(data) - set(allowed)))
+
+
 def _boolean(value: Any, label: str) -> bool:
     if type(value) is not bool:
         raise RuntimeConfigError(f"{label} must be a boolean")
     return value
 
 
+_SECRET_NAME = re.compile(r"(?:^|_)(?:(?:api|access|private|secret)_?keys?|token|secrets?|passwords?|passwd|pwd|"
+                          r"passphrase|credentials?|(?:authorization|auth)(?:_header)?|cookies?)$")
+# Formats of issued keys: a known prefix, then a long random part. Repeats are bounded
+# where a match can start often, so that a long text cannot make a search slow.
+_ISSUED_KEY = re.compile(r"\bsk-(?=[\w-]{0,99}\d)[\w-]{16,}|\b(?:xai|xox[abeprs])-(?=[\w-]{0,99}\d)[\w-]{10,}|"
+                         r"\b(?:sk|pk|rk|gsk|hf|gh[pousr]|github_pat)_(?:live_|test_)?[A-Za-z0-9]{16,}\w*|"
+                         r"\bAKIA[0-9A-Z]{16}\b|\bAIza[\w-]{30,}|\bglpat-[\w-]{16,}|"
+                         r"\beyJ[\w-]{10,999}\.eyJ[\w-]{10,9999}\.[\w-]{10,}")
+_LABEL = (r"(?:(?:api|access|secret|private)[_-]?keys?|token|secrets?|passwords?|passwd|pwd|passphrase|credentials?|"
+          r"cookies?|authorization)")
+_SECRET_IN_TEXT = (
+    (re.compile(r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----.*?(?:-----END [A-Z ]{0,40}PRIVATE KEY-----|\Z)", re.S), "[redacted]"),
+    # A quoted value may hold spaces, and a value after a command-line flag has no sign in front.
+    (re.compile(r"(" + _LABEL + r"[\"']?\s*[:=]\s*([\"']))(?!\[redacted\])[^\"'\n]{1,999}(?=\2)", re.I), r"\1[redacted]"),
+    (re.compile(r"(--(?:[a-z]{1,20}-){0,4}" + _LABEL + r"\s+[\"']?)(?!\[redacted\]|-)[^\s\"']{4,}", re.I), r"\1[redacted]"),
+    (re.compile(r"(\b[a-z][a-z0-9+.-]{0,20}://)[^/\s@\"'<>]{1,999}@", re.I), r"\1[redacted]@"),
+    (re.compile(r"((?:api|access|secret|private)[_-]?key[\"']?\s*[:=]\s*[\"']?|"
+                r"(?:token|secrets?|passwords?|passwd|pwd|passphrase|credentials?|cookies?|authorization)[\"']?\s*[:=]\s*[\"']?"
+                r"(?!(?:(?:bearer|basic|token)\s+)?\[redacted\])(?:(?:bearer|basic|token)\s+)?|"
+                r"\bbearer\s+(?=[^\s\"']*\d))(?!\[redacted\])[^\s\"',;&]{4,}", re.I), r"\1[redacted]"),
+    (_ISSUED_KEY, "[redacted]"),
+)
+
+
+def is_secret_name(name: Any) -> bool:
+    """Whether a field with this name holds a secret: OPENAI_API_KEY, x-api-key, accessToken; not max_tokens."""
+    words = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name)).lower()
+    return bool(_SECRET_NAME.search(re.sub(r"[^a-z0-9]+", "_", words)))
+
+
+def redact_text(text: str) -> str:
+    """Hide keys, passwords and logins inside a text such as a header, a URL or an error message."""
+    for pattern, replacement in _SECRET_IN_TEXT:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 def _public_copy(value: Any) -> Any:
-    """Copy configuration metadata while redacting accidental execution secrets."""
+    """Copy metadata while redacting accidental secrets, by field name and inside text."""
     if isinstance(value, Mapping):
-        result = {}
-        for key, item in value.items():
-            normalized = str(key).lower()
-            secret = normalized in {"api_key", "apikey", "password", "secret", "secrets", "credentials", "authorization", "access_token", "token"} or normalized.endswith(("_api_key", "_password", "_secret", "_access_token"))
-            result[key] = "[redacted]" if secret else _public_copy(item)
-        return result
+        return {key: "[redacted]" if is_secret_name(key) else _public_copy(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [_public_copy(item) for item in value]
-    return value
+    return redact_text(value) if isinstance(value, str) else value
 
 
 def is_loopback_endpoint(endpoint: str) -> bool:
@@ -87,7 +127,10 @@ def is_loopback_endpoint(endpoint: str) -> bool:
 def validate_endpoint(endpoint: str, *, allow_insecure_http: bool = False) -> str:
     if not isinstance(endpoint, str) or not endpoint or len(endpoint) > 2048 or any(ord(c) < 32 for c in endpoint):
         raise RuntimeConfigError("model endpoint must be a nonempty URL of at most 2048 characters")
-    parsed = urlsplit(endpoint)
+    try:
+        parsed = urlsplit(endpoint)
+    except ValueError as exc:
+        raise RuntimeConfigError("model endpoint is not a valid URL") from exc
     try:
         parsed.port
     except ValueError as exc:
@@ -124,9 +167,9 @@ class ModelRef:
         data = _mapping(value, "model binding")
         allowed = {"provider", "model", "model_from_env", "endpoint", "hosting", "credential_ref", "locality_assurance", "context_tokens", "output_tokens", "timeout_seconds", "required_capabilities", "revision", "quantization", "parameters", "max_response_bytes", "allow_insecure_http"}
         if set(data) - allowed:
-            raise RuntimeConfigError("unknown model binding fields: " + ", ".join(sorted(set(data) - allowed)))
+            raise RuntimeConfigError("unknown model binding fields: " + _unknown(data, allowed))
         provider = data.get("provider")
-        if provider not in PROVIDERS:
+        if not _one_of(provider, PROVIDERS):
             raise RuntimeConfigError("provider must be openai, anthropic, ollama, or openai_compatible")
         if "model" in data and "model_from_env" in data:
             raise RuntimeConfigError("choose model or model_from_env, not both")
@@ -145,7 +188,8 @@ class ModelRef:
             if set(credential) != {"env"}:
                 raise RuntimeConfigError("credential_ref supports only an env reference")
             credential = credential["env"]
-        if credential is not None and (not isinstance(credential, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", credential)):
+        if credential is not None and (not isinstance(credential, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", credential)
+                                       or _ISSUED_KEY.search(credential)):
             raise RuntimeConfigError("credential_ref must name an environment variable, never a key value")
         insecure = _boolean(data.get("allow_insecure_http", False), "allow_insecure_http")
         endpoint = validate_endpoint(data.get("endpoint", DEFAULT_ENDPOINTS.get(provider)), allow_insecure_http=insecure)
@@ -159,15 +203,15 @@ class ModelRef:
         if not isinstance(capabilities, (list, tuple)) or any(not isinstance(c, str) for c in capabilities):
             raise RuntimeConfigError("required_capabilities must be a list of strings")
         hosting = data.get("hosting", "local_server" if provider == "ollama" else "managed_cloud_api")
-        if hosting not in {"on_device", "local_server", "private_cluster", "managed_cloud_api", "self_managed_cloud"}:
+        if not _one_of(hosting, {"on_device", "local_server", "private_cluster", "managed_cloud_api", "self_managed_cloud"}):
             raise RuntimeConfigError("unknown hosting location")
         assurance = data.get("locality_assurance", "unknown")
-        if assurance not in {"unknown", "operator_trusted", "egress_enforced"}:
+        if not _one_of(assurance, {"unknown", "operator_trusted", "egress_enforced"}):
             raise RuntimeConfigError("locality_assurance must be unknown, operator_trusted, or egress_enforced")
         parameters = _mapping(data.get("parameters", {}), "parameters")
         if set(parameters) - {"temperature", "max_tokens_parameter", "seed", "api_version"}:
             raise RuntimeConfigError("unsupported provider parameter override")
-        if parameters.get("max_tokens_parameter", "max_tokens") not in {"max_tokens", "max_completion_tokens"}:
+        if not _one_of(parameters.get("max_tokens_parameter", "max_tokens"), {"max_tokens", "max_completion_tokens"}):
             raise RuntimeConfigError("max_tokens_parameter must be max_tokens or max_completion_tokens")
         if "temperature" in parameters and parameters["temperature"] is not None:
             t = parameters["temperature"]
@@ -177,6 +221,9 @@ class ModelRef:
             raise RuntimeConfigError("seed must be an integer")
         if "api_version" in parameters and (provider != "anthropic" or not isinstance(parameters["api_version"], str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", parameters["api_version"])):
             raise RuntimeConfigError("api_version must be an Anthropic API version date")
+        for name in ("revision", "quantization"):
+            if data.get(name) is not None and not isinstance(data[name], (str, int, float)):
+                raise RuntimeConfigError(f"{name} must be text")
         return cls(provider=provider, model=model, endpoint=endpoint, hosting=hosting, credential_ref=credential,
                    locality_assurance=assurance, context_tokens=data.get("context_tokens"), output_tokens=data.get("output_tokens"),
                    timeout_seconds=float(timeout), required_capabilities=tuple(capabilities), revision=data.get("revision"),
@@ -210,7 +257,7 @@ class RuntimeConfig:
         data = _mapping(value, "runtime config")
         allowed = {"schema_version", "profile", "models", "roles", "policy", "budgets", "execution", "retry", "routing"}
         if set(data) - allowed:
-            raise RuntimeConfigError("unknown runtime fields: " + ", ".join(sorted(set(data) - allowed)))
+            raise RuntimeConfigError("unknown runtime fields: " + _unknown(data, allowed))
         if type(data.get("schema_version", 1)) is not int or data.get("schema_version", 1) != 1:
             raise RuntimeConfigError("unsupported runtime schema version")
         raw_models = _mapping(data.get("models"), "models")
@@ -224,7 +271,7 @@ class RuntimeConfig:
         policy.update(_mapping(data.get("policy", {}), "policy"))
         if set(policy) - {"data_egress", "verified_offline_required", "telemetry_content"}:
             raise RuntimeConfigError("unknown policy field")
-        if policy["data_egress"] not in {"allow", "local_only"}:
+        if not _one_of(policy["data_egress"], {"allow", "local_only"}):
             raise RuntimeConfigError("data_egress must be allow or local_only")
         _boolean(policy["verified_offline_required"], "verified_offline_required")
         _boolean(policy["telemetry_content"], "telemetry_content")
@@ -265,6 +312,43 @@ class RuntimeConfig:
 ConfigSource = Union[RuntimeConfig, Mapping[str, Any], str, Path]
 
 
+def _parse_yaml(text: str) -> Any:
+    """Safe YAML with two differences: a repeated key is an error, and a date stays text.
+
+    YAML keeps the last of two equal keys, so a second ``policy`` section would
+    silently drop ``data_egress: local_only``.
+    """
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        yaml_implicit_resolvers = {
+            first: [rule for rule in rules if rule[0] != "tag:yaml.org,2002:timestamp"]
+            for first, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()}
+
+    loader = Loader(text)
+    try:
+        root = loader.get_single_node()
+        pending, visited = [root] if root is not None else [], set()
+        while pending:
+            node = pending.pop()
+            if id(node) in visited:
+                continue
+            visited.add(id(node))
+            if isinstance(node, yaml.SequenceNode):
+                pending.extend(node.value)
+            elif isinstance(node, yaml.MappingNode):
+                names = set()
+                for key, value in node.value:
+                    pending.extend((key, value))
+                    if isinstance(key, yaml.ScalarNode) and key.tag != "tag:yaml.org,2002:merge":
+                        if key.value in names:
+                            raise RuntimeConfigError(f"runtime YAML repeats the key '{key.value}' on line {key.start_mark.line + 1}")
+                        names.add(key.value)
+        return None if root is None else loader.construct_document(root)
+    finally:
+        loader.dispose()
+
+
 def load_runtime_config(source: ConfigSource) -> RuntimeConfig:
     if isinstance(source, RuntimeConfig):
         return source
@@ -275,7 +359,7 @@ def load_runtime_config(source: ConfigSource) -> RuntimeConfig:
         raise RuntimeConfigError("runtime configuration exceeds 1 MiB")
     import yaml
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data = _parse_yaml(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         raise RuntimeConfigError("invalid runtime YAML") from exc
     return RuntimeConfig.from_dict(data)
@@ -449,7 +533,8 @@ class RunContext:
             raise RuntimeConfigError(f"no model binding configured for role {role}")
         ref = self.config.models[self.config.roles[role]]
         if self.config.policy.get("data_egress") == "local_only":
-            known_cloud_model = ref.provider == "ollama" and (":cloud" in ref.model.lower() or ref.model.lower().endswith("-cloud"))
+            # Ollama forwards these names to its hosted service, also from its OpenAI-compatible local endpoint.
+            known_cloud_model = ":cloud" in ref.model.lower() or ref.model.lower().endswith("-cloud")
             if ref.provider in {"openai", "anthropic"} or ref.hosting not in {"on_device", "local_server"} or not is_loopback_endpoint(ref.endpoint) or known_cloud_model:
                 raise PolicyDenied("local_only forbids this provider, model, or nonlocal endpoint")
             if ref.locality_assurance == "unknown":

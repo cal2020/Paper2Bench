@@ -1,0 +1,59 @@
+# One reviewed file describes the whole task. No scoring code is written for it.
+# Build:  paper2bench build-task examples/tasks/cache-admission/task.yaml \
+#             --paper examples/tasks/cache-admission/paper.txt -o tasks/cache-admission
+schema_version: 1
+task:
+  task_id: cache-admission
+  research_question: Does a doorkeeper that admits only more frequent objects raise the hit rate of a tiny LRU cache?
+  paper_type: empirical_study
+  method_kind: systems
+  task_mode: from_scratch
+  readiness: ready          # Set by the person who reviewed this file, never by the builder.
+  source:
+    paper_sha256: 30a6376d50c653c1761f3fe4324d5c4d9c8ad64d1a29c926ba4f111e0d6562dc
+    fixture: synthetic text written for this example; not a published paper
+submission: solution.py
+inputs: input.json
+
+# Shown to the tested agent: only the shape of its answer (outputs). Everything below that stays hidden.
+scoring:
+  schema_version: 1
+  outputs:
+    baseline_hits: {length: requests, min: 0, max: 1, whole: true, description: 1 for each request the baseline cache served}
+    doorkeeper_hits: {length: requests, min: 0, max: 1, whole: true, description: 1 for each request the doorkeeper cache served}
+  inputs: [requests]
+  data:                     # From a second implementation, written separately from solution.py.
+    true_baseline: [0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0,
+      0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    true_doorkeeper: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0,
+      0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1,
+      0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0,
+      0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1,
+      0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0,
+      0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]
+  formulas:
+    baseline_rate: mean(baseline_hits)
+    doorkeeper_rate: mean(doorkeeper_hits)
+    gain: doorkeeper_rate - baseline_rate
+  valid_when:               # A comparison against a wrong baseline measures nothing.
+    - sum(baseline_hits != true_baseline) == 0
+  pass_when:
+    - sum(doorkeeper_hits != true_doorkeeper) == 0
+    - gain > 0
+  metric: {name: gain, id: hit_rate_gain, units: fraction_of_requests, samples: doorkeeper_hits}
+
+# The builder refuses the task unless the good answer passes and the bad ones fail.
+examples:
+  good: good.json
+  bad: [bad-admits-ties.json]
+
+# Each quote must be found in the paper, word for word.
+evidence:
+  - claim: An object enters a full cache only with a strictly larger count.
+    quote: only if its count is strictly greater than the count of the object it would evict
+  - claim: The reported result is the difference between the two hit rates.
+    quote: We report the difference between the doorkeeper and the baseline hit rate

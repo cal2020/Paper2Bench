@@ -1,16 +1,32 @@
 <!doctype html>
-<html lang="en" data-mode="light">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Paper2Bench — example</title>
-<meta name="description" content="Paper2Bench detail view: the parsed tree and the diff between instruction.txt and instruction_gt.txt for a single example paper.">
+<title>Paper drafts · Paper2Bench</title>
+<meta name="description" content="One illustrative paper draft from Paper2Bench: the problem tree, the agent's brief and the reference plan added for the evaluator. Not a validated reproduction.">
+
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' width='32' height='32'%3E%3Crect width='32' height='32' rx='6' fill='%23a74925'/%3E%3Cpath d='M9 6h9l5 5v15H9z' fill='%23fdfaf3'/%3E%3Cpath d='M12.5 18l3 3 5-6.5' fill='none' stroke='%23a74925' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+
+<!-- With no choice of theme the style sheet follows the system, before any script runs. -->
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161310" media="(prefers-color-scheme: dark)">
+<script data-inline>
+  // A theme picked on an earlier visit has to be in place before the first paint.
+  try {
+    const mode = localStorage.getItem('p2b-mode');
+    if (mode === 'dark' || mode === 'light') document.documentElement.setAttribute('data-mode', mode);
+  } catch {}
+</script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,500&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="site-styles.css">
+<link rel="stylesheet" href="site-examples.css">
+<link rel="stylesheet" href="site-paper.css">
 
 <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
@@ -21,34 +37,41 @@
 <script type="text/babel" src="site-reveal.jsx"></script>
 <script type="text/babel" src="site-walkthrough.jsx"></script>
 <script type="text/babel" src="site-diff.jsx"></script>
+<script type="text/babel" src="site-paper.jsx"></script>
 <script type="text/babel" src="site-app.jsx"></script>
 <script type="text/babel" src="example-app.jsx"></script>
 
 </head>
 <body>
-<div id="root"></div>
+<div id="root">
+  <!-- Shown only when the program of the page has not arrived after some seconds. It replaces this. -->
+  <p class="no-script late">This page has not loaded completely. Try to load it again. The files of all five drafts are in the <a href="https://github.com/cal2020/Paper2Bench/tree/main/docs/examples">docs/examples folder on GitHub</a>.</p>
+</div>
+<noscript>
+  <style>.late { display: none; }</style>
+  <p class="no-script">This page needs JavaScript to draw the drafts. The files of all five are in the <a href="https://github.com/cal2020/Paper2Bench/tree/main/docs/examples">docs/examples folder on GitHub</a>.</p>
+</noscript>
 
 <script type="text/babel">
-  // Pick the paper from ?paper=<id>; default to first.
-  (function () {
-    const params = new URLSearchParams(window.location.search);
-    const id = params.get('paper');
-    if (id && window.P2B_findPaper) {
-      window.P2B_DATA.current = window.P2B_findPaper(id);
-    }
-    // Apply saved mode pre-paint
-    try {
-      const m = localStorage.getItem('p2b-mode');
-      if (m) document.documentElement.setAttribute('data-mode', m);
-    } catch {}
-  })();
-
+  // The paper comes from ?paper=<id>. A missing or unknown id gets the list of
+  // drafts, never a different paper under the wrong address.
   function tryMount() {
     if (!window.ExampleApp || !window.Walkthrough || !window.FullDiff || !window.Nav || !window.Footer) {
       return setTimeout(tryMount, 30);
     }
-    document.title = `Paper2Bench · ${window.P2B_DATA.current.title}`;
-    ReactDOM.createRoot(document.getElementById('root')).render(<window.ExampleApp />);
+    const asked = (new URLSearchParams(window.location.search).get('paper') || '').trim();
+    const paper = window.P2B_findPaper(asked.toLowerCase());
+    document.title = (paper ? `${paper.title}, illustrative draft` : asked ? 'No such draft' : 'Paper drafts') + ' · Paper2Bench';
+    ReactDOM.createRoot(document.getElementById('root')).render(
+      paper ? <window.ExampleApp paper={paper} /> : <window.ExampleIndex asked={asked} />
+    );
+    // The browser looks for #walkthrough or #diff before they are drawn.
+    const goToHash = (tries) => {
+      const place = document.getElementById(window.location.hash.slice(1));
+      if (place) place.scrollIntoView();
+      else if (tries) setTimeout(goToHash, 50, tries - 1);
+    };
+    if (window.location.hash) goToHash(100);
   }
   tryMount();
 </script>

@@ -1,0 +1,115 @@
+id: gravel-gait
+synthetic: true
+research_question: "Does a terrain curriculum make a small quadruped more reliable on loose ground?"
+source: |
+  --- Page 1 ---
+  Walking on Gravel: Curriculum Learning for a Small Quadruped
+
+  Abstract
+  A legged robot trained only on flat floors falls on loose ground. We study a terrain curriculum.
+
+  1 Robot and simulator
+  The robot has 12 actuated joints and weighs 9.5 kg. The policy runs at 50 Hz and outputs target
+  joint angles, which a proportional-derivative (PD) controller tracks at 400 Hz. We simulate 2,048
+  robots in parallel.
+
+  2 Training
+  Policies are trained with proximal policy optimization (PPO) for 1,500 iterations with a discount
+  factor of 0.99 and a clipping range of 0.2. The policy is a multilayer perceptron with three hidden
+  layers of 256, 128 and 64 units. The reward adds a term for tracking the commanded velocity and
+  subtracts penalties for energy use and foot slip.
+
+  3 Curriculum
+  A robot moves to a harder terrain level after it walks more than 80% of the terrain length and to an
+  easier level after it covers less than 40%. The policy receives no height map: it sees joint
+  positions, joint velocities, the body orientation and the command.
+  During training we randomize the friction coefficient between 0.3 and 1.2 and add a payload of up to
+  2 kg. Randomization is switched off during evaluation.
+  --- Page 2 ---
+  4 Evaluation
+  Each policy is tested on 10 terrains that it has not seen in training, with 100 episodes per terrain
+  and three training seeds. The success rate is the fraction of episodes that last 20 seconds without
+  a fall. The baseline is the same policy trained on flat ground for the same number of iterations.
+
+  5 Results
+  The curriculum raises the success rate from 54% to 87% (Figure 3). Table 1 lists the reward weights,
+  Figure 1 shows the robot and Figure 2 the terrains.
+requirements:
+  - {id: control, kind: hyperparameter, critical: true, text: "Run the policy at 50 Hz and the PD controller at 400 Hz", quote: "The policy runs at 50 Hz and outputs target joint angles, which a proportional-derivative (PD) controller tracks at 400 Hz."}
+  - {id: parallel, kind: hyperparameter, critical: true, text: "Simulate 2,048 robots in parallel", quote: "We simulate 2,048 robots in parallel."}
+  - {id: ppo, kind: hyperparameter, critical: true, text: "Train with proximal policy optimization for 1,500 iterations with a discount factor of 0.99 and a clipping range of 0.2", quote: "Policies are trained with proximal policy optimization (PPO) for 1,500 iterations with a discount factor of 0.99 and a clipping range of 0.2."}
+  - {id: network, kind: method, critical: true, text: "The policy is a multilayer perceptron with three hidden layers of 256, 128 and 64 units", quote: "The policy is a multilayer perceptron with three hidden layers of 256, 128 and 64 units."}
+  - {id: reward, kind: method, critical: true, text: "The reward adds a velocity-tracking term and subtracts penalties for energy use and foot slip", quote: "The reward adds a term for tracking the commanded velocity and subtracts penalties for energy use and foot slip."}
+  - {id: levels, kind: method, critical: true, text: "Move to a harder level after walking more than 80% of the terrain length and to an easier level after covering less than 40%", quote: "A robot moves to a harder terrain level after it walks more than 80% of the terrain length and to an easier level after it covers less than 40%."}
+  - {id: blind, kind: constraint, critical: true, text: "The policy receives no height map", quote: "The policy receives no height map"}
+  - {id: randomize, kind: method, critical: true, text: "Randomize the friction coefficient between 0.3 and 1.2 and add a payload of up to 2 kg during training", quote: "During training we randomize the friction coefficient between 0.3 and 1.2 and add a payload of up to 2 kg."}
+  - {id: clean-test, kind: constraint, critical: true, text: "Switch randomization off during evaluation", quote: "Randomization is switched off during evaluation."}
+  - {id: protocol, kind: method, critical: true, text: "Test on 10 terrains not seen in training, with 100 episodes per terrain and three training seeds", quote: "Each policy is tested on 10 terrains that it has not seen in training, with 100 episodes per terrain and three training seeds."}
+  - {id: success, kind: metric, critical: true, text: "The success rate is the fraction of episodes that last 20 seconds without a fall", quote: "The success rate is the fraction of episodes that last 20 seconds without a fall."}
+  - {id: flat, kind: method, critical: true, text: "The baseline is the same policy trained on flat ground for the same number of iterations", quote: "The baseline is the same policy trained on flat ground for the same number of iterations."}
+  - {id: result, kind: result, critical: true, text: "The curriculum raises the success rate from 54% to 87%", quote: "The curriculum raises the success rate from 54% to 87%"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: gravel_gait
+      paper_type: novel_architecture
+      research_question: "Does a terrain curriculum make a small quadruped more reliable on loose ground?"
+      proposed_method:
+        name: Terrain curriculum
+        summary: Reinforcement learning of a walking policy on terrain whose difficulty follows the robot's progress.
+        key_components: [Terrain levels, Domain randomization, Proximal policy optimization]
+      baselines: [The same policy trained on flat ground]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Simulation**
+         - Simulate 2,048 robots in parallel (12 actuated joints, 9.5 kg).
+         - Run the policy at 50 Hz. A PD controller tracks the target joint angles at 400 Hz.
+
+      2. **Policy and training**
+         - Multilayer perceptron with three hidden layers of 256, 128 and 64 units.
+         - Train with proximal policy optimization (PPO) for 1,500 iterations, discount factor 0.99, clipping range 0.2.
+         - Reward: add a term for tracking the commanded velocity, subtract penalties for energy use and foot slip.
+         - Observations: joint positions, joint velocities, body orientation and the command. The policy receives no height map.
+
+      3. **Curriculum**
+         - Move a robot to a harder level after it walks more than 80% of the terrain length.
+         - Move it to an easier level after it covers less than 40%.
+         - Randomize the friction coefficient between 0.3 and 1.2 and add a payload of up to 2 kg during training.
+
+      4. **Baseline**
+         - The same policy trained on flat ground for the same number of iterations.
+
+      ## Evaluation Details
+      - Test on 10 terrains not seen in training, with 100 episodes per terrain and three training seeds.
+      - Switch randomization off during evaluation.
+      - Success rate: the fraction of episodes that last 20 seconds without a fall.
+  - name: faithful-brisk
+    config: *config
+    plan: |
+      ## Experimental Design
+      Setup: 2,048 parallel simulated quadrupeds. Control is two-rate, with the network at 50 Hz and joint-level PD tracking at 400 Hz.
+
+      Learning: PPO, 1,500 iterations, gamma = 0.99, clip range 0.2. The actor is an MLP (256, 128, 64). It is blind, so no height map is provided. The reward favors following the commanded velocity and penalizes energy use and foot slip.
+
+      Terrain levels: promote a robot once it has crossed over 80% of the terrain; demote it when it manages under 40%. While training, sample friction from 0.3 to 1.2 and a payload of at most 2 kg.
+
+      Control condition: an identical policy that only ever trains on flat ground, for equally many iterations.
+
+      ## Evaluation Details
+      Use 10 held-out terrains, 100 episodes each, for three seeds, without any randomization. An episode succeeds if the robot stays up for 20 seconds; report the share of successful episodes.
+defects:
+  - {id: slow-control, type: conflicting_value, about: control, replace: {plan: [["tracks the target joint angles at 400 Hz", "tracks the target joint angles at 200 Hz"]]}}
+  - {id: swapped-rates, type: reversed_meaning, about: control, replace: {plan: [["Run the policy at 50 Hz. A PD controller tracks the target joint angles at 400 Hz.", "Run the policy at 400 Hz. A PD controller tracks the target joint angles at 50 Hz."]]}}
+  - {id: short-training, type: conflicting_value, about: ppo, replace: {plan: [["for 1,500 iterations", "for 150 iterations"]]}}
+  - {id: sac, type: altered_method, about: ppo, replace: {plan: [["Train with proximal policy optimization (PPO) for", "Train with soft actor-critic (SAC) for"]], config: [["proposed_method.key_components", ["Terrain levels", "Domain randomization", "Soft actor-critic"]]]}}
+  - {id: slip-bonus, type: reversed_meaning, about: reward, replace: {plan: [["subtract penalties for energy use and foot slip", "add bonuses for energy use and foot slip"]]}}
+  - {id: swapped-levels, type: reversed_meaning, about: levels, replace: {plan: [["Move a robot to a harder level after it walks more than 80% of the terrain length.\n   - Move it to an easier level after it covers less than 40%.", "Move a robot to an easier level after it walks more than 80% of the terrain length.\n   - Move it to a harder level after it covers less than 40%."]]}}
+  - {id: sees-terrain, type: reversed_meaning, about: blind, replace: {plan: [["The policy receives no height map.", "The policy also receives a height map."]]}}
+  - {id: slippery, type: conflicting_value, about: randomize, replace: {plan: [["between 0.3 and 1.2", "between 0.5 and 1.2"]]}}
+  - {id: noisy-test, type: reversed_meaning, about: clean-test, replace: {plan: [["Switch randomization off during evaluation.", "Keep randomization on during evaluation."]]}}
+  - {id: seen-terrains, type: altered_method, about: protocol, replace: {plan: [["Test on 10 terrains not seen in training", "Test on 10 of the training terrains"]]}}
+  - {id: distance-metric, type: altered_metric, about: success, replace: {plan: [["Success rate: the fraction of episodes that last 20 seconds without a fall.", "Mean distance walked before the first fall."]]}}
+  - {id: scripted-baseline, type: altered_method, about: flat, replace: {plan: [["The same policy trained on flat ground for the same number of iterations.", "A hand-written trotting controller with fixed foot timing."]], config: [["baselines", ["A hand-written trotting controller"]]]}}
+  - {id: wrong-figure, type: wrong_reference, about: success, replace: {plan: [["Success rate: the fraction of episodes that last 20 seconds without a fall.", "Success rate: the fraction of episodes that last 20 seconds without a fall (Figure 5)."]]}}

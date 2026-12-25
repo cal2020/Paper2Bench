@@ -1,22 +1,44 @@
-// Reveal-on-scroll via scroll listener (more reliable than IO in some
-// embedded/iframe contexts). One-shot: once visible, stays visible.
+// Sections drift in as they are scrolled to. Everything is visible to begin with:
+// only content still below the window is held back, and only while motion is
+// welcome. If this script is late, fails or never runs, nothing is hidden.
 
 (function () {
   if (window.__p2bReveal) return;
   window.__p2bReveal = true;
 
-  const TRIGGER = 0.88; // element top must be above this fraction of viewport
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const met = new WeakSet();
+  let waiting = [];
+
+  function show(el, moving) {
+    el.classList.remove('is-waiting');
+    if (!moving) return;
+    el.classList.add('is-arriving');
+    setTimeout(() => el.classList.remove('is-arriving'), 1300);
+  }
 
   function tick() {
-    const vh = window.innerHeight || document.documentElement.clientHeight;
-    const els = document.querySelectorAll('.reveal:not(.is-visible), .reveal-fade:not(.is-visible)');
-    for (const el of els) {
-      const r = el.getBoundingClientRect();
-      // Visible if any part is in or past the trigger line.
-      if (r.top < vh * TRIGGER && r.bottom > 0) {
-        el.classList.add('is-visible');
-      }
+    const height = window.innerHeight || document.documentElement.clientHeight;
+    for (const el of document.querySelectorAll('.reveal, .reveal-fade')) {
+      if (met.has(el)) continue;
+      met.add(el);
+      if (still.matches || el.getBoundingClientRect().top < height) continue;
+      el.classList.add('is-waiting');
+      waiting.push(el);
     }
+    waiting = waiting.filter(el => {
+      if (!el.isConnected) return false;
+      const box = el.getBoundingClientRect();
+      if (!still.matches && box.top >= height) return true;
+      // What a jump or a fast scroll has already passed is shown without the motion.
+      show(el, !still.matches && box.bottom > 0);
+      return false;
+    });
+  }
+
+  function showAll() {
+    waiting.forEach(el => show(el, false));
+    waiting = [];
   }
 
   let raf = 0;
@@ -27,10 +49,12 @@
 
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', schedule);
-  // Initial pass + recurring poll catches React mounts and embedded
-  // contexts where programmatic scrolls don't fire scroll events.
+  window.addEventListener('beforeprint', showAll);
+  still.addEventListener('change', schedule);
   schedule();
-  setInterval(tick, 120);
+  // Catches content added later, and embedded pages where a scroll made by a
+  // script fires no scroll event.
+  setInterval(tick, 200);
 
   // React hook (kept for compatibility)
   function useInView(ref, options = {}) {
@@ -39,9 +63,7 @@
       const el = ref.current;
       if (!el) return;
       const check = () => {
-        const r = el.getBoundingClientRect();
-        const vh = window.innerHeight;
-        if (r.top < vh * TRIGGER && r.bottom > 0) setInView(true);
+        if (el.getBoundingClientRect().top < window.innerHeight) setInView(true);
       };
       check();
       window.addEventListener('scroll', check, { passive: true });

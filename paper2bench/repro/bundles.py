@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import zipfile
+import zlib
 from pathlib import Path
 
 from .evaluation import evaluate
@@ -125,7 +126,12 @@ def export_bundle(engine, run_id: str, destination: str | Path) -> Path:
 def replay_bundle(path: str | Path) -> dict:
     try:
         return _replay_bundle(path)
-    except (KeyError, TypeError, AttributeError, UnicodeError, RecursionError) as exc:
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError) as exc:
+        raise ValueError(
+            "bundle is not a readable ZIP archive; the file may be incomplete or damaged"
+        ) from exc
+    # RuntimeError covers encrypted members, unsupported compression and deep nesting.
+    except (KeyError, TypeError, AttributeError, UnicodeError, RuntimeError) as exc:
         raise ValueError("invalid bundle or missing required artifact") from exc
 
 
@@ -203,7 +209,10 @@ def _replay_bundle(path: str | Path) -> dict:
         references = _closure(spec, details, [], lambda ref: json.loads(blobs[ref]))
         if not references.issubset(blobs):
             raise ValueError("missing diagnostic referenced artifact")
+        required |= references | {diagnostic_hash}
         _verify_remote_receipt(details, spec, dataset, blobs)
+    if set(blobs) != required:
+        raise ValueError("bundle contains unexpected artifacts that its run does not refer to")
     if run["state"] == "completed":
         if result is None:
             raise ValueError("completed run has no result")
@@ -219,6 +228,11 @@ def _replay_bundle(path: str | Path) -> dict:
             "assessment": assessment,
             "spec_hash": run["spec_hash"],
         }
+    if result is not None and (
+        set(result["assessment"]) != {"verdict", "reason"}
+        or result["assessment"]["verdict"] != "not_tested"
+    ):
+        raise ValueError("a run that did not complete cannot carry a score")
     return {
         "integrity": "verified",
         "authentication": "not_verified",

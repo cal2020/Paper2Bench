@@ -591,7 +591,7 @@ def _what(run):
     """A short name for one run and, apart from it, what tells it from its neighbours."""
     facts = {fact["label"]: str(fact["value"]) for fact in run["facts"]}
     if "Task" not in facts:
-        return run["kind"], f", {_fit(facts['Runtime profile'], min(20, _width(facts['Runtime profile']))).rstrip()}" if "Runtime profile" in facts else ""
+        return ", ".join([run["kind"], *([facts["Runtime profile"]] if "Runtime profile" in facts else [])]), ""
     name = facts["Task"][:-len("/task_manifest.json")] if facts["Task"].endswith("/task_manifest.json") else facts["Task"]
     if run["evaluation"] and run["evaluation"]["seeds"]:
         return name, f", {len(run['evaluation']['seeds'])} seeds"
@@ -625,8 +625,9 @@ def _table(document, *, shown, width, colour):
         following = run["commands"][min(1, len(run["commands"]) - 1)]
         lines += ["", f"{run['id']}  {run['state']}", *textwrap.wrap(run["attention"], width, initial_indent="  ", subsequent_indent="  "),
                   f"  {following['label']}:", f"  {following['command']}"]
-    if len(waiting) > min(shown, 10):
-        lines += ["", f"{len(waiting) - min(shown, 10)} more need attention. Use --html FILE to see all of them on one page."]
+    left = len(waiting) - min(shown, 10)
+    if left > 0:
+        lines += ["", f"{left} more {'needs' if left == 1 else 'need'} attention. Use --html FILE to see all of them on one page."]
     return lines
 
 
@@ -639,13 +640,16 @@ def _say(text, stream=None):
 
 def _write_page(document, target, runs_dir):
     from .bundles import atomic_bytes
-    from .page import render_page
+    from .page import PageError, render_page
     place, record = Path(target).expanduser().resolve(), Path(runs_dir).expanduser().resolve()
     if place.is_dir():
         raise ValueError(f"{target} is a folder. Name a file for the page")
     if place == record or record in place.parents:
         raise ValueError("Choose a place for the page outside the runs folder. This command never writes there")
-    page = render_page("runs.html", document, title=f"Runs in {document['journal']}")
+    try:
+        page = render_page("runs.html", document, title=f"Runs in {document['journal']}")
+    except PageError as error:
+        raise ValueError(f"{error}. Use --limit to leave out older runs") from error
     atomic_bytes(place, page.encode("utf-8"))
 
 
@@ -664,7 +668,8 @@ def runs_command(args) -> int:
             document["runs"] = document["runs"][:args.limit]
         if args.html:
             _write_page(document, args.html, args.runs_dir)
-            _say(f"Wrote {args.html} with {len(document['runs'])} of {document['totals']['runs']} runs. It is a snapshot: run this again for a new one.",
+            count, total = len(document["runs"]), document["totals"]["runs"]
+            _say(f"Wrote {args.html} with {'all ' if count == total else f'{count} of '}{total} runs. It is a snapshot: run this again for a new one.",
                  sys.stderr if args.json else None)
         if args.json:
             _say(json.dumps(document, indent=2, allow_nan=False, ensure_ascii=(sys.stdout.encoding or "").lower().replace("-", "") != "utf8"))

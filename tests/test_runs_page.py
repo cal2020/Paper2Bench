@@ -10,6 +10,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -212,15 +213,17 @@ def test_reading_changes_nothing_in_the_folder(example_record, crashed, capsys):
     capsys.readouterr()
 
 
-def test_a_folder_that_cannot_be_written(example_record, tmp_path_factory):
-    folder = Path("/tmp") / f"read-only-{os.getpid()}"
-    shutil.copytree(example_record, folder)
+def test_a_folder_that_cannot_be_written(example_record):
+    outside = Path(tempfile.mkdtemp())      # The folders that pytest makes are closed to other users.
+    outside.chmod(0o755)
+    folder = Path(shutil.copytree(example_record, outside / "runs"))
     crashed_writer(folder)
     for path in folder.iterdir():
         path.chmod(0o444)
     folder.chmod(0o555)
     try:
-        code = "import sys; from paper2bench.runs_page import build_runs; print(build_runs(sys.argv[1], generated_at='', name='runs')['totals']['runs'])"
+        code = ("import sys; from paper2bench.runs_page import build_runs; "
+                "print(build_runs(sys.argv[1], generated_at='', name='runs')['totals']['runs'])")
         # Permissions do not hold back the superuser, so give up that right first.
         user = {"user": 65534, "group": 65534, "extra_groups": []} if os.geteuid() == 0 else {}
         done = subprocess.run([sys.executable, "-B", "-c", code, str(folder / "runs.sqlite3")], capture_output=True, text=True, cwd="/",
@@ -228,7 +231,7 @@ def test_a_folder_that_cannot_be_written(example_record, tmp_path_factory):
         assert done.stdout == "13\n", done.stderr
     finally:
         folder.chmod(0o755)
-        shutil.rmtree(folder)
+        shutil.rmtree(outside)
 
 
 def test_a_missing_folder_is_not_created(tmp_path, capsys):
@@ -703,12 +706,16 @@ def test_the_page_holds_the_document_and_goes_outside_the_runs_folder(example_re
     out, err = capsys.readouterr()
     page = target.read_text(encoding="utf-8")
     assert json.loads(page.split('id="data">')[1].split("</script>")[0]) == json.loads(out)
-    assert "<title>Runs in runs</title>" in page and err == f"Wrote {target} with 12 of 12 runs. It is a snapshot: run this again for a new one.\n"
+    assert "<title>Runs in runs</title>" in page and err == f"Wrote {target} with all 12 runs. It is a snapshot: run this again for a new one.\n"
     (tmp_path / "link").symlink_to(example_record)
     for place in (example_record / "runs.sqlite3", example_record / "page.html", example_record / "new" / "page.html", tmp_path / "link" / "page.html", example_record):
         assert command("runs", "--runs-dir", str(example_record), "--html", str(place)) == 2
         assert capsys.readouterr().err.count("\n") == 1
     assert snapshot(example_record) == before
+    monkeypatch.setattr(page_module, "MAX_PAGE_BYTES", 5000)
+    assert command("runs", "--runs-dir", str(example_record), "--html", str(target)) == 2
+    assert "Use --limit to leave out older runs" in capsys.readouterr().err
+    assert target.read_text(encoding="utf-8") == page       # The earlier page is still whole.
 
 
 @pytest.mark.parametrize("typed, shared", [("./runs", "runs"), ("runs", "runs"), ("work/runs", "work/runs"), ("../runs", "../runs"), ("a/b/c/runs", "runs"), (".", "."),

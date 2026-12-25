@@ -25,6 +25,15 @@ def finite_number(value, label="value"):
     return value
 
 
+def _written(value):
+    """The number as written: 0.02 is two hundredths, not the nearest binary fraction.
+
+    A result exactly at its tolerance must agree on both sides of the reference;
+    as binary fractions 0.82 is within 0.02 of 0.8 and 0.78 is not.
+    """
+    return Fraction(value) if type(value) is int else Fraction(repr(value))
+
+
 def _reported_number(value):
     """Render a rational without rounding integers or hiding nonzero underflow."""
     try:
@@ -50,11 +59,13 @@ def paired_difference(value, baseline):
     Evidence records use finite JSON numbers. Preserve exact integer results;
     reject a nonintegral result that cannot be represented by that contract.
     """
-    exact = Fraction(finite_number(value)) - Fraction(finite_number(baseline))
-    reported = _reported_number(exact)
-    if Fraction(reported) != exact:
-        raise EvaluationError("Paired difference cannot be represented without precision loss")
-    return reported
+    finite_number(value), finite_number(baseline)
+    for read in (_written, Fraction):
+        exact = read(value) - read(baseline)
+        reported = _reported_number(exact)
+        if read(reported) == exact:
+            return reported
+    raise EvaluationError("Paired difference cannot be represented without precision loss")
 
 
 def summarize(values, *, bounds=None, confidence=0.95, independence_assumption=False):
@@ -107,22 +118,23 @@ def compare_summary(summary, *, rule, reference, tolerance=None):
     reported_mean = finite_number(summary.get("mean"), "mean")
     # The display mean can round a nonintegral rational. Decisions use the
     # original run values whenever present, rather than that rounded display.
-    mean = _exact_mean(summary["values"]) if "values" in summary else Fraction(reported_mean)
-    if _reported_number(mean) != reported_mean:
+    values = summary["values"] if "values" in summary else [reported_mean]
+    if _reported_number(_exact_mean(values)) != reported_mean:
         raise EvaluationError("Summary mean does not match its observations")
-    reference_exact = Fraction(reference)
+    mean = sum(map(_written, values), Fraction()) / len(values)
+    reference_exact = _written(reference)
     difference = _reported_number(mean - reference_exact)
     if rule in {"absolute_tolerance", "relative_tolerance", "equivalence_interval"}:
         tolerance = finite_number(tolerance, "tolerance")
         if tolerance < 0:
             raise EvaluationError("Tolerance must be nonnegative")
     if rule == "absolute_tolerance":
-        passed = abs(mean - reference_exact) <= Fraction(tolerance)
+        passed = abs(mean - reference_exact) <= _written(tolerance)
         interpretation = "point_agreement_with_declared_tolerance"
     elif rule == "relative_tolerance":
         if reference == 0:
             raise EvaluationError("Relative tolerance is undefined for a zero reference")
-        passed = abs(mean - reference_exact) <= abs(reference_exact) * Fraction(tolerance)
+        passed = abs(mean - reference_exact) <= abs(reference_exact) * _written(tolerance)
         interpretation = "point_agreement_with_declared_relative_tolerance"
     elif rule == "at_least":
         passed, interpretation = mean >= reference_exact, "point_threshold"
@@ -136,7 +148,7 @@ def compare_summary(summary, *, rule, reference, tolerance=None):
         if not isinstance(interval, (list, tuple)) or len(interval) != 2:
             raise EvaluationError("Confidence interval must contain two finite endpoints")
         low, high = (finite_number(value, "interval endpoint") for value in interval)
-        if low > high or not Fraction(low) <= mean <= Fraction(high):
+        if low > high or not _written(low) <= mean <= _written(high):
             raise EvaluationError("Confidence interval must be ordered and contain its mean")
         if ("values" not in summary or "bounds" not in summary or "confidence_level" not in summary
                 or summary.get("interval_method") != "two_sided_hoeffding"
@@ -146,12 +158,12 @@ def compare_summary(summary, *, rule, reference, tolerance=None):
                              confidence=summary["confidence_level"], independence_assumption=True)
         if list(interval) != expected["confidence_interval"]:
             raise EvaluationError("Confidence interval does not match its observations and assumptions")
-        margin_low = reference_exact - Fraction(tolerance)
-        margin_high = reference_exact + Fraction(tolerance)
-        passed = margin_low <= Fraction(low) and Fraction(high) <= margin_high
+        margin_low = reference_exact - _written(tolerance)
+        margin_high = reference_exact + _written(tolerance)
+        passed = margin_low <= _written(low) and _written(high) <= margin_high
         # A bound overlapping the margin establishes neither equivalence nor
         # non-equivalence. Only a disjoint interval establishes disagreement.
-        if not passed and not (Fraction(high) < margin_low or Fraction(low) > margin_high):
+        if not passed and not (_written(high) < margin_low or _written(low) > margin_high):
             return {"verdict": "inconclusive", "difference": difference,
                     "reason": "interval_overlaps_equivalence_margin"}
         interpretation = "interval_containment_in_prespecified_equivalence_margin"

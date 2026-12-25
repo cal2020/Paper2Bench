@@ -16,7 +16,7 @@ from .statistics import compare_summary, finite_number, paired_difference, summa
 from .validation import EvaluationError, weighted_coverage
 
 PROFILES = {"reproduction/v1", "transfer/v1"}
-SCIENTIFIC_EVALUATOR_PROTOCOL = "scientific_criteria/v2"
+SCIENTIFIC_EVALUATOR_PROTOCOL = "scientific_criteria/v3"
 VERDICTS = {"pass", "fail", "inconclusive", "not_run", "not_applicable"}
 _SHA = re.compile(r"[0-9a-f]{64}")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")

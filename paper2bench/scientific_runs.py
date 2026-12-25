@@ -221,6 +221,10 @@ def _metric_record(seed, child, report, scorer, contract=None):
         return dict(base, status="failed", value=None, failure_reason="invalid_observation")
     finite_number(metric.get("value"), "trusted metric")
     n = metric.get("samples") if scorer in {"linear_predictions/v1", DECLARED_SCORER} else 1
+    if scorer == DECLARED_SCORER and n == 0:
+        # An allowed empty list measures nothing. The submission chose it, so it
+        # is a failed observation of this seed, never an error of the controller.
+        return dict(base, status="failed", value=None, failure_reason="no_samples_measured")
     if type(n) is not int or n <= 0:
         raise JournalError("Installed scorer did not report its sample count")
     artifact = report.get("predictions_sha256")

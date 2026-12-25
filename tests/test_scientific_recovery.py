@@ -4,7 +4,8 @@ from types import SimpleNamespace
 import pytest
 
 from paper2bench import workflow
-from paper2bench.bundles import read_json
+from paper2bench.bundles import atomic_json, read_json
+from paper2bench.executors import ExecutionResult
 from paper2bench.journal import JournalError, RunJournal
 from paper2bench.scientific_runs import execute_scientific, resume_scientific
 from test_scientific_runs import Worker, make_task, parent_records
@@ -62,3 +63,36 @@ def test_every_seed_runs_when_each_uses_its_whole_time_limit(tmp_path, monkeypat
     report = execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=tmp_path / "runs")
     assert worker.calls == [0, 1, 2] and report["pass"], report.get("orchestration_reason")
     assert report["resource_budget"]["used"]["wall_seconds"] == 3 * (limit + 1.5)
+
+
+def declared_task(tmp_path, formula, reference):
+    """The synthetic task again, scored by a declared total of the submitted numbers."""
+    task, curator_path = make_task(tmp_path, reference=reference, tolerance=0)
+    curator = read_json(curator_path)
+    curator.update(scorer="declared_metrics/v1", reference={
+        "schema_version": 1, "outputs": {"found": {"min_length": 0, "max_length": 9}}, "formulas": {"total": formula},
+        "pass_when": ["total > 0"], "metric": {"name": "total", "units": "items", "samples": "found"}})
+    curator["protocol"]["criteria"][-1].update(metric_id="total", units="items")
+    atomic_json(curator_path, curator)
+    return task, curator_path
+
+
+class Answers(Worker):
+    def __init__(self, answers):
+        super().__init__()
+        self.answers = answers
+
+    def execute(self, request):
+        self.calls.append(request.seed)
+        atomic_json(request.workspace / "predictions.json", {"found": self.answers[request.seed]})
+        return ExecutionResult("succeeded", 0, "", "", 0.01, evidence={"cleanup_confirmed": True})
+
+
+def test_an_empty_answer_is_a_failed_seed_and_not_a_stranded_run(tmp_path):
+    task, curator = declared_task(tmp_path, "sum(found)", 5)
+    worker, runs = Answers([[5], [], [5]]), tmp_path / "runs"
+    report = execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=runs)
+    assert not report["pass"] and report["scientific_reproduction"] == "inconclusive"
+    assert [seed["metric"]["status"] for seed in report["seeds"]] == ["succeeded", "failed", "succeeded"]
+    assert report["seeds"][1]["metric"]["failure_reason"] == "no_samples_measured"
+    assert RunJournal(runs).get(report["run_id"])["state"] == "succeeded"

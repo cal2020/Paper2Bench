@@ -155,10 +155,12 @@ test('the section opens with the finding, and the record supports it', async ({ 
   const section = await openPaper(page);
   const last = [...receipt.checkpoints].sort((a, b) => a.step - b.step).pop();
   const [best, worst] = receipt.execution.parameters.domain;
-  expect(Math.abs(last.adam_position - worst), 'Adam is at the worst answer').toBeLessThan(0.001);
-  expect(Math.abs(last.amsgrad_position - best), 'AMSGrad is at the best answer').toBeLessThan(0.001);
+  for (const { metric } of receipt.execution.children) {
+    expect(metric.adam_position_after_T, 'Adam is at the worst answer').toBe(worst);
+    expect(Math.abs(metric.amsgrad_position_after_T - best), 'AMSGrad is almost at the best answer').toBeLessThan(0.001);
+  }
   const finding = section.locator('.paper-finding');
-  await expect(finding).toHaveText(`After ${displayNumber(last.step)} steps on one small test problem, Adam was still at the worst answer and AMSGrad had reached the best: ${displayNumber(last.adam_average_regret, 3)} average extra loss per step against ${displayNumber(last.amsgrad_average_regret, 3)}.`);
+  await expect(finding).toHaveText(`After ${displayNumber(last.step)} steps on one small test problem, Adam was still at the worst answer and AMSGrad was almost at the best: ${displayNumber(last.adam_average_regret, 3)} average extra loss per step against ${displayNumber(last.amsgrad_average_regret, 3)}.`);
   // The first paragraph of the section, on the first screen after the link in the page header, with its limits beside it.
   expect(await section.locator('p').first().getAttribute('class')).toBe('paper-finding');
   await page.getByRole('link', { name: 'Inspect the recorded real-paper run ↘', exact: true }).click();
@@ -166,18 +168,18 @@ test('the section opens with the finding, and the record supports it', async ({ 
   await expect(section.locator('.paper-intro > .paper-scope-box')).toContainText('It does not show which optimizer is better for training real models.');
 });
 
-test('the two meanings of the question stand together, each with its evidence label', async ({ page, baseURL }) => {
+test('what was run and what was not stand together, each with its evidence label', async ({ page, baseURL }) => {
   const section = await openPaper(page);
-  await expect(section.getByRole('heading', { name: '“Did we implement Paper2Bench?” can mean two things.' })).toBeVisible();
+  await expect(section.getByRole('heading', { name: 'What was run here, and what was not.' })).toBeVisible();
   const upstream = section.getByTestId('paper-scope-upstream');
   const own = section.getByTestId('paper-scope-case-study');
   await expect(upstream.locator('.paper-evidence-label')).toHaveText('Not run');
-  await expect(upstream).toContainText('upstream suite of 121 tasks');
-  await expect(upstream).toContainText('It was not run here');
+  await expect(upstream).toContainText('The benchmark suite of the original project');
+  await expect(upstream).toContainText('That suite was not run here');
   await expect(own.locator('.paper-evidence-label')).toHaveText('Recorded evidence');
   expect(receipt.authoring.model_calls).toBe(4);
   expect(receipt.execution.children).toHaveLength(3);
-  await expect(own).toContainText('4 local model calls wrote the draft. After a review, a finite run of 30,000 steps was repeated 3 times, each in a fresh container.');
+  await expect(own).toContainText('4 local model calls wrote the draft. After an automated review, a run of 30,000 steps was repeated 3 times, each in a fresh container.');
   for (const label of [upstream, own]) {
     await expect(label.locator('.paper-evidence-label')).toBeVisible();
     expect(await label.evaluate(element => Boolean(element.closest('details')))).toBe(false);
@@ -317,7 +319,9 @@ test('the slider lies under its marks and values keep their place', async ({ pag
   // A tap on the chart picks the nearest recorded checkpoint.
   await section.locator('.paper-hit').click({ position: { x: 14, y: 90 } });
   await expect(slider).toHaveValue('0');
-  await expect(section.locator('.paper-readout-step')).toHaveText('After 3 steps');
+  // The recorded position is the one before the update of that step.
+  expect(receipt.execution.parameters.recording).toBe('pre_update');
+  await expect(section.locator('.paper-readout-step')).toHaveText('At step 3');
 });
 
 test('the whole case study works from the keyboard with visible focus', async ({ page }) => {
@@ -332,7 +336,7 @@ test('the whole case study works from the keyboard with visible focus', async ({
   const slider = section.getByRole('slider', { name: 'Recorded checkpoint' });
   await expect(slider).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await expect(section.locator('.paper-readout-step')).toHaveText('After 3,000 steps');
+  await expect(section.locator('.paper-readout-step')).toHaveText('Average over steps 1 to 3,000');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   const table = section.getByRole('table', { name: 'Average regret at each recorded checkpoint' });

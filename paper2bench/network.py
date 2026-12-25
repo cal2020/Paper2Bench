@@ -110,8 +110,9 @@ def _destination(url: str, timeout_seconds: float = 10):
 
 
 class _PinnedConnection(http.client.HTTPConnection):
-    def __init__(self, hostname, port, address, *, tls, timeout):
+    def __init__(self, hostname, port, address, *, tls, timeout, connect_timeout=None):
         super().__init__(hostname, port, timeout=timeout)
+        self._connect_timeout = timeout if connect_timeout is None else connect_timeout
         self._approved_address, self._tls = address, tls
         # http.client drops this object's ``sock`` once a closing response starts.
         self.live_socket = None
@@ -124,8 +125,9 @@ class _PinnedConnection(http.client.HTTPConnection):
         sock = socket.socket(family, socktype, proto)
         self.sock = sock
         try:
-            sock.settimeout(self.timeout)
+            sock.settimeout(self._connect_timeout)
             sock.connect(address)  # No second hostname resolution.
+            sock.settimeout(self.timeout)
             if self._tls:
                 sock = ssl.create_default_context().wrap_socket(sock, server_hostname=self.host)
             self.sock = self.live_socket = sock
@@ -183,11 +185,13 @@ def safe_fetch(url: str, *, max_bytes: int = 16 * 1024 * 1024,
             parsed, hostname, port, approved = _destination(current, deadline - time.monotonic())
             response = None
             last_error = None
-            for address in approved:
+            for position, address in enumerate(approved):
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise NetworkFetchError("Public-source fetch exceeded its time limit")
-                connection = _PinnedConnection(hostname, port, address, tls=parsed.scheme == "https", timeout=remaining)
+                # One dead address, such as a broken IPv6 route, must leave time for the others.
+                connection = _PinnedConnection(hostname, port, address, tls=parsed.scheme == "https", timeout=remaining,
+                                               connect_timeout=remaining / (len(approved) - position))
                 with lock:
                     active[0] = connection
                 path = quote(parsed.path or "/", safe="/%:@!$&'()*+,;=-._~")

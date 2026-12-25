@@ -11,6 +11,7 @@
 :root { --quote: var(--good-bg); --voice-draft: 400 0.875rem/1.6 var(--mono); --voice-paper: 400 1.0625rem/1.6 Newsreader, Georgia, "Times New Roman", serif; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --quote: color-mix(in srgb, var(--good) 24%, var(--surface)); } }
 :root[data-theme="dark"] { --quote: color-mix(in srgb, var(--good) 24%, var(--surface)); }
+html { scroll-padding-bottom: 6rem; }      /* The bar at the bottom must not cover what has the focus. */
 .link { min-height: 2.75rem; padding: 0; border: 0; border-radius: 0.25rem; background: none; color: var(--accent); text-align: left; text-decoration: underline; text-underline-offset: 0.15em; }
 .top { padding-top: 1rem; }
 .bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
@@ -157,6 +158,10 @@ bdi { unicode-bidi: isolate; }
   .phone-only { display: none; }
 }
 @media (min-width: 100rem) { .wrap { max-width: 116rem; } .work { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+@media (forced-colors: active) {      /* The system draws marked words in black, so they need their marker behind them. */
+  .lines .current mark { background: Mark; color: MarkText; } .lines li { border-left-color: Canvas; } .lines .flagged { border-left-color: CanvasText; }
+  button[aria-disabled="true"] { border-color: GrayText; color: GrayText; }
+}
 @media print {
   .work { display: block; } #place, #copy, .choices, .mover, .private { display: none !important; }
   .finding, .plain > li { break-inside: avoid; } .finding.open { background: none; border-top: 1px solid var(--rule); }

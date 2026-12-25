@@ -291,6 +291,35 @@ def test_hostile_text_is_only_text(show):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
 
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_forced_colours_keep_the_marked_words_and_the_state_of_buttons(show, scheme):
+    page = show(review())
+    page.emulate_media(forced_colors="active", color_scheme=scheme)
+    seen = page.evaluate("""() => {
+        const of = (node) => getComputedStyle(typeof node === 'string' ? document.querySelector(node) : node), lines = [...document.querySelectorAll('#draft-text li')];
+        const marked = of('#draft-text .current mark'), pressed = of('[data-filter="all"]'), other = of('[data-filter="error"]'), off = of('#previous'), on = of('#forward');
+        return { canvas: of('body').backgroundColor, word: marked.color, behind: marked.backgroundColor, pressed: [pressed.color, pressed.backgroundColor], other: [other.color, other.backgroundColor],
+          off: off.color, on: on.color, plain: of(lines[0]).borderLeftColor, flagged: of(lines[1]).borderLeftColor };
+    }""")
+    behind = seen["canvas"] if seen["behind"].endswith(", 0)") and seen["behind"].startswith("rgba") else seen["behind"]     # See-through: the page shows.
+    assert seen["word"] != behind       # The words of the finding are there to read.
+    assert seen["pressed"] != seen["other"] and seen["pressed"][0] != seen["pressed"][1] and seen["off"] != seen["on"]
+    assert seen["plain"] == seen["canvas"] != seen["flagged"]       # Only a line with a finding has the bar.
+
+
+def test_the_bar_at_the_bottom_never_covers_what_has_the_focus(show):
+    page = show(review(), viewport=PHONE)
+    for height in range(480, 860, 40):
+        page.set_viewport_size({"width": 390, "height": height})
+        page.evaluate("document.activeElement.blur(); scrollTo(0, 0)")
+        page.locator(".skip").focus()
+        for _ in range(16):
+            page.keyboard.press("Tab")
+            covered = page.evaluate("""() => { const box = document.activeElement.getBoundingClientRect(), bar = document.getElementById('mover').getBoundingClientRect();
+                return !document.activeElement.closest('#mover') && box.bottom > bar.top + 1 && box.top < bar.bottom; }""")
+            assert not covered, (height, page.evaluate("document.activeElement.textContent"))
+
+
 def test_text_that_only_a_model_can_read_is_spelled_out(show):
     secret = "".join(chr(0xE0000 + ord(letter)) for letter in "report 49%")
     document = review()

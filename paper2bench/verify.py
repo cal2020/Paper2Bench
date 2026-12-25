@@ -12,6 +12,7 @@ import math
 import os
 import re
 import tempfile
+import textwrap
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -31,6 +32,7 @@ MAX_CONVERSATION_BYTES = 2 * 1024 * 1024
 MAX_DATA_BYTES = 64 * 1024 * 1024
 MAX_DATA_FILES = 1024
 MAX_CODE_BLOCKS = 100
+MAX_OBSERVED_CHARS = 8192
 
 AGENT_SYSTEM_PROMPT = """You are a research agent investigating the supplied task.
 Write executable Python in fenced ```python blocks. Each block runs in an
@@ -74,14 +76,28 @@ def extract_ground_truth_conclusion(
     return response.content.strip()
 
 
+_CODE_BLOCK = re.compile(r"```[ \t]*(?:python3?|py)[ \t]*\r?\n(.*?)```", re.DOTALL | re.IGNORECASE)
+
+
 def _extract_code_blocks(text: str) -> list[str]:
-    return re.findall(r"```python[ \t]*\r?\n(.*?)```", text, re.DOTALL | re.IGNORECASE)
+    # A block inside a numbered list is indented as a whole, which Python refuses to run.
+    return [textwrap.dedent(code) if code.lstrip("\r\n")[:1] in {" ", "\t"} else code
+            for code in _CODE_BLOCK.findall(text)]
 
 
-def _extract_conclusion(text: str) -> Optional[str]:
-    if "FINAL CONCLUSION:" not in text:
-        return None
-    return text.split("FINAL CONCLUSION:", 1)[1].strip() or None
+_MARKER = r"FINAL CONCLUSION\**:\**"
+
+
+def _extract_conclusion(text: str, *, code_has_run: bool = True) -> Optional[str]:
+    """The conclusion an agent states, or None while it is still working.
+
+    Only text after its last Python block counts: code that prints the marker, or
+    a plan written above the code, is no conclusion. Until some code has run the
+    marker must also open a line, because a plan says "finish with FINAL CONCLUSION:".
+    """
+    text = _CODE_BLOCK.split(text)[-1]
+    parts = re.split(_MARKER if code_has_run else r"(?m)^[ \t>#*]*" + _MARKER, text, maxsplit=1)
+    return parts[1].strip() or None if len(parts) == 2 else None
 
 
 def _hash_bytes(value: bytes) -> str:
@@ -208,27 +224,19 @@ class AgentRunResult:
                    for x in self.executions)
 
 
-def run_agent_detailed(
-    instruction_gt_path: str, *, data_dir: Optional[str] = None,
-    data_files: Optional[Sequence[str]] = None, model: str = "gpt-4o",
-    api_key: Optional[str] = None, max_turns: int = MAX_TURNS,
-    executor: Any = None, execution_options: Optional[dict] = None,
-    run_dir: Optional[str] = None, wall_timeout_seconds: float = 3600,
-    model_broker: Any = None,
-) -> AgentRunResult:
-    """Run a bounded agent with controller evidence and isolated code.
+def _observed(text: str) -> str:
+    """Bound one output stream. Results are printed last, so a cut keeps both ends and says so."""
+    if len(text) <= MAX_OBSERVED_CHARS:
+        return text
+    head, tail = 2048, MAX_OBSERVED_CHARS - 2048 - 64
+    return f"{text[:head]}\n[... {len(text) - head - tail} characters cut ...]\n{text[-tail:]}"
 
-    The executor is trusted caller-supplied code. Default execution requires an
-    existing local Docker image and never falls back to host execution.
-    """
-    from .executors import DockerExecutor, ExecutionRequest
+
+def admit_execution_options(execution_options: Optional[dict]) -> dict:
+    """Check the caller's worker limits against the operator's and fill in defaults."""
     from .execution_policy import admit_limits
-    from .runtime_config import get_context
+    from .executors import ExecutionRequest
 
-    if type(max_turns) is not int or not 1 <= max_turns <= 1000:
-        raise ValueError("max_turns must be an integer in [1, 1000]")
-    if isinstance(wall_timeout_seconds, bool) or not 0 < wall_timeout_seconds <= 86400:
-        raise ValueError("wall_timeout_seconds must be in (0, 86400]")
     options = dict(execution_options or {})
     allowed = {"timeout_seconds", "memory_bytes", "cpus", "pids_limit",
                "workspace_bytes", "output_limit_bytes", "max_files"}
@@ -245,6 +253,31 @@ def run_agent_detailed(
     # Caller/candidate options cannot enlarge controller-owned resource ceilings.
     options = admit_limits(options)
     options["max_files"] = max_files
+    ExecutionRequest(code="pass", workspace=Path("."), **options)  # Refuses limits that do not fit together.
+    return options
+
+
+def run_agent_detailed(
+    instruction_gt_path: str, *, data_dir: Optional[str] = None,
+    data_files: Optional[Sequence[str]] = None, model: str = "gpt-4o",
+    api_key: Optional[str] = None, max_turns: int = MAX_TURNS,
+    executor: Any = None, execution_options: Optional[dict] = None,
+    run_dir: Optional[str] = None, wall_timeout_seconds: float = 3600,
+    model_broker: Any = None,
+) -> AgentRunResult:
+    """Run a bounded agent with controller evidence and isolated code.
+
+    The executor is trusted caller-supplied code. Default execution requires an
+    existing local Docker image and never falls back to host execution.
+    """
+    from .executors import DockerExecutor, ExecutionRequest
+    from .runtime_config import get_context
+
+    if type(max_turns) is not int or not 1 <= max_turns <= 1000:
+        raise ValueError("max_turns must be an integer in [1, 1000]")
+    if isinstance(wall_timeout_seconds, bool) or not 0 < wall_timeout_seconds <= 86400:
+        raise ValueError("wall_timeout_seconds must be in (0, 86400]")
+    options = admit_execution_options(execution_options)
     context = get_context()
     cpu_seconds_remaining = None
     if context:
@@ -298,7 +331,8 @@ def run_agent_detailed(
     messages = [
         {"role": "system", "content": system},
         {"role": "user", "content": "Research task:\n" + instruction
-         + "\n\nPermitted workspace files:\n" + "\n".join(available[:50])},
+         + "\n\nPermitted workspace files:\n" + "\n".join(available[:50])
+         + (f"\n(and {len(available) - 50} more files)" if len(available) > 50 else "")},
     ]
     result = AgentRunResult("", "running", str(record_root), 0)
     deadline = time.monotonic() + wall_timeout_seconds
@@ -391,7 +425,7 @@ def run_agent_detailed(
                     "status": execution.status, "exit_code": execution.exit_code,
                     "duration_seconds": execution.duration_seconds,
                     "backend": execution.backend, "isolation": execution.isolation,
-                    "stdout": execution.stdout[:8192], "stderr": execution.stderr[:8192],
+                    "stdout": _observed(execution.stdout), "stderr": _observed(execution.stderr),
                     "evidence": execution.evidence, "artifacts": execution.artifacts,
                     "cpu_seconds_upper_bound": cpu_upper_bound,
                 }
@@ -408,7 +442,7 @@ def run_agent_detailed(
                             result.status = "broker_reconciliation_required"
                 record()
                 outputs.append(f"Block {index}: {execution.status}, exit {execution.exit_code}\n"
-                               + execution.stdout[:8192] + "\nSTDERR:\n" + execution.stderr[:8192])
+                               + entry["stdout"] + "\nSTDERR:\n" + entry["stderr"])
                 if execution.status in {"execution_error", "cancelled", "cancellation_pending"}:
                     result.status = execution.status
                     break
@@ -417,7 +451,7 @@ def run_agent_detailed(
             # Execute code even when the same message contains a conclusion.
             if result.status != "running":
                 break
-            conclusion = _extract_conclusion(message)
+            conclusion = _extract_conclusion(message, code_has_run=bool(result.executions))
             if conclusion:
                 result.conclusion = conclusion
                 result.status = "completed" if result.executions else "no_execution"
@@ -475,7 +509,11 @@ def _decompose_into_claims(text: str, model: str, api_key: Optional[str]) -> lis
         raise EvaluationError("subclaims must be a nonempty bounded array")
     if any(not isinstance(x, str) or not x.strip() or len(x) > 8192 for x in value):
         raise EvaluationError("Each subclaim must be a bounded nonempty string")
-    return value
+    # A finding that the text repeats is one claim; counting it again would tilt the score.
+    unique = {}
+    for claim in value:
+        unique.setdefault(" ".join(claim.split()), claim)
+    return list(unique.values())
 
 
 def _check_claim(claim: str, reference: str, model: str, api_key: Optional[str]) -> bool:
@@ -535,7 +573,9 @@ def evaluate_conclusion(agent_conclusion: str, ground_truth: str, *,
         recall_hits = sum(_check_claim(c, agent_conclusion, model, api_key) for c in gt_claims)
         precision = 100 * precision_hits / len(agent_claims)
         recall = 100 * recall_hits / len(gt_claims)
-        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        # One division of whole counts: from rounded percentages an exact 80 can come out as 79.99999999999999.
+        f1 = (200 * precision_hits * recall_hits / (precision_hits * len(gt_claims) + recall_hits * len(agent_claims))
+              if precision_hits and recall_hits else 0.0)
         return {
             "eval_mode": "claim_f1", "evaluation_protocol": "conclusion_claim_f1/v2",
             "evaluation_status": "completed", "evaluation_scope": "conclusion_similarity_only",
@@ -622,10 +662,17 @@ def verify_instruction_gt(
     )
     # Stage/validate candidate inputs before reference calls. The reference is
     # never sent to the candidate and need not be extracted for a failed agent.
-    gt = ground_truth if ground_truth is not None else (
-        extract_ground_truth_conclusion(pdf_path, model=eval_model, api_key=api_key)
-        if agent.conclusion else "")
-    if eval_mode == "claim_f1":
+    reference_error = None
+    try:
+        gt = ground_truth if ground_truth is not None else (
+            extract_ground_truth_conclusion(pdf_path, model=eval_model, api_key=api_key)
+            if agent.conclusion else "")
+    except Exception as error:
+        # Like a failed judge: no score, but the finished agent run is still reported.
+        reference_error = error
+    if reference_error is not None:
+        metrics = _evaluation_error(eval_mode, reference_error)
+    elif eval_mode == "claim_f1":
         metrics = evaluate_conclusion(agent.conclusion, gt, model=eval_model, api_key=api_key)
     else:
         metrics = evaluate_conclusion_llm_judge(agent.conclusion, gt, research_question,
@@ -639,7 +686,8 @@ def verify_instruction_gt(
         "agent_run_path": str(Path(agent.run_dir) / "agent_run.json"),
         "execution_lifecycle_path": str(Path(agent.run_dir) / "execution_lifecycle.json"),
         "scientific_verdict": "not_assessed",
-        "reference_status": "caller_supplied" if ground_truth is not None else "model_extracted_unvalidated",
+        "reference_status": ("caller_supplied" if ground_truth is not None else
+                             "unavailable" if reference_error is not None else "model_extracted_unvalidated"),
     })
     _write_json(Path(agent.run_dir) / "evaluation_report.json", metrics)
     return metrics

@@ -27,10 +27,11 @@ from pathlib import Path
 from typing import Optional
 
 
-from .llm import chat
+from .llm import ProviderError, chat
 from .pdf_utils import extract_text_from_pdf
 from .instruction_generator import render_instruction
 from .paper_classifier import classify_paper, PAPER_TYPES
+from .runtime_config import BudgetExceeded
 
 
 # ---------------------------------------------------------------------------
@@ -109,6 +110,8 @@ _RESOURCE_SCHEMA_EMPIRICAL = """\
     "budget_per_model": 1000,
     "constraints": ["Do NOT use web search", "Run FULL end-to-end experiments"]
   }"""
+
+_VARIANT_TYPES = ("perturbation", "ablation", "future_work")
 
 _RESOURCE_SCHEMA_BY_TYPE = {
     "llm_evaluation": _RESOURCE_SCHEMA_LLM_EVAL,
@@ -341,8 +344,15 @@ def generate_variants(
         f"total: {response.total_tokens}  |  provider: {response.provider}"
     )
     result = _parse_json(response.content)
-    instances = result.get("instances", [])
+    if isinstance(result, dict) and "instances" not in result and "task_config" in result:
+        result = [result]  # One variant in brackets, with text around it.
+    instances = result.get("instances") if isinstance(result, dict) else result
+    if not isinstance(instances, list) or not instances or any(not isinstance(item, dict) for item in instances):
+        raise ValueError("The model reply contains no variants that can be read; run the command again")
     print(f"[generate] Got {len(instances)} instance(s)")
+
+    _assign_ids(instances)
+    _tidy_labels(instances)
 
     # ---- Step 2: Sanitize task_configs (strip self-references / repo URLs) ----
     print("[generate] Sanitizing task_configs ...")
@@ -351,8 +361,8 @@ def generate_variants(
     # ---- Step 3: Validate datasets + models against HuggingFace; resolve unknowns ----
     print("[generate] Validating datasets and models ...")
     for inst in instances:
-        cfg = inst.get("task_config") or {}
-        if not cfg:
+        cfg = inst.get("task_config")
+        if not isinstance(cfg, dict) or not cfg:
             continue
         cfg = _revalidate_task_config(cfg, model, api_key)
         _validate_hf_models(cfg)
@@ -362,34 +372,45 @@ def generate_variants(
     # ---- Step 4: Render each task_config into a detailed instruction.txt ----
     print("[generate] Rendering detailed instructions ...")
     for inst in instances:
-        cfg = inst.get("task_config") or {}
-        if not cfg:
+        cfg = inst.get("task_config")
+        if not isinstance(cfg, dict) or not cfg:
             inst["instruction"] = ""
             continue
-        # Ensure required fields exist before rendering
-        cfg.setdefault("research_question",
-                       inst.get("scientific_question", ""))
-        cfg.setdefault("paper_type", paper_type)
+        # A variant needs a question, and always has the type of its paper:
+        # the type selects the template.
+        cfg["research_question"] = cfg.get("research_question") or inst.get("scientific_question")
+        cfg["paper_type"] = paper_type
         try:
+            if not cfg["research_question"]:
+                raise ValueError("no research question")
             inst["instruction"] = render_instruction(cfg)
         except Exception as e:
             print(f"  [{inst.get('id', '?')}] render failed: {e}")
             inst["instruction"] = ""
 
+    instances = _drop_repeated(instances)
+
     # ---- Step 5: Leakage check each rendered instruction (with paper context) ----
     print("[generate] Running leakage checks ...")
     paper_digest = _build_paper_digest(spec)
     for inst in instances:
-        inst["leakage_check"] = _check_leakage(
-            inst.get("instruction", ""),
-            inst.get("task_config") or {},
-            paper_digest,
-            model, api_key,
-        )
-        status = "LEAKED" if inst["leakage_check"].get("leaked") else "clean"
-        kind = inst["leakage_check"].get("leakage_type", "")
-        print(f"  [{inst.get('id', '?')}] {status}"
-              f"{f' ({kind})' if status == 'LEAKED' else ''}")
+        try:
+            inst["leakage_check"] = _check_leakage(
+                inst["instruction"],
+                inst.get("task_config") or {},
+                paper_digest,
+                model, api_key,
+            )
+        except (ProviderError, BudgetExceeded) as error:
+            # The variants are written and paid for: one refused call leaves
+            # its variant ungraded instead of throwing all of them away.
+            inst["leakage_check"] = _not_checked(error.code)
+        check = inst["leakage_check"]
+        if check["leaked"] is None:
+            status = f"NOT CHECKED ({check['reason']})"
+        else:
+            status = f"LEAKED ({check.get('leakage_type', '')})" if check["leaked"] else "clean"
+        print(f"  [{inst.get('id', '?')}] {status}")
 
     # ---- Step 6: Coverage report ----
     _report_coverage(instances)
@@ -421,6 +442,9 @@ def _check_leakage(
     api_key: Optional[str],
 ) -> dict:
     """Run the leakage-check LLM judge on a single instruction."""
+    if not instruction.strip():
+        # Nothing to read is not the same as nothing leaked.
+        return _not_checked("no_instruction")
     user_msg = (
         "SOURCE PAPER DIGEST:\n"
         f"{paper_digest or '(unavailable)'}\n\n"
@@ -446,8 +470,11 @@ def _check_leakage(
             raise EvaluationError("Leakage decision requires a boolean")
         return dict(result, status="complete", scope="automated_advisory")
     except EvaluationError:
-        return {"leaked": None, "status": "error", "scope": "automated_advisory",
-                "reason": "invalid_leakage_judgment"}
+        return _not_checked("invalid_leakage_judgment")
+
+
+def _not_checked(reason: str) -> dict:
+    return {"leaked": None, "status": "error", "scope": "automated_advisory", "reason": reason}
 
 
 def _build_paper_digest(spec: dict) -> str:
@@ -455,10 +482,13 @@ def _build_paper_digest(spec: dict) -> str:
     paper = (spec or {}).get("paper") or {}
     spec_body = (spec or {}).get("spec") or {}
     title = paper.get("title") or "(unknown title)"
-    authors = ", ".join(paper.get("authors") or []) or "(unknown)"
+    authors = ", ".join(str(a) for a in _author_names(paper.get("authors"))) or "(unknown)"
     year = paper.get("year") or "(unknown)"
     claims = spec_body.get("claim") or []
-    claim_lines = "\n".join(f"  - {c}" for c in claims[:5]) if claims else "  (none)"
+    if isinstance(claims, str):
+        claims = [claims]
+    # All of them: the judge can only recognise a leaked claim that it is shown.
+    claim_lines = "\n".join(f"  - {c}" for c in claims) if claims else "  (none)"
     return (
         f"Title: {title}\n"
         f"Authors: {authors}\n"
@@ -467,9 +497,71 @@ def _build_paper_digest(spec: dict) -> str:
     )
 
 
+def _assign_ids(instances: list) -> None:
+    """Give each variant its own ID that is safe as a folder name.
+
+    Callers write one folder for each ID, so a repeated ID would overwrite an
+    earlier variant and an odd one would stop the export half way. Some file
+    systems ignore case, so IDs that differ only in case count as repeated.
+    """
+    seen = set()
+    for inst in instances:
+        base = re.sub(r"[^A-Za-z0-9_-]+", "_", str(inst.get("id") or "")).strip("_-")[:80] or "variant"
+        ident, number = base, 1
+        while ident.lower() in seen:
+            number += 1
+            ident = f"{base[:75]}_{number}"
+        seen.add(ident.lower())
+        inst["id"] = ident
+        if isinstance(inst.get("task_config"), dict) and inst["task_config"]:
+            inst["task_config"]["task_id"] = ident
+
+
+def _tidy_labels(instances: list) -> None:
+    """Write "Future-work" and "Easy" the one way that counting and filtering expect."""
+    for inst in instances:
+        for field, known in (("type", _VARIANT_TYPES), ("difficulty", ("easy", "medium", "hard"))):
+            label = re.sub(r"[\s-]+", "_", str(inst.get(field) or "").strip().lower())
+            if label in known:
+                inst[field] = label
+
+
+def _drop_repeated(instances: list) -> list:
+    """Drop a variant whose instruction repeats an earlier one word for word.
+
+    The agent only sees the instruction, so another title or ID does not make it
+    another task; keeping both would count the same task twice.
+    """
+    kept, first = [], {}
+    for inst in instances:
+        text = inst.get("instruction")
+        if text and text in first:
+            print(f"  [{inst['id']}] dropped: same instruction as {first[text]}")
+            continue
+        if text:
+            first[text] = inst["id"]
+        kept.append(inst)
+    return kept
+
+
+def _author_names(value) -> list:
+    """Authors as a list, also when the spec gives them as one line of text."""
+    if isinstance(value, str):
+        parts = value.split(";") if ";" in value else re.split(r",|&|\band\b", value)
+        return [part.strip() for part in parts if part.strip()]
+    return value if isinstance(value, list) else []
+
+
 def _author_last_name(name: str) -> str:
-    parts = re.split(r"\s+", str(name or "").strip())
+    # "Kaiming He", "He, Kaiming" and "Kaiming He et al." are the same author.
+    name = re.sub(r"\bet al\b\.?", "", str(name or ""), flags=re.IGNORECASE)
+    parts = re.split(r"\s+", name.split(",")[0].strip())
     return parts[-1].lower() if parts and parts[-1] else ""
+
+
+def _cites(name: str, reference: str) -> bool:
+    """Whole words only: the surname "He" is not part of "Chen" or "The"."""
+    return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", reference) is not None
 
 
 def _strip_self_references(spec: dict, instances: list) -> None:
@@ -482,7 +574,7 @@ def _strip_self_references(spec: dict, instances: list) -> None:
     is told to re-derive the method from scratch).
     """
     paper = (spec or {}).get("paper") or {}
-    authors = [a for a in (paper.get("authors") or []) if a]
+    authors = [a for a in _author_names(paper.get("authors")) if a]
     last_names = [_author_last_name(a) for a in authors if a]
     last_names = [ln for ln in last_names if ln]
     year = str(paper.get("year") or "").strip()
@@ -490,7 +582,9 @@ def _strip_self_references(spec: dict, instances: list) -> None:
     title_tokens = {t for t in re.findall(r"[a-z0-9]{4,}", title_lc)}
 
     for inst in instances:
-        cfg = inst.get("task_config") or {}
+        cfg = inst.get("task_config")
+        if not isinstance(cfg, dict):
+            continue
 
         # 1. Strip self-citations from references
         refs = cfg.get("references") or []
@@ -501,7 +595,7 @@ def _strip_self_references(spec: dict, instances: list) -> None:
                 # self-cite if any author surname AND year both appear,
                 # or the title appears verbatim
                 self_cite = (
-                    (year and any(ln in r for ln in last_names) and year in r)
+                    (year and any(_cites(ln, r) for ln in last_names) and year in r)
                     or (title_lc and title_lc[:40] in r)
                 )
                 if self_cite:
@@ -611,11 +705,11 @@ def _bump_difficulty_for_unresolved(inst: dict, cfg: dict) -> None:
     if not isinstance(items, list) or not items:
         return
     if not all(
-        isinstance(d, dict) and (d.get("source") or "").lower() == "unknown"
+        isinstance(d, dict) and str(d.get("source")).lower() == "unknown"
         for d in items
     ):
         return
-    cur = (inst.get("difficulty") or "").lower()
+    cur = str(inst.get("difficulty")).lower()
     bumped = {"easy": "medium", "medium": "hard"}.get(cur)
     if bumped:
         inst["difficulty"] = bumped
@@ -632,9 +726,9 @@ def _report_coverage(instances: list) -> None:
     from collections import Counter
     counts = Counter((i.get("type") or "?") for i in instances)
     line = " | ".join(f"{k}: {counts.get(k, 0)}" for k in
-                      ("perturbation", "ablation", "future_work"))
+                      _VARIANT_TYPES)
     print(f"[generate] Coverage -- {line}")
-    sparse = [k for k in ("perturbation", "ablation", "future_work")
+    sparse = [k for k in _VARIANT_TYPES
               if counts.get(k, 0) < 2]
     if sparse:
         print(f"[generate] WARN: under-covered transformation type(s): "

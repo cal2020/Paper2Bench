@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from paper2bench import workflow
-from paper2bench.bundles import atomic_json, read_json
+from paper2bench.bundles import BundleError, atomic_json, read_json
 from paper2bench.executors import ExecutionResult
 from paper2bench.journal import JournalError, RunJournal
 from paper2bench.runtime_config import runtime_scope
@@ -117,3 +117,32 @@ def test_a_run_cut_short_after_a_failed_seed_gives_one_verdict(tmp_path):
     assert worker.calls == [0] and report["run_state"] == "blocked"
     assert report["verdict"] == report["scientific_reproduction"] == "inconclusive" and not report["pass"]
     assert report["seeds"][0]["execution"] == "fail"  # What did happen stays visible.
+
+
+def edited(curator_path, change):
+    curator = read_json(curator_path)
+    change(curator)
+    atomic_json(curator_path, curator)
+    return curator_path
+
+
+def test_other_units_than_the_scorer_reports_are_refused_before_any_seed(tmp_path):
+    # Otherwise every seed runs and a typing mistake is reported as a contradicted paper.
+    task, curator = make_task(tmp_path)
+    edited(curator, lambda data: data["protocol"]["criteria"][-1].update(units="target units squared"))
+    worker = Worker()
+    with pytest.raises(BundleError, match="metric is in 'target units squared', but its scorer reports 'target_units_squared'"):
+        execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=tmp_path / "runs")
+    assert worker.calls == []
+
+
+def test_a_sample_count_that_can_never_be_met_is_refused_before_any_seed(tmp_path):
+    task, curator = declared_task(tmp_path, "sum(found)", 5)
+    edited(curator, lambda data: data["protocol"]["criteria"][-1].update(min_samples_per_run=3))
+    worker = Answers([[1, 2, 2]] * 3)
+    assert execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=tmp_path / "runs")["pass"]
+    edited(curator, lambda data: data["reference"]["metric"].pop("samples"))
+    worker = Answers([[1, 2, 2]] * 3)
+    with pytest.raises(BundleError, match="metric needs 3 samples per run, but its scorer counts every run as one sample"):
+        execute_scientific(task, evaluation_bundle=curator, executor=worker, runs_dir=tmp_path / "runs")
+    assert worker.calls == []

@@ -41,6 +41,13 @@ def _metric_contract(curator):
     return _METRICS[curator["scorer"]]
 
 
+def _counts_samples(curator):
+    """Whether the scorer reports how many items one run measured; otherwise each run is one sample."""
+    if curator["scorer"] == DECLARED_SCORER:
+        return read_declaration(curator.get("reference")).metric["samples"] is not None
+    return curator["scorer"] == "linear_predictions/v1"
+
+
 def _check_implementation(spec):
     if spec.get("scientific_evaluator_protocol") != SCIENTIFIC_EVALUATOR_PROTOCOL:
         raise JournalError("Scientific evaluator protocol changed or is unpinned; create a fresh scientific run")
@@ -300,6 +307,11 @@ def execute_scientific(task, *, evaluation_bundle, runs_dir="./runs", executor=N
     for criterion in protocol_data["criteria"]:
         if criterion["kind"] == "metric" and (criterion["metric_id"] != metric_name or "baseline_id" in criterion):
             raise BundleError("Scientific runner requires metrics computed by its installed scorer; baseline orchestration is not installed")
+        if criterion["kind"] == "metric" and criterion["units"] != metric_contract[1]:
+            raise BundleError(f"Criterion {criterion['id']} is in {criterion['units']!r}, but its scorer reports {metric_contract[1]!r}")
+        if criterion["kind"] == "metric" and criterion.get("min_samples_per_run", 1) > 1 and not _counts_samples(curator):
+            raise BundleError(f"Criterion {criterion['id']} needs {criterion['min_samples_per_run']} samples per run, but its scorer counts every "
+                              "run as one sample; a scoring file can name the measured list under metric samples")
     limits = admit_limits(manifest.get("limits", {}))
     context = get_context()
     image = image or (context.config.execution.get("image") if context else None)

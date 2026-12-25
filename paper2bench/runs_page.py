@@ -315,7 +315,7 @@ def _advise_execution(run, parent, quiet):
         what = ("The code ran, but an error in Paper2Bench stopped the run before its result was recorded." if reason == "controller_error"
                 else "The run failed." if state == "failed" else _NEVER_RAN[reason] if reason in _NEVER_RAN
                 else "The run used up its budget, so nothing more was executed." if reason == "budget_exhausted" else "The run was blocked before it finished.")
-        look = " Open its report for the output." if state == "failed" and reason != "controller_error" else ""
+        look = " What it printed is in execution_result.json, in the folder of its last attempt." if state == "failed" and reason != "controller_error" else ""
         if seed_of_protocol:
             return f"{what} A protocol run never repeats a seed.{look or ' Correct the cause, then start a new protocol run.'}", parent_only
         if reason == "budget_exhausted":

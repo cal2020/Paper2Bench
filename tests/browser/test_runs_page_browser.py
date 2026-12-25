@@ -27,7 +27,7 @@ def make_run(number, state="succeeded", *, passed=True, task="linear-fit", kind=
     commands = [{"label": "Show this run", "command": "paper2bench status" + tail}]
     if state in {"failed", "blocked"}:
         commands.append({"label": "Try again", "command": "paper2bench resume" + tail})
-        attention = attention or "The run failed. Open its report for the output."
+        attention = attention or "The run failed. What it printed is in execution_result.json, in the folder of its last attempt."
     if state == "reconciling":
         commands.append({"label": "Check the worker", "command": "paper2bench reconcile" + tail})
         attention = attention or "The outcome is unknown. Check the worker, then reconcile this run."
@@ -161,7 +161,7 @@ def test_attention_items_say_what_happened_and_give_the_next_command(show):
 
 def test_the_advice_of_the_record_is_shown_as_it_is(show):
     spent = make_run(1, "blocked", attention="The run used up its budget, so nothing more was executed. Start a new run.")
-    seed = make_run(2, "failed", attention="The run failed. A protocol run never repeats a seed. Open its report for the output.")
+    seed = make_run(2, "failed", attention="The run failed. A protocol run never repeats a seed. What it printed is in execution_result.json, in the folder of its last attempt.")
     saved = make_run(3, "failed", attention="The run stopped before it finished. Try again: finished steps are kept.")
     spent["commands"][1] = {"label": "Start a new run", "command": f"paper2bench reproduce --run {ident(1)} --runs-dir runs"}
     seed["commands"][1] = {"label": "Show its protocol run", "command": f"paper2bench status --run {ident(9)} --runs-dir runs"}

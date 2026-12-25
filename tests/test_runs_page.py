@@ -381,7 +381,9 @@ def test_a_failed_run_can_be_tried_again_until_its_attempts_are_used(tmp_path, m
     folder = tmp_path / "runs"
     ident = execute(folder, Worker("failed"))
     run = find(folder, ident)
-    assert run["attention"] == "The run failed. Open its report for the output."
+    assert run["attention"] == "The run failed. What it printed is in execution_result.json, in the folder of its last attempt."
+    assert (folder / ident / "attempts" / run["attempts"][-1]["id"] / "execution_result.json").is_file()
+    assert "stderr" not in (folder / ident / "evaluation_report.json").read_text()      # The report itself holds no output.
     assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Try again"]
     for _ in range(2):
         workflow.resume(ident, runs_dir=folder, executor=Worker("failed"))
@@ -530,7 +532,7 @@ def test_a_protocol_run_with_its_seeds(tmp_path, monkeypatch, capsys):
     # Children run a frozen copy inside the runs folder. They are named after the task, not after the copy.
     assert {run["facts"][0]["value"] for run in found["runs"]} == {"task/task_manifest.json"}
     child = next(run for run in children if run["state"] == "failed")
-    assert child["attention"] == "The run failed. A protocol run never repeats a seed. Open its report for the output."
+    assert child["attention"] == "The run failed. A protocol run never repeats a seed. What it printed is in execution_result.json, in the folder of its last attempt."
     assert check_commands(child, folder, monkeypatch, capsys) == ["Show this run", "Show its protocol run"]
     assert ident in child["commands"][1]["command"]
     assert refused("resume", child, folder, monkeypatch, capsys)
@@ -704,7 +706,8 @@ def test_the_table_fits_80_columns_with_long_and_wide_names(tmp_path, capsys):
     assert all(ident in rows for ident in ids)          # Whole IDs: every other command needs them.
     assert rows[ids[0]].endswith("..., seed 12345") and rows[ids[2]].endswith("  fit, seed 12345")
     waiting = out.split("Needs attention")[1]
-    assert f"\n{ids[1]}  failed\n  The run failed. Open its report for the output.\n  Try again:\n  paper2bench resume --run {ids[1]} --runs-dir " in waiting
+    assert (f"{ids[1]} failed The run failed. What it printed is in execution_result.json, in the folder of its last attempt. "
+            f"Try again: paper2bench resume --run {ids[1]} --runs-dir ") in " ".join(waiting.split())
     assert max(len(line) for line in waiting.splitlines() if "paper2bench" not in line) <= 80
 
 

@@ -107,6 +107,13 @@ def test_formulas_with_single_backslashes_keep_their_letters():
     assert extract_json_from_response(reply)["problem_tree"]["node"] == 'Is $\\mathcal{O}(\\beta n)$ reached for $\\theta$, $\\nu$ and "$\\rho$"?\nYes'
 
 
+@pytest.mark.parametrize("written, meant", [
+    (r"Solve for\nu = f(x)", "Solve for\nu = f(x)"), (r"a\tan example\neg, this", "a\tan example\neg, this"), (r"3\times3 and \\theta", "3\\times3 and \\theta"),
+    (r"C:\\new \u00e9 \/ \"x\"", 'C:\\new \u00e9 / "x"'), (r"\nabla f \tilde{x}", "\\nabla f \\tilde{x}")])
+def test_real_escapes_in_a_reply_keep_their_meaning(written, meant):
+    assert extract_json_from_response('{"problem_tree": {"node": "' + written + '"}}')["problem_tree"]["node"] == meant
+
+
 @pytest.mark.parametrize("reply", ["", "I cannot read this paper.", '{"problem_tree": {"node": "a"', "[1, 2]", "```json\n[1, 2]\n```", "null"])
 def test_a_reply_without_a_whole_tree_is_refused(reply):
     with pytest.raises(ValueError):

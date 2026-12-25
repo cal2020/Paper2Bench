@@ -129,13 +129,15 @@ Strictly output the tree in the following JSON format:
 
 # A formula copied into JSON without doubling its backslashes: the parser refuses \mathcal,
 # and \beta or \theta silently become a control character and some letters.
+# "\nu" can also be a new line that starts with u, so short ones count only where a formula could be.
 _BARE_BACKSLASH = re.compile(
-    r"(?<!\\)((?:\\\\)*)\\(?=[bfr][A-Za-z]|n(?:u|abla|eq|eg|ot|otin|onumber)(?![a-z])"
-    r"|t(?:heta|au|imes|ext\w*|ilde|o|op|riangle|frac|an|anh)(?![a-z])|u(?![0-9A-Fa-f]{4})|[^\"\\/bfnrtu])")
+    r"(?<!\\)((?:\\\\)*)\\(?=[bfr][A-Za-z]|n(?:abla|otin|onumber)(?![a-z])|t(?:heta|au|imes|ext\w*|ilde|riangle|frac|anh)(?![a-z])"
+    r"|u(?![0-9A-Fa-f]{4})|[^\"\\/bfnrtu])"
+    r"|(?<=[$ {(_^=,+*/|&\[-])\\(?=n(?:u|eq|eg|ot)(?![a-z])|t(?:o|op|an)(?![a-z]))")
 
 
 def bare_backslashes_doubled(text: str) -> str:
-    return _BARE_BACKSLASH.sub(r"\1\\\\", text)
+    return _BARE_BACKSLASH.sub(lambda match: (match.group(1) or "") + r"\\", text)
 
 
 def without_reasoning(text: str) -> str:

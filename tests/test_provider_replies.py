@@ -170,16 +170,15 @@ def test_a_connection_lost_after_sending_still_counts_as_possibly_billed():
 def test_a_server_that_never_accepts_does_not_use_up_a_long_limit(monkeypatch):
     from paper2bench.providers import http
     monkeypatch.setattr(http, "_CONNECT_SECONDS", 0.3)
-    with contextlib.ExitStack() as cleanup:
-        full = cleanup.enter_context(socket.create_server(("127.0.0.1", 0), backlog=0))
-        for _ in range(4):  # Fill the queue, so the next connection waits.
-            waiting = cleanup.enter_context(socket.socket())
-            waiting.setblocking(False)
-            waiting.connect_ex(full.getsockname())
-        started = time.monotonic()
-        with runtime_scope(_budgeted(f"http://127.0.0.1:{full.getsockname()[1]}", timeout_seconds=30)), pytest.raises(ProviderError) as caught:
-            chat("ignored", QUESTION, max_tokens=10)
-        assert time.monotonic() - started < 5
+
+    def wait(self, address):
+        time.sleep(self.gettimeout())
+        raise TimeoutError("timed out")
+    monkeypatch.setattr(socket.socket, "connect", wait)
+    started = time.monotonic()
+    with runtime_scope(_budgeted("http://127.0.0.1:9", timeout_seconds=30)), pytest.raises(ProviderError) as caught:
+        chat("ignored", QUESTION, max_tokens=10)
+    assert time.monotonic() - started < 5
     assert caught.value.code == "unavailable_model" and not caught.value.outcome_unknown
 
 

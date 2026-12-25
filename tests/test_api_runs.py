@@ -74,6 +74,8 @@ def author(monkeypatch, tmp_path):
     {"verify": True, "eval_mode": "judge", "executor": Executor()},
     {"verify": True, "execution_options": {"timeout": 60}, "executor": Executor()},
     {"verify": True, "execution_options": {"timeout_seconds": 7200}, "executor": Executor()},
+    # Less memory than the default workspace needs.
+    {"verify": True, "execution_options": {"memory_bytes": 33554432}, "executor": Executor()},
     # The profile chooses the models, so this one would never be used.
     {"runtime_config": PROFILE, "model": "another-model"},
     # Nothing in this profile can act as the agent, the reference or the judge.

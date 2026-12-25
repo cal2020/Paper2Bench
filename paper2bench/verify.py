@@ -235,6 +235,7 @@ def _observed(text: str) -> str:
 def admit_execution_options(execution_options: Optional[dict]) -> dict:
     """Check the caller's worker limits against the operator's and fill in defaults."""
     from .execution_policy import admit_limits
+    from .executors import ExecutionRequest
 
     options = dict(execution_options or {})
     allowed = {"timeout_seconds", "memory_bytes", "cpus", "pids_limit",
@@ -252,6 +253,7 @@ def admit_execution_options(execution_options: Optional[dict]) -> dict:
     # Caller/candidate options cannot enlarge controller-owned resource ceilings.
     options = admit_limits(options)
     options["max_files"] = max_files
+    ExecutionRequest(code="pass", workspace=Path("."), **options)  # Refuses limits that do not fit together.
     return options
 
 

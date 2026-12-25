@@ -267,6 +267,8 @@ def extract_yaml_from_pdf(
     cleaned = cleaned.strip()
 
     cleaned = _quote_unparseable_top_level_scalars(cleaned)
+    cleaned = _keep_given_values(cleaned, {
+        "task_id": task_id, "paper_type": paper_type, "research_question": research_question})
 
     if validate_hf_loaders:
         cleaned = _validate_hf_loaders(cleaned)
@@ -303,6 +305,22 @@ def _quote_unparseable_top_level_scalars(yaml_text: str) -> str:
         return candidate
     except _yaml.YAMLError:
         return yaml_text
+
+
+def _keep_given_values(yaml_text: str, given: dict) -> str:
+    """Put back the values the caller gave, which the model only has to repeat.
+
+    The question is printed in the public instruction and the paper type picks
+    its template, so a reworded copy could show the agent a result of the paper
+    or give it the wrong kind of task. A faithful reply is returned unchanged.
+    """
+    try:
+        config = yaml.safe_load(yaml_text)
+    except yaml.YAMLError:
+        return yaml_text
+    if not isinstance(config, dict) or all(config.get(key) == value for key, value in given.items()):
+        return yaml_text
+    return yaml.safe_dump({**given, **config, **given}, sort_keys=False, allow_unicode=True)
 
 
 # ---------------------------------------------------------------------------

@@ -213,7 +213,8 @@ def test_keys_and_buttons_move_through_the_findings(show):
 
 def test_a_link_opens_its_finding(show):
     page = show(review(), fragment="#F3")
-    assert page.locator(".finding.open").get_attribute("id") == "F3" and page.evaluate("document.activeElement.getAttribute('href')") == "#F3"
+    assert page.locator(".finding.open").get_attribute("id") == "F3"
+    page.locator("#F3 a:focus").wait_for()
     page.reload()
     assert page.locator(".finding.open").get_attribute("id") == "F3"
     page.evaluate("location.hash = '#F4'")              # The second finding of a shared card opens that card.
@@ -249,7 +250,7 @@ def test_copies_open_findings_as_markdown(show):
     page.locator("#F3 a").click()
     page.get_by_role("button", name="Fixed").click()
     page.locator("#copy").click()
-    page.wait_for_function("window.copied")
+    sync_api.expect(page.locator("#copy")).to_have_text("Copied 4 findings")
     text = page.evaluate("window.copied")
     assert "### F1, F4: Different value" in text and "F3" not in text
     assert "- Draft (Plan, line 2): `- Keep a sketch with 8 hash functions. Halve it after every 10 million requests.`" in text
@@ -311,7 +312,7 @@ def test_on_a_phone_both_texts_open_and_close_at_the_same_spot(show):
             page.go_back(wait_until="commit")
         else:
             page.keyboard.press("Escape")
-        page.wait_for_function("!document.getElementById('sheet').open")
+        page.locator("#sheet").wait_for(state="hidden")
         page.wait_for_timeout(100)
         assert page.evaluate("scrollY") == height and page.evaluate("document.activeElement.textContent") == "Page 2"
 
@@ -348,10 +349,10 @@ def test_large_reviews_build_only_what_is_shown(show):
 def test_paper_copy_opens_everything(show):
     page = show(review())
     page.emulate_media(media="print")
-    page.wait_for_function("document.querySelectorAll('.detail').length === 5")
+    sync_api.expect(page.locator(".detail")).to_have_count(5)
     assert page.locator("#F3 h3").is_visible() and page.locator("#F3 .print-only").first.is_visible() and page.locator("details:not([open])").count() == 0
     page.emulate_media(media="screen")
-    page.wait_for_function("document.querySelectorAll('.detail').length === 1")
+    sync_api.expect(page.locator(".detail")).to_have_count(1)
 
 
 CONTRAST = """(selectors) => {

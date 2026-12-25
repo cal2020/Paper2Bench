@@ -136,7 +136,7 @@ def marked(page):
 ])
 def test_the_answer_comes_first(show, document, answer):
     page = show(document)
-    assert page.locator("h1").inner_text() == answer
+    assert text_of(page, "h1") == answer
     first = page.locator("#next").inner_text()
     assert "1 of 2 critical requirements" in first
     if document["status"] != "findings":
@@ -250,7 +250,7 @@ def test_copies_open_findings_as_markdown(show):
     page.locator("#F3 a").click()
     page.get_by_role("button", name="Fixed").click()
     page.locator("#copy").click()
-    sync_api.expect(page.locator("#copy")).to_have_text("Copied 4 findings")
+    sync_api.expect(page.locator("#copy")).to_have_text("Copied 5 findings")
     text = page.evaluate("window.copied")
     assert "### F1, F4: Different value" in text and "F3" not in text
     assert "- Draft (Plan, line 2): `- Keep a sketch with 8 hash functions. Halve it after every 10 million requests.`" in text

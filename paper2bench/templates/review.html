@@ -17,6 +17,7 @@
 .bar button { flex: none; font-size: 0.875rem; }
 .subject { max-width: 44rem; padding-top: 0.6rem; color: var(--muted); } .subject b, .subject span { display: block; } .subject b { color: var(--fg); font-weight: 600; }
 #answer { max-width: 24ch; margin-top: 1.5rem; font-size: clamp(1.875rem, 1.3rem + 2.5vw, 3.125rem); line-height: 1.12; }
+#answer span { display: block; }
 #next { max-width: 40rem; margin-top: 0.9rem; }
 .work { padding-bottom: 4rem; }
 #findings { margin-top: 1.75rem; }
@@ -734,9 +735,10 @@ bdi { unicode-bidi: isolate; }
       say(`Copied ${plural(items.length, 'finding', 'findings')}.`);
       setTimeout(paintCopy, 3000);
     } catch (error) {
-      byId('paste-text').value = text;
+      const box = byId('paste-text');
+      box.value = text;
       byId('paste').showModal();
-      byId('paste-text').focus(); byId('paste-text').select();
+      box.focus(); box.setSelectionRange(0, text.length); box.scrollTop = 0;
     }
   }
 
@@ -832,7 +834,9 @@ bdi { unicode-bidi: isolate; }
   const readButton = () => h('div', { class: 'phone-only' }, h('button', { type: 'button', click: (event) => openPlace({ artifact: 'plan', line: null, entries: [], draftSays: '', paperSays: '' }, 'draft', event.currentTarget) }, 'Read the draft next to the paper'));
   const [sentence, ...following] = answer();
   byId('subject').append(h('bdi', null, inline(review.title || review.task_id)));
-  byId('answer').textContent = sentence; byId('next').textContent = following.filter(Boolean).join(' ');
+  const parts = sentence.split('. ');                                 // Each sentence of the answer on its own line.
+  byId('answer').replaceChildren(...parts.flatMap((part, index) => (index < parts.length - 1 ? [h('span', null, `${part}.`), ' '] : [h('span', null, part)])));
+  byId('next').textContent = following.filter(Boolean).join(' ');
   const main = byId('findings'), supported = list(review.support), traced = supported.filter((item) => list(item.evidence).length).length;
   if (findings.length) {
     const button = (name, label, count) => h('button', { type: 'button', 'data-filter': name, 'aria-pressed': String(name === 'all'), click: () => setFilter(name) }, `${label} `, h('b', null, String(count)));

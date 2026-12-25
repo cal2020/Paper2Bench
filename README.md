@@ -356,8 +356,8 @@ with 70 planted mistakes and 15 correct plans:
   has not been tried on new papers yet.
 
 An **error** blocks the task. Only kinds of finding that were right at least nine times out of ten on new
-papers may raise one. A **warning** means that this kind of finding has been wrong too often to block:
-compare the draft with the paper and decide. The report says how often each kind was right, and
+papers may raise one. A **warning** means that this kind of finding has been wrong too often, or has come
+up too rarely, to block: compare the draft with the paper and decide. The report says how often each kind was right, and
 `check-draft` exits 1 while any is left. No finding does not mean that the draft is right.
 
 On 20 earlier papers it flagged 191 of 253 mistakes. That looked better because those papers came from the

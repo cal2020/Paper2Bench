@@ -149,7 +149,8 @@ given requirement list.
 A kind of finding raises an error only if it was right at least nine times out of ten on
 unseen papers, and on at least three of them (`TRACK_RECORD` in `paper2bench/grounding.py`,
 counted from six recorded rounds). Any other kind raises a warning: it has been wrong too
-often to block, so a person compares the draft with the paper and decides. A report is `findings` (at least one error), `inconclusive`
+often, or has come up too rarely, to block, so a person compares the draft with the paper
+and decides. A report is `findings` (at least one error), `inconclusive`
 (partial extraction or no critical requirement), `warnings` (only warnings) or `clean`
 (neither). The task is `blocked` while errors remain and `needs_review` otherwise.
 `stopped_because` says why repairs ended, for example

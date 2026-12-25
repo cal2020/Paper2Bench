@@ -26,8 +26,8 @@ to 5 it flagged 191 of 253 mistakes. Those papers and plans use words that the c
 Do not use them to judge how it does on a new paper.
 
 - **An error** blocks the draft. Fix it first.
-- **A warning** means that this kind of finding has been wrong too often to block. Compare the draft with
-  the paper and decide. The report says how often the same kind was right.
+- **A warning** means that this kind of finding has been wrong too often, or has come up too rarely, to
+  block. Compare the draft with the paper and decide. The report says how often the same kind was right.
 - **No finding** does not mean that the draft is right. In round 6, 32 of 70 mistakes raised nothing.
 
 After round 6 two things changed, and **the present version has not been tried on new papers**. The round

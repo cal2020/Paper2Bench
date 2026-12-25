@@ -1,4 +1,5 @@
 """Docker jobs through a scripted command-line client. No Docker engine is used."""
+import subprocess
 import sys
 import threading
 import time
@@ -28,10 +29,19 @@ elif args[:2] == ["image", "inspect"]:
     print("sha256:" + "a" * 64)
 elif args[0] == "create":
     # The engine works in its own process: it finishes even if this client is killed.
-    engine = "import pathlib, sys, time; time.sleep(float(sys.argv[2])); pathlib.Path(sys.argv[1]).mkdir(parents=True)"
+    engine = """if True:
+        import pathlib, sys, time
+        state, target = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+        (state / "engine_started").touch()
+        for _ in range(3000):
+            if not (state / "engine_is_slow").exists():
+                break
+            time.sleep(0.01)
+        target.mkdir(parents=True)
+    """
     target = STATE / args[args.index("--name") + 1] / "workspace"
-    subprocess.Popen([sys.executable, "-c", engine, str(target), str(setting("create_seconds"))],
-                     start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
+    subprocess.Popen([sys.executable, "-c", engine, str(STATE), str(target)], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
     print("c" * 64)
 elif args[0] == "start":
     print(args[-1])
@@ -95,9 +105,7 @@ def test_cancel_is_confirmed_when_two_removals_of_one_container_overlap(client, 
     job = threading.Thread(target=lambda: outcome.update(result=executor.execute(
         ExecutionRequest(code, workspace(tmp_path)))))
     job.start()
-    deadline = time.monotonic() + 20
-    while not list(client.parent.glob("state/p2b-*/workspace/started")) and time.monotonic() < deadline:
-        time.sleep(0.02)
+    wait_for(lambda: list(client.parent.glob("state/p2b-*/workspace/started")))
     assert executor.cancel()
     job.join(timeout=20)
     result = outcome["result"]
@@ -107,35 +115,55 @@ def test_cancel_is_confirmed_when_two_removals_of_one_container_overlap(client, 
 
 
 @pytest.fixture
-def impatient_create(monkeypatch):
-    """Stop waiting for ``docker create`` after 0.3 s, long before the fixture engine is done."""
+def unanswered_create(client, monkeypatch):
+    """Stop waiting for ``docker create`` as soon as the fixture engine works on it."""
     import paper2bench.executors.docker as module
-    original = module._command
+    original, state, calls = module._command, client.parent / "state", []
+    (state / "engine_is_slow").touch()
 
     def command(args, **options):
-        if args[1] == "create":
-            options["timeout"] = 0.3
-        return original(args, **options)
+        calls.append(args[1])
+        if args[1] != "create":
+            return original(args, **options)
+        process = subprocess.Popen(args, stdout=subprocess.DEVNULL, start_new_session=True)
+        wait_for(lambda: (state / "engine_started").exists())
+        process.kill()
+        return module._CommandResult(process.wait(), timed_out=True)
     monkeypatch.setattr(module, "_command", command)
+    return calls
 
 
-def test_container_that_appears_after_an_unanswered_create_is_removed(client, tmp_path, impatient_create):
-    (client.parent / "state/create_seconds").write_text("1")
-    result = DockerExecutor(binary=str(client)).execute(ExecutionRequest("pass", workspace(tmp_path)))
+def wait_for(condition):
+    deadline = time.monotonic() + 25
+    while not condition():
+        assert time.monotonic() < deadline, "the fixture did not get ready"
+        time.sleep(0.01)
+
+
+def test_container_that_appears_after_an_unanswered_create_is_removed(client, tmp_path, unanswered_create):
+    executor = DockerExecutor(binary=str(client))
+    executor._removal_wait_seconds = 25
+
+    def finish_after_a_failed_removal():
+        wait_for(lambda: unanswered_create.count("rm") >= 2)
+        (client.parent / "state/engine_is_slow").unlink()
+    engine = threading.Thread(target=finish_after_a_failed_removal)
+    engine.start()
+    result = executor.execute(ExecutionRequest("pass", workspace(tmp_path)))
+    engine.join()
     assert result.status == "execution_error" and result.evidence["cleanup_confirmed"], result.to_dict()
-    time.sleep(1.2)
     assert containers(client) == []
 
 
-def test_unanswered_create_is_not_reported_as_cleaned_up(client, tmp_path, impatient_create):
+def test_unanswered_create_is_not_reported_as_cleaned_up(client, tmp_path, unanswered_create):
     """"No such container" is no proof while the engine may still be creating it."""
-    (client.parent / "state/create_seconds").write_text("2")
     executor = DockerExecutor(binary=str(client))
-    executor._removal_wait_seconds = 0.2
+    executor._removal_wait_seconds = 0
     result = executor.execute(ExecutionRequest("pass", workspace(tmp_path)))
     assert result.status == "execution_error" and not result.evidence["cleanup_confirmed"], result.to_dict()
     assert result.evidence["termination_status"] == "unknown"
-    time.sleep(2.2)
+    (client.parent / "state/engine_is_slow").unlink()
+    wait_for(lambda: containers(client))
     assert containers(client) == [result.evidence["container_name"]]
     assert executor.reconcile(result.evidence["container_name"], terminate=True)["cleanup_confirmed"]
 

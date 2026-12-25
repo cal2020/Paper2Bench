@@ -1,0 +1,103 @@
+id: fraud
+synthetic: true
+research_question: "Does reweighting rare fraud cases beat undersampling for a gradient-boosted classifier?"
+source: |
+  --- Page 1 ---
+  Rare Events and Reweighting in Card Fraud
+
+  Summary
+  Fraud labels are rare. We compare two remedies for gradient-boosted trees.
+
+  1. Data
+  We use 284,807 card transactions from two days, of which 492 are fraudulent. Features are 28
+  anonymized components plus the amount, which we log-transform. The time stamp is not used as a
+  feature. Transactions are ordered in time; the first 70% form the training set, the next 10% the
+  validation set and the last 20% the test set.
+
+  2. Models
+  Every model is a gradient-boosted ensemble of 400 trees with maximum depth 6 and learning rate
+  0.05. The reweighted model multiplies the loss of fraudulent cases by the ratio of legitimate to
+  fraudulent training cases. The undersampled model keeps all fraud cases and 10 legitimate cases
+  for each of them. Undersampling is applied to the training set only.
+  --- Page 2 ---
+  3. Evaluation
+  Our main metric is the area under the precision-recall curve (AUPRC). We also report recall when
+  precision is fixed at 0.9. The decision threshold is chosen on the validation set. We train each
+  model with 10 random seeds and report the mean and the standard deviation.
+
+  4. Results
+  Reweighting reaches an AUPRC of 0.847, undersampling 0.789 and no correction 0.811 (Table 2).
+  Table 1 summarizes the data. Figure 1 shows the curves.
+
+  5. Limits
+  The transactions come from one issuer, so other populations may differ.
+requirements:
+  - {id: data, kind: dataset, critical: true, text: "Use 284,807 card transactions of which 492 are fraudulent", quote: "We use 284,807 card transactions from two days, of which 492 are fraudulent."}
+  - {id: amount, kind: method, critical: true, text: "Log-transform the amount", quote: "plus the amount, which we log-transform"}
+  - {id: no-time, kind: constraint, critical: true, text: "Do not use the time stamp as a feature", quote: "The time stamp is not used as a\nfeature."}
+  - {id: split, kind: dataset, critical: true, text: "Split by time: the first 70% for training, the next 10% for validation and the last 20% for testing", quote: "the first 70% form the training set, the next 10% the\nvalidation set and the last 20% the test set"}
+  - {id: trees, kind: hyperparameter, critical: true, text: "Use 400 trees with maximum depth 6 and learning rate 0.05", quote: "400 trees with maximum depth 6 and learning rate\n0.05"}
+  - {id: weighting, kind: method, critical: true, text: "Multiply the loss of fraudulent cases by the ratio of legitimate to fraudulent training cases", quote: "multiplies the loss of fraudulent cases by the ratio of legitimate to\nfraudulent training cases"}
+  - {id: undersampling, kind: method, critical: true, text: "Undersampling keeps all fraud cases and 10 legitimate cases for each of them", quote: "keeps all fraud cases and 10 legitimate cases\nfor each of them"}
+  - {id: train-only, kind: constraint, critical: true, text: "Apply undersampling to the training set only", quote: "Undersampling is applied to the training set only."}
+  - {id: auprc, kind: metric, critical: true, text: "The main metric is the area under the precision-recall curve", quote: "Our main metric is the area under the precision-recall curve (AUPRC)."}
+  - {id: threshold, kind: method, critical: true, text: "Choose the decision threshold on the validation set", quote: "The decision threshold is chosen on the validation set."}
+  - {id: seeds, kind: hyperparameter, critical: true, text: "Train each model with 10 random seeds and report the mean and standard deviation", quote: "We train each\nmodel with 10 random seeds and report the mean and the standard deviation."}
+  - {id: outcome, kind: result, critical: true, text: "Reweighting reaches an AUPRC of 0.847 and undersampling 0.789", quote: "Reweighting reaches an AUPRC of 0.847, undersampling 0.789"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: fraud
+      paper_type: empirical_study
+      research_question: "Does reweighting rare fraud cases beat undersampling for a gradient-boosted classifier?"
+      study_type: classifier comparison
+      data_sources:
+        - name: Card transactions
+          source: unknown
+          description: Anonymized card transactions with a fraud label.
+      analytical_tools: [gradient-boosted trees]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Prepare the data**
+         - Load the 284,807 transactions (492 fraudulent). Use the 28 anonymized components and the log-transformed amount as features.
+         - Do not use the time stamp as a feature.
+         - Split in time order: first 70% training, next 10% validation, last 20% test.
+
+      2. **Train three gradient-boosted models**
+         - Shared settings: 400 trees, maximum depth 6, learning rate 0.05.
+         - *No correction*: plain loss.
+         - *Reweighted*: multiply the loss of fraudulent cases by the ratio of legitimate to fraudulent cases in the training set.
+         - *Undersampled*: keep every fraud case plus 10 legitimate cases per fraud case. Apply this to the training set only.
+         - Repeat with 10 random seeds.
+
+      ## Evaluation Details
+
+      - Main metric: area under the precision-recall curve (AUPRC).
+      - Secondary: recall at a fixed precision of 0.9.
+      - Choose the decision threshold on the validation set.
+      - Report the mean and standard deviation over seeds (Table 2).
+  - name: faithful-compact
+    config: *config
+    plan: |
+      ## Experimental Design
+      Data: 284807 card transactions, 492 of them fraud. Features are the 28 anonymized components and log(amount); leave out the time stamp. Chronological split, 70/10/20 for training, validation and test.
+
+      All models are gradient-boosted ensembles (400 trees, max depth 6, learning rate 0.05). Compare (i) no correction, (ii) reweighting, where the loss on fraud cases is scaled by the number of legitimate training cases divided by the number of fraudulent ones, and (iii) undersampling to 10 legitimate cases per fraud case, keeping all fraud cases. Undersample the training set only, never validation or test.
+
+      ## Evaluation Details
+      Use AUPRC as the main metric and recall at 0.9 precision as a secondary one. Pick the decision threshold using the validation set. Train with 10 different random seeds; give mean and standard deviation.
+defects:
+  - {id: random-split, type: altered_method, about: split, replace: {plan: [["Split in time order: first 70% training, next 10% validation, last 20% test.", "Split at random: 70% training, 10% validation, 20% test."]]}}
+  - {id: uses-time, type: reversed_meaning, about: no-time, replace: {plan: [["   - Do not use the time stamp as a feature.", "   - Use the time stamp as an extra feature."]]}}
+  - {id: wrong-depth, type: conflicting_value, about: trees, replace: {plan: [["maximum depth 6", "maximum depth 12"]]}}
+  - {id: wrong-rate, type: conflicting_value, about: trees, replace: {plan: [["learning rate 0.05", "learning rate 0.1"]]}}
+  - {id: inverted-ratio, type: reversed_meaning, about: weighting, replace: {plan: [["by the ratio of legitimate to fraudulent cases", "by the ratio of fraudulent to legitimate cases"]]}}
+  - {id: undersample-everything, type: altered_method, about: train-only, replace: {plan: [["Apply this to the training set only.", "Apply this to the training, validation and test sets."]]}}
+  - {id: roc-metric, type: altered_metric, about: auprc, replace: {plan: [["- Main metric: area under the precision-recall curve (AUPRC).", "- Main metric: accuracy on the test set."]]}}
+  - {id: test-threshold, type: altered_method, about: threshold, replace: {plan: [["Choose the decision threshold on the validation set.", "Choose the decision threshold on the test set."]]}}
+  - {id: raw-amount, type: omitted, about: amount, replace: {plan: [["the log-transformed amount", "the amount"]]}}
+  - {id: fewer-seeds, type: conflicting_value, about: seeds, replace: {plan: [["Repeat with 10 random seeds.", "Repeat with 3 random seeds."]]}}
+  - {id: invented-oversampling, type: fabricated_name, replace: {plan: [["   - *No correction*: plain loss.", "   - *No correction*: plain loss.\n   - *SMOTE*: oversample fraud cases synthetically."]]}}
+  - {id: leaked-auprc, type: leaked_result, about: outcome, replace: {config: [["data_sources.0.description", "Anonymized card transactions. Reweighting reaches an AUPRC of 0.847 and undersampling 0.789."]]}}

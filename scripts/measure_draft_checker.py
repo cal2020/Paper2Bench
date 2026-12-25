@@ -36,7 +36,9 @@ def load_case(path):
     visible = [(span["id"], 0, span["end"] - span["start"]) for span in index["spans"]]
     requirements = []
     for item in case["requirements"]:
-        citations, _ = locate_quote(index, item["quote"], visible)
+        citations = []
+        for quote in filter(None, (item["quote"], item.get("also"))):
+            citations.extend(locate_quote(index, quote, visible)[0])
         requirements.append({"id": item["id"], "kind": item["kind"], "text": item["text"], "status": item.get("status", "stated"),
                              "critical": item["critical"], "reason": item.get("reason", ""), "evidence": citations})
     return case, index, requirements

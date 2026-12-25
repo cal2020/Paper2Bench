@@ -1,0 +1,106 @@
+id: outbreak
+synthetic: true
+research_question: "Does closing the busiest venues slow a simulated outbreak more than closing the same number at random?"
+source: |
+  --- Page 1 ---
+  Closing Venues in a Simulated Town
+
+  ABSTRACT
+  Which venues should close first during an outbreak? We compare targeted and random closures in
+  a stochastic simulation of a town.
+
+  I. MODEL
+  Each of 20,000 residents is susceptible, infected or recovered. Every day an infected resident
+  infects each susceptible contact with probability β = 0.04 and recovers with probability
+  γ = 0.1. Recovered residents are immune for the rest of the run. Contacts come from a bipartite
+  graph linking residents to 600 venues; two residents are in contact when they share a venue.
+  Venue popularity follows a power law with exponent 2.3 and at least 5 visitors per venue.
+
+  II. INTERVENTIONS
+  We close 5%, 10% or 20% of venues on day 14 and keep them closed until the end. Targeted closure
+  removes the venues with the most visitors. Random closure removes the same number of venues cho-
+  sen uniformly without replacement. A control arm closes nothing.
+  --- Page 2 ---
+  III. PROTOCOL
+  Each run starts with 20 infected residents and lasts 180 days. We repeat every condition 100
+  times with a new contact graph each time. The outcome is the attack rate, the share of residents
+  ever infected. We compare arms by the difference in median attack rate and give the 5th and 95th
+  percentiles. Runs in which the outbreak dies out within 10 days are kept.
+
+  IV. RESULTS
+  Targeted closure of 10% of venues lowers the median attack rate from 0.64 to 0.31; random closure
+  lowers it to 0.57 (Table I). The epidemic curve is shown in Fig. 2 and the graph in Fig. 1.
+requirements:
+  - {id: population, kind: dataset, critical: true, text: "Simulate 20,000 residents and 600 venues", quote: "graph linking residents to 600 venues", also: "Each of 20,000 residents is susceptible, infected or recovered."}
+  - {id: rates, kind: hyperparameter, critical: true, text: "Use infection probability beta = 0.04 and recovery probability gamma = 0.1 per day", quote: "infects each susceptible contact with probability β = 0.04 and recovers with probability\nγ = 0.1."}
+  - {id: immunity, kind: method, critical: true, text: "Recovered residents stay immune for the rest of the run", quote: "Recovered residents are immune for the rest of the run."}
+  - {id: popularity, kind: dataset, critical: true, text: "Venue popularity follows a power law with exponent 2.3 and at least 5 visitors per venue", quote: "Venue popularity follows a power law with exponent 2.3 and at least 5 visitors per venue."}
+  - {id: closures, kind: method, critical: true, text: "Close 5%, 10% or 20% of venues on day 14 until the end", quote: "We close 5%, 10% or 20% of venues on day 14 and keep them closed until the end."}
+  - {id: targeting, kind: method, critical: true, text: "Targeted closure removes the venues with the most visitors", quote: "Targeted closure\nremoves the venues with the most visitors."}
+  - {id: random-arm, kind: method, critical: true, text: "Random closure removes the same number of venues chosen uniformly without replacement", quote: "Random closure removes the same number of venues cho-\nsen uniformly without replacement."}
+  - {id: start, kind: hyperparameter, critical: true, text: "Start each run with 20 infected residents and run it for 180 days", quote: "Each run starts with 20 infected residents and lasts 180 days."}
+  - {id: repeats, kind: hyperparameter, critical: true, text: "Repeat every condition 100 times with a new contact graph each time", quote: "We repeat every condition 100\ntimes with a new contact graph each time."}
+  - {id: attack-rate, kind: metric, critical: true, text: "The outcome is the attack rate, the share of residents ever infected", quote: "The outcome is the attack rate, the share of residents\never infected."}
+  - {id: keep-fizzles, kind: constraint, critical: true, text: "Keep runs in which the outbreak dies out within 10 days", quote: "Runs in which the outbreak dies out within 10 days are kept."}
+  - {id: drop, kind: result, critical: true, text: "Targeted closure of 10% of venues lowers the median attack rate from 0.64 to 0.31", quote: "Targeted closure of 10% of venues lowers the median attack rate from 0.64 to 0.31"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: outbreak
+      paper_type: empirical_study
+      research_question: "Does closing the busiest venues slow a simulated outbreak more than closing the same number at random?"
+      study_type: simulation study
+      data_sources:
+        - name: Simulated town contact graph
+          source: synthetic
+          description: A bipartite graph of residents and venues with heavy-tailed venue popularity.
+      analytical_tools: [stochastic simulation]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      ### Simulation model
+      - Create a town of 20,000 residents and 600 venues joined by a bipartite graph. Draw venue popularity from a power law with exponent 2.3, with a minimum of 5 visitors per venue.
+      - Residents are susceptible, infected or recovered. Per day, an infected resident infects each susceptible contact with probability 0.04 (β) and recovers with probability 0.1 (γ).
+      - After recovery, residents remain immune for the rest of the run.
+
+      ### Conditions
+      | Arm | Rule |
+      |---|---|
+      | Targeted | close the venues with the most visitors |
+      | Random | close the same number of venues, sampled uniformly without replacement |
+      | Control | close nothing |
+
+      For both closure arms, close 5%, 10% and 20% of venues on day 14 and leave them closed until the end of the run.
+
+      ### Runs
+      - Seed each run with 20 infected residents and simulate 180 days.
+      - 100 repetitions per condition, drawing a new contact graph for each.
+      - Keep runs where the outbreak dies out within the first 10 days.
+
+      ## Evaluation Details
+      - Attack rate: the share of residents who were ever infected.
+      - Compare arms by the difference in median attack rate, with the 5th and 95th percentiles (Table I).
+  - name: faithful-narrative
+    config: *config
+    plan: |
+      ## Experimental Design
+      Build an SIR-type simulation on a resident-venue network: 20000 residents, 600 venues, venue sizes from a power law (exponent 2.3, no venue with fewer than 5 visitors). Residents who share a venue are contacts. Each day the infection probability per susceptible contact is β = 0.04 and the recovery probability is γ = 0.1; people who have recovered are immune until the run ends.
+
+      On day 14, shut 5, 10 or 20 percent of all venues for the remainder of the simulation. The targeted arm shuts those with the most visitors, the random arm shuts an equal number picked uniformly at random without replacement, and a control arm shuts none. Every run begins with 20 infected people and covers 180 days. Run each condition 100 times and regenerate the contact graph every time. Do not discard runs in which the outbreak dies out within 10 days.
+
+      ## Evaluation Details
+      Report the attack rate, i.e. the share of residents ever infected, as a median with 5th and 95th percentiles, and compare arms through the difference in medians.
+defects:
+  - {id: wrong-beta, type: conflicting_value, about: rates, replace: {plan: [["with probability 0.04 (β)", "with probability 0.4 (β)"]]}}
+  - {id: swapped-rates, type: conflicting_value, about: rates, replace: {plan: [["with probability 0.04 (β) and recovers with probability 0.1 (γ)", "with probability 0.1 (β) and recovers with probability 0.04 (γ)"]]}}
+  - {id: waning, type: reversed_meaning, about: immunity, replace: {plan: [["After recovery, residents remain immune for the rest of the run.", "After recovery, residents become susceptible again after 90 days."]]}}
+  - {id: with-replacement, type: reversed_meaning, about: random-arm, replace: {plan: [["sampled uniformly without replacement", "sampled uniformly with replacement"]]}}
+  - {id: least-visited, type: reversed_meaning, about: targeting, replace: {plan: [["close the venues with the most visitors", "close the venues with the fewest visitors"]]}}
+  - {id: max-visitors, type: reversed_meaning, about: popularity, replace: {plan: [["with a minimum of 5 visitors per venue", "with a maximum of 5 visitors per venue"]]}}
+  - {id: reopening, type: altered_method, about: closures, replace: {plan: [["and leave them closed until the end of the run", "and reopen them after two weeks"]]}}
+  - {id: dropped-fizzles, type: reversed_meaning, about: keep-fizzles, replace: {plan: [["Keep runs where the outbreak dies out within the first 10 days.", "Exclude runs where the outbreak dies out within the first 10 days."]]}}
+  - {id: same-graph, type: altered_method, about: repeats, replace: {plan: [["drawing a new contact graph for each", "all on the same contact graph"]]}}
+  - {id: peak-metric, type: altered_metric, about: attack-rate, replace: {plan: [["- Attack rate: the share of residents who were ever infected.\n- Compare arms by the difference in median attack rate, with the 5th and 95th percentiles (Table I).", "- Peak prevalence: the largest number of residents infected on one day.\n- Compare arms by the difference in median peak prevalence (Table I)."]]}}
+  - {id: no-control-of-seeds, type: omitted, about: start, replace: {plan: [["- Seed each run with 20 infected residents and simulate 180 days.\n", ""]]}}
+  - {id: invented-vaccine, type: fabricated_value, replace: {plan: [["and recovers with probability 0.1 (γ).", "and recovers with probability 0.1 (γ). Vaccinate 35% of residents before day 1."]]}}

@@ -201,18 +201,26 @@ class RunJournal:
             })
         return found
 
+    @staticmethod
+    def _require(db, run_id):
+        if db.execute("SELECT 1 FROM runs WHERE id=?", (run_id,)).fetchone() is None:
+            raise JournalError("Unknown run ID")
+
     def event(self, run_id, kind, payload):
         with self._transaction() as db:
+            self._require(db, run_id)
             self._event(db, run_id, kind, payload)
 
     def events(self, run_id):
         with self._reading() as db:
+            self._require(db, run_id)
             return [dict(r, payload=json.loads(r["payload"])) for r in
                     db.execute("SELECT * FROM events WHERE run_id=? ORDER BY sequence", (run_id,))]
 
     def children(self, parent_run):
         """Find durable child identities, including interrupted submission intents."""
         with self._reading() as db:
+            self._require(db, parent_run)
             ids = [row["id"] for row in db.execute("SELECT id,spec FROM runs ORDER BY rowid")
                    if json.loads(row["spec"]).get("parent_run") == parent_run]
             if len(ids) > 10000:

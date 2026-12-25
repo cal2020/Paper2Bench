@@ -288,3 +288,15 @@ def test_an_earlier_attempt_cannot_end_a_run_that_succeeded_since(tmp_path):
     with pytest.raises(JournalError, match="not awaiting"):
         journal.confirm_orphan_termination(run, lost, {})
     assert journal.get(run)["state"] == "succeeded"
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_a_mistyped_run_id_is_an_error_and_not_an_empty_answer(tmp_path, read_only):
+    RunJournal(tmp_path).create({"kind": "execution"})
+    journal = RunJournal(tmp_path, read_only=read_only)
+    for call in (journal.get, journal.events, journal.children):
+        with pytest.raises(JournalError, match="Unknown run ID"):
+            call("a" * 32)
+    if not read_only:
+        with pytest.raises(JournalError, match="Unknown run ID"):
+            journal.event("a" * 32, "note", {})

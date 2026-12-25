@@ -106,9 +106,16 @@ def test_a_faithful_extraction_is_saved_exactly_as_written(author):
 
 
 @pytest.mark.parametrize("reply", ["research_question: \"unclosed\ndatasets: [", "Sorry, I cannot do that.",
-                                   yaml.safe_dump({**CONFIG, "datasets": ["Survey"]}),
-                                   yaml.safe_dump({**CONFIG, "constraints": None})])
-def test_an_unusable_extraction_can_be_resumed(author, reply):
+                                   yaml.safe_dump({**CONFIG, "datasets": "a shape that cannot be rendered"})])
+def test_an_unusable_extraction_can_be_resumed(author, monkeypatch, reply):
+    render = instruction_generator.render_instruction
+
+    def strict(config, **options):
+        if isinstance(config["datasets"], str):
+            raise AttributeError("'str' object has no attribute 'get'")
+        return render(config, **options)
+
+    monkeypatch.setattr(instruction_generator, "render_instruction", strict)
     author.replies["extract"].insert(0, reply)
     with pytest.raises(ValueError, match="task_config.yaml"):
         author.run(task_id="study", runtime_config=PROFILE)

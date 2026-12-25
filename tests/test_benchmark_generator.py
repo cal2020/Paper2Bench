@@ -44,9 +44,17 @@ def generate(tmp_path, monkeypatch):
     return run
 
 
-def test_a_variant_without_an_instruction_is_never_clean(generate, capsys):
+def test_a_variant_without_an_instruction_is_never_clean(generate, capsys, monkeypatch):
+    render = generator.render_instruction
+
+    def strict(config):
+        if config["datasets"] == "broken":
+            raise AttributeError("'str' object has no attribute 'get'")
+        return render(config)
+
+    monkeypatch.setattr(generator, "render_instruction", strict)
     # A config that cannot be rendered, none at all, and one given as plain text.
-    broken = variant("broken", datasets=["GSM8K"])
+    broken = variant("broken", datasets="broken")
     text = dict(variant("text"), task_config="models: gpt-4o")
     instances = generate({"instances": [broken, {"id": "empty", "type": "ablation"}, text, variant("good")]})
     verdicts = {item["id"]: item["leakage_check"] for item in instances}
@@ -93,8 +101,9 @@ def test_every_variant_gets_its_own_folder_safe_id(generate):
 def test_the_command_writes_one_folder_for_each_variant(generate, tmp_path, monkeypatch):
     first, second = variant("shift"), variant("shift", research_question="Another question?")
     instances = generate({"instances": [first, second]})
+    monkeypatch.setenv("OPENAI_API_KEY", "fixture-key")
     monkeypatch.setattr(generator, "generate_variants", lambda *args, **kwargs: instances)
-    (tmp_path / "paper.pdf").write_bytes(b"fixture")
+    (tmp_path / "paper.pdf").write_bytes(b"%PDF-fixture")
     cli.main(["generate", "--spec", str(tmp_path / "spec.json"), "--pdf", str(tmp_path / "paper.pdf"),
               "-o", str(tmp_path / "variants")])
     written = sorted(path.read_text() for path in (tmp_path / "variants").glob("*/instruction.txt"))

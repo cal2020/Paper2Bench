@@ -1,0 +1,106 @@
+id: soil-moisture
+synthetic: true
+research_question: "How well does a simple bucket model predict soil moisture from weather data?"
+source: |
+  --- Page 1 ---
+  A Bucket Model for Field-Scale Soil Moisture
+
+  Abstract
+  We test a one-parameter bucket model against probe measurements at farm sites.
+
+  1. Sites and data
+  Soil moisture was measured at 18 sites in Portugal from March 2018 to October 2021 with capacitance
+  probes at a depth of 20 cm. Probes logged every 30 minutes and we averaged the readings to daily
+  values. Days with frost were removed. Rainfall came from gauges at each site.
+  2. Model
+  The bucket holds at most 120 mm of water. Each day rainfall is added and evapotranspiration is
+  subtracted; water above the capacity drains away. Evapotranspiration is computed with the
+  Hargreaves equation and scaled by the relative water content. The drainage coefficient is
+  the only calibrated parameter.
+  --- Page 2 ---
+  3. Calibration and testing
+  The drainage coefficient is calibrated per site on 2018 and 2019 by maximizing the Nash-Sutcliffe
+  efficiency (NSE), and the model is tested on 2020 and 2021. Test years are not used for
+  calibration. The model starts with a half-full bucket on 1 March 2018, and the first 60 days are treated as spin-up.
+  4. Benchmarks
+  We compare with a persistence forecast, which repeats the value of the previous day, and with the mean
+  seasonal cycle of the calibration years.
+  5. Results
+  The median NSE over sites is 0.68 for the bucket model, 0.61 for the seasonal cycle (Table 2). Figure 3 maps
+  the sites; Figures 1 and 2 show the model and an example. Table 1 lists the soils.
+requirements:
+  - {id: probes, kind: dataset, critical: true, text: "Use probe measurements at 18 sites at a depth of 20 cm", quote: "Soil moisture was measured at 18 sites in Portugal from March 2018 to October 2021 with capacitance\nprobes at a depth of 20 cm."}
+  - {id: daily, kind: method, critical: true, text: "Average the 30-minute readings to daily values", quote: "Probes logged every 30 minutes and we averaged the readings to daily\nvalues."}
+  - {id: frost, kind: dataset, critical: true, text: "Remove days with frost", quote: "Days with frost were removed."}
+  - {id: capacity, kind: hyperparameter, critical: true, text: "The bucket holds at most 120 mm of water", quote: "The bucket holds at most 120 mm of water."}
+  - {id: balance, kind: method, critical: true, text: "Each day add rainfall and subtract evapotranspiration; water above the capacity drains away", quote: "Each day rainfall is added and evapotranspiration is\nsubtracted; water above the capacity drains away."}
+  - {id: hargreaves, kind: method, critical: true, text: "Compute evapotranspiration with the Hargreaves equation", quote: "Evapotranspiration is computed with the\nHargreaves equation"}
+  - {id: calibration, kind: method, critical: true, text: "Calibrate the drainage coefficient per site on 2018 and 2019 by maximizing the Nash-Sutcliffe efficiency", quote: "The drainage coefficient is calibrated per site on 2018 and 2019 by maximizing the Nash-Sutcliffe\nefficiency (NSE)"}
+  - {id: testing, kind: constraint, critical: true, text: "Test on 2020 and 2021 and do not use test years for calibration", quote: "the model is tested on 2020 and 2021. Test years are not used for\ncalibration."}
+  - {id: spinup, kind: method, critical: true, text: "Start with a half-full bucket and treat the first 60 days as spin-up", quote: "The model starts with a half-full bucket on 1 March 2018, and the first 60 days are treated as spin-up."}
+  - {id: persistence, kind: method, critical: true, text: "Compare with a persistence forecast that repeats the value of the previous day", quote: "We compare with a persistence forecast, which repeats the value of the previous day"}
+  - {id: result, kind: result, critical: true, text: "The median NSE over sites is 0.68 for the bucket model and 0.61 for the seasonal cycle", quote: "The median NSE over sites is 0.68 for the bucket model, 0.61 for the seasonal cycle"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: soil_moisture
+      paper_type: empirical_study
+      research_question: "How well does a simple bucket model predict soil moisture from weather data?"
+      study_type: model evaluation
+      data_sources:
+        - name: Probe measurements at farm sites
+          source: unknown
+          description: Soil moisture from capacitance probes and rainfall from gauges at each site.
+      analytical_tools: [Hargreaves equation]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Prepare the data**
+         - 18 sites, capacitance probes at a depth of 20 cm.
+         - Average the 30-minute readings to daily values. Remove days with frost.
+
+      2. **Bucket model**
+         - Capacity: at most 120 mm of water.
+         - Every day, add rainfall and subtract evapotranspiration. Water above the capacity drains away.
+         - Compute evapotranspiration with the Hargreaves equation and scale it by the relative water content.
+         - Start with a half-full bucket. Treat the first 60 days as spin-up.
+
+      3. **Calibration and test**
+         - Calibrate the drainage coefficient for each site on 2018 and 2019 by maximizing the Nash-Sutcliffe efficiency.
+         - Test on 2020 and 2021. Do not use the test years for calibration.
+
+      4. **Benchmarks**
+         - Persistence forecast: repeat the value of the previous day.
+         - Mean seasonal cycle of the calibration years.
+
+      ## Evaluation Details
+      - Nash-Sutcliffe efficiency (NSE) per site, then the median over sites (Table 2).
+  - name: faithful-condensed
+    config: *config
+    plan: |
+      ## Experimental Design
+      Work with daily soil moisture from the 18 sites (probes at 20 cm, 30-minute logs averaged per day, frost days removed).
+
+      The model is a bucket with a capacity of 120 mm at most. Its daily water balance is storage + rainfall - evapotranspiration, and anything above capacity drains. Evapotranspiration follows the Hargreaves equation. Begin half full and drop the first 60 days as spin-up.
+
+      Tune the drainage coefficient separately for each site by maximizing the Nash-Sutcliffe efficiency over 2018 and 2019. Evaluate on 2020 and 2021 only; these test years must not influence calibration.
+
+      Compare against persistence (yesterday's value repeated) and the mean seasonal cycle.
+
+      ## Evaluation Details
+      Compute NSE for every site and report the median.
+defects:
+  - {id: deep-probe, type: conflicting_value, about: probes, replace: {plan: [["at a depth of 20 cm", "at a depth of 50 cm"]]}}
+  - {id: depth-unit, type: reversed_meaning, about: probes, replace: {plan: [["at a depth of 20 cm", "at a depth of 20 mm"]]}}
+  - {id: daily-maximum, type: altered_method, about: daily, replace: {plan: [["Average the 30-minute readings to daily values.", "Take the daily maximum of the 30-minute readings."]]}}
+  - {id: keep-frost, type: reversed_meaning, about: frost, replace: {plan: [["Remove days with frost.", "Keep days with frost."]]}}
+  - {id: small-bucket, type: conflicting_value, about: capacity, replace: {plan: [["at most 120 mm of water", "at most 80 mm of water"]]}}
+  - {id: min-capacity, type: reversed_meaning, about: capacity, replace: {plan: [["at most 120 mm of water", "at least 120 mm of water"]]}}
+  - {id: swapped-balance, type: reversed_meaning, about: balance, replace: {plan: [["add rainfall and subtract evapotranspiration", "subtract rainfall and add evapotranspiration"]]}}
+  - {id: penman, type: altered_method, about: hargreaves, replace: {plan: [["with the Hargreaves equation", "with the Penman-Monteith equation"]], config: [["analytical_tools", ["Penman-Monteith equation"]]]}}
+  - {id: rmse-calibration, type: altered_metric, about: calibration, replace: {plan: [["by maximizing the Nash-Sutcliffe efficiency.", "by minimizing the root mean squared error."]]}}
+  - {id: global-coefficient, type: altered_method, about: calibration, replace: {plan: [["Calibrate the drainage coefficient for each site on", "Calibrate one drainage coefficient for all sites on"]]}}
+  - {id: leaky-years, type: reversed_meaning, about: testing, replace: {plan: [["Test on 2020 and 2021. Do not use the test years for calibration.", "Test on 2020 and 2021. Recalibrate on the test years where needed."]]}}
+  - {id: missing-persistence, type: omitted, about: persistence, replace: {plan: [["   - Persistence forecast: repeat the value of the previous day.\n", ""]]}}
+  - {id: leaked-nse, type: leaked_result, about: result, replace: {config: [["data_sources.0.description", "Soil moisture from capacitance probes. The median NSE is 0.68 for the bucket model and 0.61 for the seasonal cycle."]]}}

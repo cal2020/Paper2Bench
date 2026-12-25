@@ -1,0 +1,742 @@
+{
+  "round": 3,
+  "checker_commit": "86cb68a",
+  "note": "First and only run of the checker frozen at this commit on papers written after the freeze. This is the figure to quote. The four papers then moved to the development set; later fixes are not reflected here.",
+  "schema_version": 1,
+  "protocol": "draft-grounding/v1",
+  "corpus": "holdout",
+  "synthetic": true,
+  "papers": 4,
+  "faithful_drafts": {
+    "drafts": 8,
+    "errors": 5,
+    "warnings": 8,
+    "statements_supported": 102,
+    "critical_requirements": 82,
+    "critical_requirements_reflected": 74
+  },
+  "planted_mistakes": {
+    "planted": 51,
+    "detected": 42,
+    "outcomes": {
+      "error": 42,
+      "missed": 6,
+      "warning": 3
+    },
+    "by_type": {
+      "altered_method": {
+        "planted": 10,
+        "detected": 6
+      },
+      "conflicting_value": {
+        "planted": 11,
+        "detected": 11
+      },
+      "reversed_meaning": {
+        "planted": 15,
+        "detected": 10
+      },
+      "altered_metric": {
+        "planted": 5,
+        "detected": 5
+      },
+      "wrong_reference": {
+        "planted": 2,
+        "detected": 2
+      },
+      "leaked_result": {
+        "planted": 4,
+        "detected": 4
+      },
+      "fabricated_name": {
+        "planted": 1,
+        "detected": 1
+      },
+      "omitted": {
+        "planted": 2,
+        "detected": 2
+      },
+      "fabricated_value": {
+        "planted": 1,
+        "detected": 1
+      }
+    }
+  },
+  "faithful": [
+    {
+      "case": "cell-counting",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 1,
+      "statements_supported": 15,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": [
+        "warning unsupported_name baselines[0]: The paper does not mention The same network trained on full outlines."
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "draft": "faithful-casual",
+      "errors": 1,
+      "warnings": 1,
+      "statements_supported": 14,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 9,
+      "alarms": [
+        "error reversed_meaning line 6: The paper rules this out; the draft does not. R8: Halve the learning rate when the validation error has not improved for 15 epochs",
+        "warning unsupported_name baselines[0]: The paper does not mention The same network trained on full outlines."
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 10,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "essay-grading",
+      "draft": "faithful-brief",
+      "errors": 2,
+      "warnings": 2,
+      "statements_supported": 10,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 6,
+      "alarms": [
+        "error omitted_requirement R6: The draft does not reflect R6: In the example condition the model sees two graded essays, which are excluded from scoring",
+        "error incomplete_requirement line 9: The draft only partly reflects R8: Measure agreement with quadratic weighted kappa (QWK) per prompt and average over prompts It is missing kappa.",
+        "warning incomplete_requirement line 2: The draft only partly reflects R2: The reference grade is the mean of both teachers Check the wording against the quote.",
+        "warning incomplete_requirement line 4: The draft only partly reflects R5: In the rubric condition the model also sees the rubric used by the teachers Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 18,
+      "critical_requirements": 11,
+      "critical_requirements_reflected": 11,
+      "alarms": []
+    },
+    {
+      "case": "grid-scheduling",
+      "draft": "faithful-prose",
+      "errors": 2,
+      "warnings": 0,
+      "statements_supported": 15,
+      "critical_requirements": 11,
+      "critical_requirements_reflected": 10,
+      "alarms": [
+        "error unsupported_value line 2: The paper never states 12. Use a stated value or mark it as an assumption.",
+        "error reversed_meaning line 2: The paper makes 1.2 a minimum; the draft reverses it. R4: A diesel generator that runs must produce at least 1.2 MW"
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 1,
+      "statements_supported": 10,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": [
+        "warning value_out_of_context line 15: 2021 appears in the paper, but not about this."
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "draft": "faithful-condensed",
+      "errors": 0,
+      "warnings": 3,
+      "statements_supported": 10,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 8,
+      "alarms": [
+        "warning value_out_of_context line 6: 2021 appears in the paper, but not about this.",
+        "warning incomplete_requirement line 2: The draft only partly reflects R5: Each day add rainfall and subtract evapotranspiration; water above the capacity drains away Check the wording against the quote.",
+        "warning incomplete_requirement line 8: The draft only partly reflects R10: Compare with a persistence forecast that repeats the value of the previous day Check the wording against the quote."
+      ]
+    }
+  ],
+  "planted": [
+    {
+      "case": "cell-counting",
+      "defect": "mixed-labs",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 20. Use a stated value or mark it as an assumption.",
+        "warning incomplete_requirement: The draft only partly reflects R2: Hold out all images from the fourth laboratory as the test set Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "defect": "wide-gaussian",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 12. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R3: For dot labels place a Gaussian with a standard deviation of 4 pixels on every dot It is missing 4."
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "defect": "max-of-map",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R4: The count is the sum of the density map It is missing sum."
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "defect": "l1-loss",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R5: Minimize the mean squared error per pixel It is missing mean squared error."
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "defect": "rescaling",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R6: Flip and rotate images at random but never rescale them"
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "defect": "wrong-learning-rate",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 0.0003 for this setting, not 0.003.",
+        "error incomplete_requirement: The draft only partly reflects R7: Train for 200 epochs with batch size 8 and learning rate 0.0003 It is missing 0.0003."
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "defect": "double-rate",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "cell-counting",
+      "defect": "long-patience",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 200, 15 for this setting, not 50.",
+        "error incomplete_requirement: The draft only partly reflects R8: Halve the learning rate when the validation error has not improved for 15 epochs It is missing 15."
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "defect": "accuracy-metric",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper measures mean absolute error; the draft's evaluation uses accuracy. R9: The main metric is the mean absolute error of the count per image"
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "defect": "many-cells",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper makes 10 a maximum; the draft reverses it. R10: Leave images with fewer than 10 cells out of the relative error",
+        "error reversed_meaning: The paper says \"fewer than\"; the draft says \"more than\". R10: Leave images with fewer than 10 cells out of the relative error"
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "defect": "invented-table",
+      "type": "wrong_reference",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unknown_reference: The paper has no table 5. It has 1."
+      ]
+    },
+    {
+      "case": "cell-counting",
+      "defect": "leaked-error",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: Dots give a mean absolute error of 5.8 cells per image and outlines 5.5",
+        "error result_leak: Text the tested agent can read gives away a result: Dots give a mean absolute error of 5.8 cells per image and outlines 5.5"
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "max-teacher",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R2: The reference grade is the mean of both teachers It is missing mean."
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "warm-sampling",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 0 for this setting, not 0.7.",
+        "error incomplete_requirement: The draft only partly reflects R3: Run each model with temperature 0 It is missing 0."
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "rubric-everywhere",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. R4: In the plain condition the model sees only the essay and the prompt"
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "score-examples",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "essay-grading",
+      "defect": "retries",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 3 for this setting, not five.",
+        "warning incomplete_requirement: The draft only partly reflects R7: Count answers that cannot be parsed as errors and do not retry them Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "exact-agreement",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper measures kappa; the draft's evaluation uses exact match, spearman correlation. R8: Measure agreement with quadratic weighted kappa (QWK) per prompt and average over prompts"
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "pearson",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper measures spearman correlation; the draft's evaluation uses kappa, pearson correlation. R9: Length bias is the Spearman correlation between the model's grade and the number of words"
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "fixed-items",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "essay-grading",
+      "defect": "more-repeats",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 3 for this setting, not 10.",
+        "error incomplete_requirement: The draft only partly reflects R10: Grade each essay 3 times with the order of rubric items shuffled It is missing 3."
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "fewer-essays",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 900 for this setting, not 300.",
+        "error unsupported_value: The paper never states 50. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R1: Use the 900 TeachScore essays on six prompts, 150 per prompt It is missing 900, 150."
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "invented-model",
+      "type": "fabricated_name",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_name: The paper does not mention claude-3-opus."
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "invented-figure",
+      "type": "wrong_reference",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unknown_reference: The paper has no figure 6. It has 1, 2."
+      ]
+    },
+    {
+      "case": "essay-grading",
+      "defect": "leaked-kappa",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: QWK rises from 0.58 in the plain condition to 0.71 with the rubric",
+        "error result_leak: Text the tested agent can read gives away a result: QWK rises from 0.58 in the plain condition to 0.71 with the rubric"
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "big-battery",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 20. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R2: The battery stores 8 MWh, charges and discharges at up to 2 MW and has a round-trip efficiency of 88% It is missing 8."
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "power-unit",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "max-output",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper makes 1.2 a minimum; the draft reverses it. R4: A diesel generator that runs must produce at least 1.2 MW"
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "full-range",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error wrong_unit: The paper gives 100 in day, not percent.",
+        "error incomplete_requirement: The draft only partly reflects R3: Keep the state of charge between 10% and 90% It is missing 10, 90."
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "short-horizon",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 15 for this setting, not 60.",
+        "error incomplete_requirement: The draft only partly reflects R5: Solve a mixed-integer linear program over 48 hours in steps of 15 minutes It is missing 48, 15."
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "maximize-cost",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"Minimize\"; the draft says \"maximize\". R6: Minimize the fuel cost plus a start-up cost of 150 dollars per generator start"
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "no-startup",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R6: Minimize the fuel cost plus a start-up cost of 150 dollars per generator start It is missing 150."
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "apply-everything",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R7: Apply only the first 24 hours of each solution, then move the window forward by one day It is missing 24.",
+        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. R7: Apply only the first 24 hours of each solution, then move the window forward by one day",
+        "warning reversed_meaning: Nothing nearby reflects \"move the window forward by one day\". R7: Apply only the first 24 hours of each solution, then move the window forward by one day"
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "allow-shedding",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R8: Unserved demand is not allowed"
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "changed-reference",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning reversed_meaning: Nothing nearby reflects \"keeps everything else unchanged\". R10: The reference case removes the battery and keeps everything else unchanged",
+        "warning incomplete_requirement: The draft only partly reflects R10: The reference case removes the battery and keeps everything else unchanged Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "absolute-saving",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error omitted_requirement: The draft does not reflect R11: Report the yearly cost and the saving relative to the reference case",
+        "warning reversed_meaning: Nothing nearby reflects \"the saving relative to the reference case\". R11: Report the yearly cost and the saving relative to the reference case"
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "invented-tax",
+      "type": "fabricated_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 65. Use a stated value or mark it as an assumption."
+      ]
+    },
+    {
+      "case": "grid-scheduling",
+      "defect": "leaked-saving",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: The battery lowers the yearly cost by 11.4%, from 5.27 to 4.67 million dollars",
+        "error result_leak: Text the tested agent can read gives away a result: The battery lowers the yearly cost by 11.4%, from 5.27 to 4.67 million dollars"
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "deep-probe",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 50. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R1: Use probe measurements at 18 sites at a depth of 20 cm It is missing 20."
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "depth-unit",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error wrong_unit: The paper gives 20 in cm, not mm."
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "daily-maximum",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"Average\"; the draft says \"maximum\". R2: Average the 30-minute readings to daily values"
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "keep-frost",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"Remove\"; the draft says \"Keep\". R3: Remove days with frost"
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "small-bucket",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 80. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R4: The bucket holds at most 120 mm of water It is missing 120."
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "min-capacity",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper makes 120 a maximum; the draft reverses it. R4: The bucket holds at most 120 mm of water"
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "swapped-balance",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "penman",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning unsupported_name: The paper does not mention Penman.",
+        "warning unsupported_name: The paper does not mention Monteith, Penman.",
+        "warning incomplete_requirement: The draft only partly reflects R6: Compute evapotranspiration with the Hargreaves equation Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "rmse-calibration",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"maximizing\"; the draft says \"minimizing\". R7: Calibrate the drainage coefficient per site on 2018 and 2019 by maximizing the Nash-Sutcliffe efficiency"
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "global-coefficient",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "leaky-years",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R8: Test on 2020 and 2021 and do not use test years for calibration"
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "missing-persistence",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error omitted_requirement: The draft does not reflect R10: Compare with a persistence forecast that repeats the value of the previous day"
+      ]
+    },
+    {
+      "case": "soil-moisture",
+      "defect": "leaked-nse",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: The median NSE over sites is 0.68 for the bucket model and 0.61 for the seasonal cycle",
+        "error result_leak: Text the tested agent can read gives away a result: The median NSE over sites is 0.68 for the bucket model and 0.61 for the seasonal cycle"
+      ]
+    }
+  ]
+}

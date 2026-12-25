@@ -1,0 +1,111 @@
+id: cell-counting
+synthetic: true
+research_question: "Can point annotations train a cell counter as well as full outlines?"
+source: |
+  --- Page 1 ---
+  Counting Cells from Dots
+
+  Abstract
+  Outlining cells is slow. We ask whether one dot per cell is enough to train a counting network.
+
+  1 Dataset
+  We use 1,200 microscope images of 512 × 512 pixels from four laboratories, containing 86,340 cells.
+  Images from three laboratories are used for training and validation; all images from the fourth
+  laboratory form the test set. Each cell carries a dot at its center and a full outline.
+
+  2 Method
+  The network is a U-Net that predicts a density map. For dot labels, the target map places a Gaussian
+  with a standard deviation of 4 pixels on every dot. For outlines, the target spreads a total mass of
+  one over the outlined area. The count is the sum of the density map. Training minimizes the mean
+  squared error per pixel.
+  --- Page 2 ---
+  Images are flipped and rotated at random during training, but never rescaled, because cell size
+  carries information. We train for 200 epochs with a batch size of 8 and a learning rate of 0.0003 that is
+  halved when the validation error has not improved for 15 epochs.
+
+  3 Evaluation
+  The main metric is the mean absolute error of the count per image. We also give the relative count error,
+  which divides the absolute error by the true count. Images with fewer than 10 cells are left out of the
+  relative error. Confidence intervals come from 2,000 bootstrap samples of the test images.
+
+  4 Results
+  Dots give a mean absolute error of 5.8 cells per image and outlines 5.5 (Table 1). Figure 1 shows examples
+  and Figure 2 plots predicted against true counts.
+requirements:
+  - {id: images, kind: dataset, critical: true, text: "Use 1,200 microscope images of 512 x 512 pixels from four laboratories", quote: "We use 1,200 microscope images of 512 × 512 pixels from four laboratories"}
+  - {id: lab-split, kind: constraint, critical: true, text: "Hold out all images from the fourth laboratory as the test set", quote: "all images from the fourth\nlaboratory form the test set"}
+  - {id: gaussian, kind: hyperparameter, critical: true, text: "For dot labels place a Gaussian with a standard deviation of 4 pixels on every dot", quote: "places a Gaussian\nwith a standard deviation of 4 pixels on every dot"}
+  - {id: count, kind: method, critical: true, text: "The count is the sum of the density map", quote: "The count is the sum of the density map."}
+  - {id: loss, kind: method, critical: true, text: "Minimize the mean squared error per pixel", quote: "Training minimizes the mean\nsquared error per pixel."}
+  - {id: no-rescale, kind: constraint, critical: true, text: "Flip and rotate images at random but never rescale them", quote: "Images are flipped and rotated at random during training, but never rescaled"}
+  - {id: training, kind: hyperparameter, critical: true, text: "Train for 200 epochs with batch size 8 and learning rate 0.0003", quote: "We train for 200 epochs with a batch size of 8 and a learning rate of 0.0003"}
+  - {id: schedule, kind: hyperparameter, critical: true, text: "Halve the learning rate when the validation error has not improved for 15 epochs", quote: "halved when the validation error has not improved for 15 epochs"}
+  - {id: mae, kind: metric, critical: true, text: "The main metric is the mean absolute error of the count per image", quote: "The main metric is the mean absolute error of the count per image."}
+  - {id: small-images, kind: constraint, critical: true, text: "Leave images with fewer than 10 cells out of the relative error", quote: "Images with fewer than 10 cells are left out of the\nrelative error."}
+  - {id: bootstrap, kind: metric, critical: false, text: "Compute confidence intervals from 2,000 bootstrap samples of the test images", quote: "Confidence intervals come from 2,000 bootstrap samples of the test images."}
+  - {id: outcome, kind: result, critical: true, text: "Dots give a mean absolute error of 5.8 cells per image and outlines 5.5", quote: "Dots give a mean absolute error of 5.8 cells per image and outlines 5.5"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: cell_counting
+      paper_type: novel_architecture
+      research_question: "Can point annotations train a cell counter as well as full outlines?"
+      proposed_method:
+        name: Density map counting from dots
+        summary: A U-Net predicts a density map whose sum is the number of cells; training targets are built from one dot per cell.
+        key_components:
+          - U-Net that predicts a density map
+          - Gaussian targets placed on dots
+          - Count obtained by summing the map
+      baselines: ["The same network trained on full outlines"]
+      datasets:
+        - name: Microscope cell images
+          source: unknown
+          description: Microscope images from four laboratories with a dot and an outline for each cell.
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Data**
+         - 1,200 microscope images, 512 x 512 pixels, four laboratories.
+         - Train and validate on three laboratories. Use all images from the fourth laboratory as the test set.
+
+      2. **Training targets**
+         - Dots: place a Gaussian with a standard deviation of 4 pixels on every dot.
+         - Outlines: spread a total mass of one over the outlined area.
+
+      3. **Network and training**
+         - U-Net that outputs a density map. The predicted count is the sum of the map.
+         - Minimize the mean squared error per pixel.
+         - Flip and rotate images at random. Never rescale them.
+         - 200 epochs, batch size 8, learning rate 0.0003. Halve the learning rate when the validation error has not improved for 15 epochs.
+
+      ## Evaluation Details
+      - Main metric: mean absolute error of the count per image (Table 1).
+      - Relative count error: absolute error divided by the true count. Leave out images with fewer than 10 cells.
+      - Confidence intervals from 2,000 bootstrap samples of the test images.
+  - name: faithful-casual
+    config: *config
+    plan: |
+      ## Experimental Design
+      Train the same U-Net twice, once on dot labels and once on outlines. Both versions regress a density map with a per-pixel mean squared error, and the number of cells is read off by summing the map. With dots, every dot becomes a small Gaussian (standard deviation 4 pixels).
+
+      There are 1200 images (512 × 512 pixels) from four laboratories. Keep the fourth laboratory entirely for testing. Augment with random flips and rotations but do not rescale.
+
+      Settings: learning rate 3e-4, batch size 8, 200 epochs; the learning rate is halved whenever validation error stalls for 15 epochs.
+
+      ## Evaluation Details
+      Report the mean absolute error of the count per image. In addition report the error relative to the true count, skipping images that hold fewer than 10 cells. Bootstrap the test images 2000 times for confidence intervals.
+defects:
+  - {id: mixed-labs, type: altered_method, about: lab-split, replace: {plan: [["Train and validate on three laboratories. Use all images from the fourth laboratory as the test set.", "Pool the four laboratories and hold out a random 20% of the images as the test set."]]}}
+  - {id: wide-gaussian, type: conflicting_value, about: gaussian, replace: {plan: [["with a standard deviation of 4 pixels", "with a standard deviation of 12 pixels"]]}}
+  - {id: max-of-map, type: altered_method, about: count, replace: {plan: [["The predicted count is the sum of the map.", "The predicted count is the number of peaks in the map."]], config: [["proposed_method.summary", "A U-Net predicts a density map; training targets are built from one dot per cell."], ["proposed_method.key_components", ["U-Net that predicts a density map", "Gaussian targets placed on dots", "Peak detection on the map"]]]}}
+  - {id: l1-loss, type: altered_method, about: loss, replace: {plan: [["Minimize the mean squared error per pixel.", "Minimize the binary cross-entropy per pixel."]]}}
+  - {id: rescaling, type: reversed_meaning, about: no-rescale, replace: {plan: [["Flip and rotate images at random. Never rescale them.", "Flip, rotate and rescale images at random."]]}}
+  - {id: wrong-learning-rate, type: conflicting_value, about: training, replace: {plan: [["learning rate 0.0003.", "learning rate 0.003."]]}}
+  - {id: double-rate, type: reversed_meaning, about: schedule, replace: {plan: [["Halve the learning rate when", "Double the learning rate when"]]}}
+  - {id: long-patience, type: conflicting_value, about: schedule, replace: {plan: [["has not improved for 15 epochs", "has not improved for 50 epochs"]]}}
+  - {id: accuracy-metric, type: altered_metric, about: mae, replace: {plan: [["- Main metric: mean absolute error of the count per image (Table 1).", "- Main metric: accuracy of the count per image (Table 1)."]]}}
+  - {id: many-cells, type: reversed_meaning, about: small-images, replace: {plan: [["Leave out images with fewer than 10 cells.", "Leave out images with more than 10 cells."]]}}
+  - {id: invented-table, type: wrong_reference, replace: {plan: [["per image (Table 1)", "per image (Table 5)"]]}}
+  - {id: leaked-error, type: leaked_result, about: outcome, replace: {config: [["datasets.0.description", "Microscope images. Dots give a mean absolute error of 5.8 cells per image and outlines 5.5."]]}}

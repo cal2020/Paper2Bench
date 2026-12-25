@@ -74,6 +74,10 @@ def author(monkeypatch, tmp_path):
     {"verify": True, "eval_mode": "judge", "executor": Executor()},
     {"verify": True, "execution_options": {"timeout": 60}, "executor": Executor()},
     {"verify": True, "execution_options": {"timeout_seconds": 7200}, "executor": Executor()},
+    # The profile chooses the models, so this one would never be used.
+    {"runtime_config": PROFILE, "model": "another-model"},
+    # Nothing in this profile can act as the agent, the reference or the judge.
+    {"runtime_config": {**PROFILE, "roles": {"author": "local"}}, "verify": True, "executor": Executor()},
 ])
 def test_a_setting_that_cannot_work_is_refused_before_any_model_call(author, options):
     with pytest.raises(ValueError):

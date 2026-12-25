@@ -308,8 +308,8 @@ def run(
     from .runtime_config import get_context, load_runtime_config
     from .bundles import digest, write_draft_manifest, atomic_bytes, canonical_json, _read_regular_file
     from .generation import GenerationCheckpoint, pipeline_identity, task_output_lock, read_verification_data
-    if runtime_config is not None and (agent_model is not None or eval_model is not None):
-        raise ValueError("With a runtime profile, configure agent/judge role models in that profile")
+    if runtime_config is not None and (model != "gpt-4o" or agent_model is not None or eval_model is not None):
+        raise ValueError("With a runtime profile, set the author, agent and judge models in that profile")
     if paper_type is not None and paper_type not in PAPER_TYPES:
         raise ValueError(f"paper_type must be one of {PAPER_TYPES}, got {paper_type!r}")
     if verify:
@@ -362,6 +362,9 @@ def run(
                 context.resolve(role)
         if verify:
             admit_execution_options(execution_options)
+            if context:
+                for role in ("agent", "reference", "judge"):  # A role without a model would only fail after drafting.
+                    context.resolve(role)
             from .executor_factory import build_executor
             image = context.config.execution.get("image", "python:3.11-slim") if context else "python:3.11-slim"
             executor = executor or build_executor(image=image)

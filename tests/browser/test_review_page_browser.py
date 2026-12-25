@@ -155,6 +155,12 @@ def test_one_mistake_reported_twice_is_one_card(show):
     assert page.locator("#copy").inner_text() == "Copy 4 open findings as Markdown"
 
 
+def test_a_requirement_inside_a_message_is_not_said_twice(show):
+    document = review()
+    document["findings"][3]["message"] = "The draft only partly reflects REQ-2: The sketch uses 4 hash functions. It is missing 4."
+    assert show(document).locator("#F1 .why").last.inner_text() == "F4 The draft only partly reflects REQ-2. It is missing 4."
+
+
 def test_filters_show_one_kind_and_count_every_finding(show):
     page = show(review())
     group = page.get_by_role("group", name="Show")

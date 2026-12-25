@@ -1,7 +1,7 @@
 """Measure whether checking and repairing helps drafts that a real model writes.
 
     export P2B_LOCAL_MODEL=qwen3-coder:30b      # any installed Ollama model
-    python scripts/measure_model_drafts.py --runtime-config examples/runtime.local.yaml \\
+    python scripts/measure_model_drafts.py --runtime-config examples/runtime.measure-local.yaml \\
         --limit 3 --workdir ./model-drafts -o model-drafts.json
 
 Every paper is drafted twice by the configured author model: by the ordinary
@@ -143,7 +143,7 @@ def measure(cases, workdir, runtime_config, *, limit=None, seed=0):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--runtime-config", required=True, help="Model routing and budgets, such as examples/runtime.local.yaml")
+    parser.add_argument("--runtime-config", required=True, help="Model routing and budgets, such as examples/runtime.measure-local.yaml")
     parser.add_argument("--cases", default=str(ROOT / "examples/draft-checker/development"))
     parser.add_argument("--limit", type=int, default=3, help="Number of papers (default 3)")
     parser.add_argument("--workdir", default="./model-drafts", help="Drafts, run records and the A/B review pack")

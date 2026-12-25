@@ -120,6 +120,18 @@ def measure(directory):
             "faithful": faithful, "planted": planted}
 
 
+def dump(result):
+    """JSON with one case per line, so a record can be read and compared as a diff."""
+    parts = []
+    for key, value in result.items():
+        if isinstance(value, list) and value and isinstance(value[0], dict):
+            rows = ",\n    ".join(json.dumps(item, ensure_ascii=False) for item in value)
+            parts.append(f"  {json.dumps(key)}: [\n    {rows}\n  ]")
+        else:
+            parts.append(f"  {json.dumps(key)}: {json.dumps(value, ensure_ascii=False)}")
+    return "{\n" + ",\n".join(parts) + "\n}\n"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("corpus", type=Path)
@@ -128,7 +140,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     result = measure(args.corpus)
     if args.output:
-        args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        args.output.write_text(dump(result), encoding="utf-8")
     faithful, planted = result["faithful_drafts"], result["planted_mistakes"]
     print(f"{result['corpus']}: {result['papers']} papers")
     print(f"  faithful drafts: {faithful['errors']} false errors, {faithful['warnings']} warnings across {faithful['drafts']} drafts; "

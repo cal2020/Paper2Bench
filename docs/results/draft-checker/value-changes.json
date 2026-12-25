@@ -2,1371 +2,176 @@
   "schema_version": 1,
   "plans": 5,
   "false_alarms_on_unchanged_plans": 0,
-  "summary": {
-    "number": {
-      "error": 63
-    },
-    "borrowed": {
-      "missed": 22,
-      "warning": 27,
-      "error": 14
-    },
-    "reference": {
-      "error": 43
-    }
-  },
+  "summary": {"number": {"error": 63}, "borrowed": {"missed": 22, "warning": 27, "error": 14}, "reference": {"error": 43}},
   "changes": [
-    {
-      "plan": "cgcnn",
-      "kind": "reference",
-      "line": 5,
-      "from": "5",
-      "to": "45",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "reference",
-      "line": 7,
-      "from": "2",
-      "to": "42",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "reference",
-      "line": 15,
-      "from": "5",
-      "to": "45",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "reference",
-      "line": 25,
-      "from": "5",
-      "to": "45",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "reference",
-      "line": 35,
-      "from": "5",
-      "to": "45",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "reference",
-      "line": 42,
-      "from": "3",
-      "to": "43",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "reference",
-      "line": 47,
-      "from": "3",
-      "to": "43",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 5,
-      "from": "28046",
-      "to": "28049",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 5,
-      "from": "60",
-      "to": "63",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 5,
-      "from": "20",
-      "to": "23",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 5,
-      "from": "20",
-      "to": "23",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 10,
-      "from": "28046",
-      "to": "28049",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 15,
-      "from": "16458",
-      "to": "16461",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 20,
-      "from": "28046",
-      "to": "28049",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 25,
-      "from": "2041",
-      "to": "2044",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 30,
-      "from": "2041",
-      "to": "2044",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 35,
-      "from": "2041",
-      "to": "2044",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 40,
-      "from": "18928",
-      "to": "18931",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "number",
-      "line": 45,
-      "from": "0.2",
-      "to": "0.5",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 5,
-      "from": "28046",
-      "to": "2041",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 5,
-      "from": "60",
-      "to": "28046",
-      "outcome": "warning"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 5,
-      "from": "20",
-      "to": "28046",
-      "outcome": "warning"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 5,
-      "from": "20",
-      "to": "0.2",
-      "outcome": "error"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 10,
-      "from": "28046",
-      "to": "16458",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 15,
-      "from": "16458",
-      "to": "28046",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 20,
-      "from": "28046",
-      "to": "16458",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 25,
-      "from": "2041",
-      "to": "20",
-      "outcome": "warning"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 30,
-      "from": "2041",
-      "to": "18928",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 35,
-      "from": "2041",
-      "to": "28046",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 40,
-      "from": "18928",
-      "to": "28046",
-      "outcome": "warning"
-    },
-    {
-      "plan": "cgcnn",
-      "kind": "borrowed",
-      "line": 45,
-      "from": "0.2",
-      "to": "28046",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 7,
-      "from": "2",
-      "to": "42",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 7,
-      "from": "1",
-      "to": "41",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 12,
-      "from": "4",
-      "to": "44",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 12,
-      "from": "2",
-      "to": "42",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 17,
-      "from": "4",
-      "to": "44",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 17,
-      "from": "2",
-      "to": "42",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 22,
-      "from": "4",
-      "to": "44",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 22,
-      "from": "2",
-      "to": "42",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 27,
-      "from": "4",
-      "to": "44",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 27,
-      "from": "2",
-      "to": "42",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 32,
-      "from": "7",
-      "to": "47",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 32,
-      "from": "4",
-      "to": "44",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 32,
-      "from": "4",
-      "to": "44",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 37,
-      "from": "7",
-      "to": "47",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 37,
-      "from": "4",
-      "to": "44",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 37,
-      "from": "4",
-      "to": "44",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 42,
-      "from": "8",
-      "to": "48",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 42,
-      "from": "5",
-      "to": "45",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 42,
-      "from": "5",
-      "to": "45",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 47,
-      "from": "8",
-      "to": "48",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 47,
-      "from": "5",
-      "to": "45",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "reference",
-      "line": 47,
-      "from": "5",
-      "to": "45",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 5,
-      "from": "1,319",
-      "to": "1322",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 5,
-      "from": "8",
-      "to": "11",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 10,
-      "from": "1,000",
-      "to": "1003",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 15,
-      "from": "2,096",
-      "to": "2099",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 15,
-      "from": "8",
-      "to": "11",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 20,
-      "from": "254",
-      "to": "257",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 20,
-      "from": "4",
-      "to": "9",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 25,
-      "from": "562",
-      "to": "565",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 25,
-      "from": "8",
-      "to": "11",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 40,
-      "from": "8",
-      "to": "11",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 45,
-      "from": "8",
-      "to": "11",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "number",
-      "line": 52,
-      "from": "100",
-      "to": "103",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 5,
-      "from": "1,319",
-      "to": "8",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 5,
-      "from": "8",
-      "to": "562",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 10,
-      "from": "1,000",
-      "to": "100",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 15,
-      "from": "2,096",
-      "to": "4",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 15,
-      "from": "8",
-      "to": "562",
-      "outcome": "warning"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 20,
-      "from": "254",
-      "to": "8",
-      "outcome": "error"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 20,
-      "from": "4",
-      "to": "100",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 25,
-      "from": "562",
-      "to": "4",
-      "outcome": "missed"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 25,
-      "from": "8",
-      "to": "2,096",
-      "outcome": "warning"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 40,
-      "from": "8",
-      "to": "1,000",
-      "outcome": "warning"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 45,
-      "from": "8",
-      "to": "1,319",
-      "outcome": "warning"
-    },
-    {
-      "plan": "cot_prompting",
-      "kind": "borrowed",
-      "line": 52,
-      "from": "100",
-      "to": "1,319",
-      "outcome": "warning"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "reference",
-      "line": 13,
-      "from": "3",
-      "to": "43",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "reference",
-      "line": 13,
-      "from": "3",
-      "to": "43",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "reference",
-      "line": 23,
-      "from": "4",
-      "to": "44",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "reference",
-      "line": 33,
-      "from": "3",
-      "to": "43",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "number",
-      "line": 7,
-      "from": "28",
-      "to": "31",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "number",
-      "line": 7,
-      "from": "215",
-      "to": "218",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "number",
-      "line": 9,
-      "from": "80",
-      "to": "83",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "number",
-      "line": 9,
-      "from": "10",
-      "to": "13",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "number",
-      "line": 9,
-      "from": "10",
-      "to": "13",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "number",
-      "line": 11,
-      "from": "28",
-      "to": "31",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "number",
-      "line": 11,
-      "from": "212",
-      "to": "216",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "number",
-      "line": 11,
-      "from": "215",
-      "to": "218",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "number",
-      "line": 53,
-      "from": "512",
-      "to": "515",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "borrowed",
-      "line": 7,
-      "from": "28",
-      "to": "215",
-      "outcome": "missed"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "borrowed",
-      "line": 7,
-      "from": "215",
-      "to": "212",
-      "outcome": "missed"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "borrowed",
-      "line": 9,
-      "from": "80",
-      "to": "512",
-      "outcome": "missed"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "borrowed",
-      "line": 9,
-      "from": "10",
-      "to": "512",
-      "outcome": "error"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "borrowed",
-      "line": 9,
-      "from": "10",
-      "to": "512",
-      "outcome": "warning"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "borrowed",
-      "line": 11,
-      "from": "28",
-      "to": "215",
-      "outcome": "missed"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "borrowed",
-      "line": 11,
-      "from": "212",
-      "to": "512",
-      "outcome": "warning"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "borrowed",
-      "line": 11,
-      "from": "215",
-      "to": "512",
-      "outcome": "warning"
-    },
-    {
-      "plan": "dnabert2",
-      "kind": "borrowed",
-      "line": 53,
-      "from": "512",
-      "to": "80",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "reference",
-      "line": 13,
-      "from": "5",
-      "to": "45",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "reference",
-      "line": 13,
-      "from": "1",
-      "to": "41",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "reference",
-      "line": 23,
-      "from": "7",
-      "to": "47",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "reference",
-      "line": 32,
-      "from": "8",
-      "to": "48",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "reference",
-      "line": 41,
-      "from": "9",
-      "to": "49",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 6,
-      "from": "10",
-      "to": "13",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 6,
-      "from": "20",
-      "to": "23",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 6,
-      "from": "30",
-      "to": "33",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 6,
-      "from": "100",
-      "to": "103",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 9,
-      "from": "10",
-      "to": "13",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 9,
-      "from": "20",
-      "to": "23",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 9,
-      "from": "30",
-      "to": "33",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 17,
-      "from": "75",
-      "to": "78",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 17,
-      "from": "140",
-      "to": "143",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 17,
-      "from": "300",
-      "to": "303",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "number",
-      "line": 49,
-      "from": "100",
-      "to": "103",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 6,
-      "from": "10",
-      "to": "300",
-      "outcome": "warning"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 6,
-      "from": "20",
-      "to": "300",
-      "outcome": "warning"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 6,
-      "from": "30",
-      "to": "140",
-      "outcome": "warning"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 6,
-      "from": "100",
-      "to": "300",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 9,
-      "from": "10",
-      "to": "75",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 9,
-      "from": "20",
-      "to": "75",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 9,
-      "from": "30",
-      "to": "75",
-      "outcome": "error"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 17,
-      "from": "75",
-      "to": "20",
-      "outcome": "warning"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 17,
-      "from": "140",
-      "to": "20",
-      "outcome": "warning"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 17,
-      "from": "300",
-      "to": "20",
-      "outcome": "warning"
-    },
-    {
-      "plan": "lost_in_the_middle",
-      "kind": "borrowed",
-      "line": 49,
-      "from": "100",
-      "to": "30",
-      "outcome": "warning"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "reference",
-      "line": 10,
-      "from": "1",
-      "to": "41",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "reference",
-      "line": 10,
-      "from": "2",
-      "to": "42",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "reference",
-      "line": 16,
-      "from": "2",
-      "to": "42",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "reference",
-      "line": 22,
-      "from": "2",
-      "to": "42",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "reference",
-      "line": 28,
-      "from": "3",
-      "to": "43",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 5,
-      "from": "500",
-      "to": "503",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 5,
-      "from": "450",
-      "to": "453",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 5,
-      "from": "50",
-      "to": "53",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 5,
-      "from": "5",
-      "to": "8",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 13,
-      "from": "3",
-      "to": "6",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 13,
-      "from": "1000",
-      "to": "1003",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 13,
-      "from": "950",
-      "to": "953",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 13,
-      "from": "50",
-      "to": "53",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 13,
-      "from": "5",
-      "to": "8",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 19,
-      "from": "300",
-      "to": "303",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 19,
-      "from": "600",
-      "to": "603",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 19,
-      "from": "1200",
-      "to": "1203",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 25,
-      "from": "500",
-      "to": "503",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 25,
-      "from": "450",
-      "to": "453",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 25,
-      "from": "50",
-      "to": "53",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 25,
-      "from": "5",
-      "to": "8",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 27,
-      "from": "300",
-      "to": "303",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 27,
-      "from": "600",
-      "to": "603",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "number",
-      "line": 47,
-      "from": "5",
-      "to": "8",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 5,
-      "from": "500",
-      "to": "600",
-      "outcome": "warning"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 5,
-      "from": "450",
-      "to": "50",
-      "outcome": "missed"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 5,
-      "from": "50",
-      "to": "5",
-      "outcome": "missed"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 5,
-      "from": "5",
-      "to": "600",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 13,
-      "from": "3",
-      "to": "5",
-      "outcome": "missed"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 13,
-      "from": "1000",
-      "to": "300",
-      "outcome": "warning"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 13,
-      "from": "950",
-      "to": "300",
-      "outcome": "warning"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 13,
-      "from": "50",
-      "to": "5",
-      "outcome": "missed"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 13,
-      "from": "5",
-      "to": "450",
-      "outcome": "warning"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 19,
-      "from": "300",
-      "to": "1000",
-      "outcome": "warning"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 19,
-      "from": "600",
-      "to": "5",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 19,
-      "from": "1200",
-      "to": "5",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 25,
-      "from": "500",
-      "to": "600",
-      "outcome": "warning"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 25,
-      "from": "450",
-      "to": "950",
-      "outcome": "missed"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 25,
-      "from": "50",
-      "to": "450",
-      "outcome": "missed"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 25,
-      "from": "5",
-      "to": "1200",
-      "outcome": "error"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 27,
-      "from": "300",
-      "to": "50",
-      "outcome": "warning"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 27,
-      "from": "600",
-      "to": "1000",
-      "outcome": "warning"
-    },
-    {
-      "plan": "mace_potential",
-      "kind": "borrowed",
-      "line": 47,
-      "from": "5",
-      "to": "300",
-      "outcome": "error"
-    }
+    {"plan": "cgcnn", "kind": "reference", "line": 5, "from": "5", "to": "45", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "reference", "line": 7, "from": "2", "to": "42", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "reference", "line": 15, "from": "5", "to": "45", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "reference", "line": 25, "from": "5", "to": "45", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "reference", "line": 35, "from": "5", "to": "45", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "reference", "line": 42, "from": "3", "to": "43", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "reference", "line": 47, "from": "3", "to": "43", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 5, "from": "28046", "to": "28049", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 5, "from": "60", "to": "63", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 5, "from": "20", "to": "23", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 5, "from": "20", "to": "23", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 10, "from": "28046", "to": "28049", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 15, "from": "16458", "to": "16461", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 20, "from": "28046", "to": "28049", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 25, "from": "2041", "to": "2044", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 30, "from": "2041", "to": "2044", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 35, "from": "2041", "to": "2044", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 40, "from": "18928", "to": "18931", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "number", "line": 45, "from": "0.2", "to": "0.5", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 5, "from": "28046", "to": "2041", "outcome": "missed"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 5, "from": "60", "to": "28046", "outcome": "warning"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 5, "from": "20", "to": "28046", "outcome": "warning"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 5, "from": "20", "to": "0.2", "outcome": "error"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 10, "from": "28046", "to": "16458", "outcome": "missed"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 15, "from": "16458", "to": "28046", "outcome": "missed"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 20, "from": "28046", "to": "16458", "outcome": "missed"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 25, "from": "2041", "to": "20", "outcome": "warning"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 30, "from": "2041", "to": "18928", "outcome": "missed"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 35, "from": "2041", "to": "28046", "outcome": "missed"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 40, "from": "18928", "to": "28046", "outcome": "warning"},
+    {"plan": "cgcnn", "kind": "borrowed", "line": 45, "from": "0.2", "to": "28046", "outcome": "missed"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 7, "from": "2", "to": "42", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 7, "from": "1", "to": "41", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 12, "from": "4", "to": "44", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 12, "from": "2", "to": "42", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 17, "from": "4", "to": "44", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 17, "from": "2", "to": "42", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 22, "from": "4", "to": "44", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 22, "from": "2", "to": "42", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 27, "from": "4", "to": "44", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 27, "from": "2", "to": "42", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 32, "from": "7", "to": "47", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 32, "from": "4", "to": "44", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 32, "from": "4", "to": "44", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 37, "from": "7", "to": "47", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 37, "from": "4", "to": "44", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 37, "from": "4", "to": "44", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 42, "from": "8", "to": "48", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 42, "from": "5", "to": "45", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 42, "from": "5", "to": "45", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 47, "from": "8", "to": "48", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 47, "from": "5", "to": "45", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "reference", "line": 47, "from": "5", "to": "45", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 5, "from": "1,319", "to": "1322", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 5, "from": "8", "to": "11", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 10, "from": "1,000", "to": "1003", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 15, "from": "2,096", "to": "2099", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 15, "from": "8", "to": "11", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 20, "from": "254", "to": "257", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 20, "from": "4", "to": "9", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 25, "from": "562", "to": "565", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 25, "from": "8", "to": "11", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 40, "from": "8", "to": "11", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 45, "from": "8", "to": "11", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "number", "line": 52, "from": "100", "to": "103", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 5, "from": "1,319", "to": "8", "outcome": "missed"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 5, "from": "8", "to": "562", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 10, "from": "1,000", "to": "100", "outcome": "missed"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 15, "from": "2,096", "to": "4", "outcome": "missed"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 15, "from": "8", "to": "562", "outcome": "warning"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 20, "from": "254", "to": "8", "outcome": "error"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 20, "from": "4", "to": "100", "outcome": "missed"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 25, "from": "562", "to": "4", "outcome": "missed"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 25, "from": "8", "to": "2,096", "outcome": "warning"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 40, "from": "8", "to": "1,000", "outcome": "warning"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 45, "from": "8", "to": "1,319", "outcome": "warning"},
+    {"plan": "cot_prompting", "kind": "borrowed", "line": 52, "from": "100", "to": "1,319", "outcome": "warning"},
+    {"plan": "dnabert2", "kind": "reference", "line": 13, "from": "3", "to": "43", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "reference", "line": 13, "from": "3", "to": "43", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "reference", "line": 23, "from": "4", "to": "44", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "reference", "line": 33, "from": "3", "to": "43", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "number", "line": 7, "from": "28", "to": "31", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "number", "line": 7, "from": "215", "to": "218", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "number", "line": 9, "from": "80", "to": "83", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "number", "line": 9, "from": "10", "to": "13", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "number", "line": 9, "from": "10", "to": "13", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "number", "line": 11, "from": "28", "to": "31", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "number", "line": 11, "from": "212", "to": "216", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "number", "line": 11, "from": "215", "to": "218", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "number", "line": 53, "from": "512", "to": "515", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "borrowed", "line": 7, "from": "28", "to": "215", "outcome": "missed"},
+    {"plan": "dnabert2", "kind": "borrowed", "line": 7, "from": "215", "to": "212", "outcome": "missed"},
+    {"plan": "dnabert2", "kind": "borrowed", "line": 9, "from": "80", "to": "512", "outcome": "missed"},
+    {"plan": "dnabert2", "kind": "borrowed", "line": 9, "from": "10", "to": "512", "outcome": "error"},
+    {"plan": "dnabert2", "kind": "borrowed", "line": 9, "from": "10", "to": "512", "outcome": "warning"},
+    {"plan": "dnabert2", "kind": "borrowed", "line": 11, "from": "28", "to": "215", "outcome": "missed"},
+    {"plan": "dnabert2", "kind": "borrowed", "line": 11, "from": "212", "to": "512", "outcome": "warning"},
+    {"plan": "dnabert2", "kind": "borrowed", "line": 11, "from": "215", "to": "512", "outcome": "warning"},
+    {"plan": "dnabert2", "kind": "borrowed", "line": 53, "from": "512", "to": "80", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "reference", "line": 13, "from": "5", "to": "45", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "reference", "line": 13, "from": "1", "to": "41", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "reference", "line": 23, "from": "7", "to": "47", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "reference", "line": 32, "from": "8", "to": "48", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "reference", "line": 41, "from": "9", "to": "49", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 6, "from": "10", "to": "13", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 6, "from": "20", "to": "23", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 6, "from": "30", "to": "33", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 6, "from": "100", "to": "103", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 9, "from": "10", "to": "13", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 9, "from": "20", "to": "23", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 9, "from": "30", "to": "33", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 17, "from": "75", "to": "78", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 17, "from": "140", "to": "143", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 17, "from": "300", "to": "303", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "number", "line": 49, "from": "100", "to": "103", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 6, "from": "10", "to": "300", "outcome": "warning"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 6, "from": "20", "to": "300", "outcome": "warning"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 6, "from": "30", "to": "140", "outcome": "warning"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 6, "from": "100", "to": "300", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 9, "from": "10", "to": "75", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 9, "from": "20", "to": "75", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 9, "from": "30", "to": "75", "outcome": "error"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 17, "from": "75", "to": "20", "outcome": "warning"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 17, "from": "140", "to": "20", "outcome": "warning"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 17, "from": "300", "to": "20", "outcome": "warning"},
+    {"plan": "lost_in_the_middle", "kind": "borrowed", "line": 49, "from": "100", "to": "30", "outcome": "warning"},
+    {"plan": "mace_potential", "kind": "reference", "line": 10, "from": "1", "to": "41", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "reference", "line": 10, "from": "2", "to": "42", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "reference", "line": 16, "from": "2", "to": "42", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "reference", "line": 22, "from": "2", "to": "42", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "reference", "line": 28, "from": "3", "to": "43", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 5, "from": "500", "to": "503", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 5, "from": "450", "to": "453", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 5, "from": "50", "to": "53", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 5, "from": "5", "to": "8", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 13, "from": "3", "to": "6", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 13, "from": "1000", "to": "1003", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 13, "from": "950", "to": "953", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 13, "from": "50", "to": "53", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 13, "from": "5", "to": "8", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 19, "from": "300", "to": "303", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 19, "from": "600", "to": "603", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 19, "from": "1200", "to": "1203", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 25, "from": "500", "to": "503", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 25, "from": "450", "to": "453", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 25, "from": "50", "to": "53", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 25, "from": "5", "to": "8", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 27, "from": "300", "to": "303", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 27, "from": "600", "to": "603", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "number", "line": 47, "from": "5", "to": "8", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 5, "from": "500", "to": "600", "outcome": "warning"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 5, "from": "450", "to": "50", "outcome": "missed"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 5, "from": "50", "to": "5", "outcome": "missed"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 5, "from": "5", "to": "600", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 13, "from": "3", "to": "5", "outcome": "missed"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 13, "from": "1000", "to": "300", "outcome": "warning"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 13, "from": "950", "to": "300", "outcome": "warning"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 13, "from": "50", "to": "5", "outcome": "missed"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 13, "from": "5", "to": "450", "outcome": "warning"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 19, "from": "300", "to": "1000", "outcome": "warning"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 19, "from": "600", "to": "5", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 19, "from": "1200", "to": "5", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 25, "from": "500", "to": "600", "outcome": "warning"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 25, "from": "450", "to": "950", "outcome": "missed"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 25, "from": "50", "to": "450", "outcome": "missed"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 25, "from": "5", "to": "1200", "outcome": "error"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 27, "from": "300", "to": "50", "outcome": "warning"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 27, "from": "600", "to": "1000", "outcome": "warning"},
+    {"plan": "mace_potential", "kind": "borrowed", "line": 47, "from": "5", "to": "300", "outcome": "error"}
   ]
 }

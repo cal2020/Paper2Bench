@@ -25,8 +25,9 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
+from measure_draft_checker import dump  # noqa: E402
 from paper2bench.evidence import index_text  # noqa: E402
 from paper2bench.grounding import SourceView, audit_draft  # noqa: E402
 from paper2bench.source_facts import lex, locators  # noqa: E402
@@ -97,7 +98,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     outcome = measure()
     if args.output:
-        args.output.write_text(json.dumps(outcome, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        args.output.write_text(dump(outcome), encoding="utf-8")
     print(json.dumps({key: outcome[key] for key in ("plans", "false_alarms_on_unchanged_plans", "summary")}, indent=2))
     for item in outcome["changes"]:
         if item["outcome"] == "missed" and item["kind"] != "borrowed":

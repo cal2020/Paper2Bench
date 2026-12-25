@@ -39,7 +39,8 @@ does not mean that the wording is right.
 Fixes made after round 5 are not in these figures. The current code flags 268 of 304 mistakes on the
 development papers, with 5 false errors on 50 faithful plans. It was tuned on them: between rounds 4
 and 5 the development result rose from 209 to 232 of 252 while the result on new papers barely moved.
-Adding more wording rules is unlikely to help much; a second model that reads for meaning might.
+Adding more wording rules is unlikely to help much. A second model that reads for meaning might:
+`scripts/measure_second_reader.py` measures that, and nothing uses such a reader until it has been run.
 
 Every record is in [`docs/results/draft-checker`](../../docs/results/draft-checker).
 

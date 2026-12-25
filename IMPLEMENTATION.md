@@ -418,13 +418,15 @@ P2B_DOCKER_TESTS=1 .venv/bin/python -m pytest -q
 ```
 
 Grounded drafting, declared scoring and `build-task` were added on 24 December 2026 and
-tested in a restricted Linux workspace on Python 3.13: **1,023 passed, 12 skipped, 2 failed**.
+tested in a restricted Linux workspace on Python 3.13: **1,033 passed, 12 skipped, 2 failed**.
 Both failures were missing packages there (`huggingface_hub`, and this package itself not
-being installed for the MCP subprocess test), and both occurred before the change. The 351
+being installed for the MCP subprocess test), and both occurred before the change. The 361
 tests that cover this change also passed on Python 3.11 and 3.12. Not exercised: a real
 model, real PDF text extraction (`pymupdf` was unavailable, so tests supply the text),
-Docker execution and Python 3.10. `scripts/measure_model_drafts.py` measures drafts from a
-configured model; it has only been run against a scripted one.
+Docker execution and Python 3.10. Two measurements are ready for a real model and have only
+been run against a scripted one: `scripts/measure_model_drafts.py` (does grounding improve
+drafts?) and `scripts/measure_second_reader.py` (does a second model catch the mistakes of
+wording that the checker misses?). `examples/runtime.measure-local.yaml` fits both.
 
 Actual CLI runs completed linear fitting (MSE 0), knapsack (objective 12 checked
 by the independent oracle), fixed three-seed synthetic scientific orchestration,

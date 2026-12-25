@@ -312,17 +312,24 @@ def _advise_execution(run, parent, quiet):
             return "The code ran, but its output could not be scored. Check the predictions file that it writes, then start a new run.", []
         return None, []
     if state in {"failed", "blocked"}:
+        never_ran = state == "failed" and report.get("execution") == "inconclusive"     # No exit code: the worker is at fault, not the submission.
         what = ("The code ran, but an error in Paper2Bench stopped the run before its result was recorded." if reason == "controller_error"
-                else "The run failed." if state == "failed" else _NEVER_RAN[reason] if reason in _NEVER_RAN
+                else "The worker failed, so the code never ran." if never_ran else "The run failed." if state == "failed" else _NEVER_RAN[reason] if reason in _NEVER_RAN
                 else "The run used up its budget, so nothing more was executed." if reason == "budget_exhausted" else "The run was blocked before it finished.")
-        look = " What it printed is in execution_result.json, in the folder of its last attempt." if state == "failed" and reason != "controller_error" else ""
+        look = (f" {'The error' if never_ran else 'What it printed'} is in execution_result.json, in the folder of its last attempt."
+                if state == "failed" and reason != "controller_error" else "")
+        worker = never_ran or reason == "backend_failed_before_job"
+        if seed_of_protocol and reason in _NEVER_RAN:       # Nothing was tried, so this seed is still to be done.
+            if RETRY in _advise_scientific(parent, None)[1]:
+                return f"{what} Try its protocol run again.", [("Try its protocol run again", "resume")]
+            return f"{what} Its protocol run is over, so correct the cause, then start a new protocol run.", parent_only
         if seed_of_protocol:
             return f"{what} A protocol run never repeats a seed.{look or ' Correct the cause, then start a new protocol run.'}", parent_only
         if reason == "budget_exhausted":
             return f"{what} Start a new run.", [FRESH]
         if not _attempts_left(run) or _spent(run):
             return f"{what}{look} It has no {'attempts' if not _attempts_left(run) else 'time'} left, so start a new run.", [FRESH]
-        return what + (look or (" Check that the worker is available, then try again." if reason == "backend_failed_before_job" else " Try again.")), [RETRY]
+        return what + look + (" Check that the worker is available, then try again." if worker else "" if look else " Try again."), [RETRY]
     again = parent_only if seed_of_protocol else [FRESH]
     if state == "reconciling":
         if _has_job(run):
@@ -532,7 +539,10 @@ def _evaluation(run):
     if not isinstance(result.get("report_data"), dict):
         return None
     metric = report.get("metric") if isinstance(report.get("metric"), dict) else {}
-    metrics = [{"name": _label(name), "value": value} for name, value in sorted(metric.items()) if _number(value) is not None]
+    # The installed scorers keep the name of their value apart from it. That value is the score, so it comes first and by its name.
+    score = _label(metric.get("metric")) if _number(metric.get("value")) is not None else None
+    metrics = [{"name": score, "value": metric["value"]}] if score else []
+    metrics += [{"name": _label(name), "value": value} for name, value in sorted(metric.items()) if _number(value) is not None and not (score and name == "value")]
     for item in report.get("criteria") if isinstance(report.get("criteria"), list) else []:
         summary = item.get("summary") if isinstance(item, dict) else None
         if isinstance(summary, dict) and _number(summary.get("mean")) is not None:

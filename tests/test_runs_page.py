@@ -540,6 +540,39 @@ def test_a_protocol_run_with_its_seeds(tmp_path, monkeypatch, capsys):
     assert refused("resume", child, folder, monkeypatch, capsys)
 
 
+def test_the_score_comes_first_under_its_own_name(tmp_path):
+    """The list shows the first metric as the score. It must not be the number of samples, which is the same for a pass and a miss."""
+    folder = tmp_path / "runs"
+    passed, missed = (find(folder, execute(folder, Worker(predictions=values)))["evaluation"] for values in ((9, 11, 21), (0, 0, 0)))
+    assert (passed["pass"], missed["pass"]) == (True, False)
+    assert passed["metrics"][0] == {"name": "mean_squared_error", "value": 0} and missed["metrics"][0]["name"] == "mean_squared_error" and missed["metrics"][0]["value"] > 100
+    assert [item["name"] for item in passed["metrics"]].count("mean_squared_error") == 1 and "value" not in [item["name"] for item in passed["metrics"]]
+
+
+def test_a_seed_that_never_ran_leads_to_its_protocol_run(tmp_path, monkeypatch, capsys):
+    folder, ident = protocol_run(tmp_path, Worker(breaks="before the job", seeds={1}))
+    seed = next(run for run in document(folder, name=str(folder))["runs"] if run["parent"] == ident and run["state"] == "blocked")
+    if find(folder, ident)["state"] == "succeeded":         # The protocol run went on without this seed and is complete.
+        assert seed["attention"] == ("The worker failed before it started a job, so nothing was executed. "
+                                     "Its protocol run is over, so correct the cause, then start a new protocol run.")
+        sql(folder, "UPDATE runs SET state='blocked' WHERE id=?", ident)
+        sql(folder, "UPDATE attempts SET state='blocked', result=? WHERE run_id=?", json.dumps({"report_data": {"orchestration_reason": "child_preflight_failed_before_submission"}}), ident)
+        seed = find(folder, seed["id"])
+    assert seed["attention"] == "The worker failed before it started a job, so nothing was executed. Try its protocol run again."
+    assert check_commands(seed, folder, monkeypatch, capsys) == ["Show this run", "Try its protocol run again"]
+    assert ident in seed["commands"][1]["command"]
+
+
+def test_a_worker_that_failed_is_not_a_failed_submission(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "runs"
+    ident = execute(folder, Worker("failed"))
+    sql(folder, "UPDATE attempts SET result=json_set(result, '$.report_data.execution', 'inconclusive')")
+    run = find(folder, ident)
+    assert run["attention"] == ("The worker failed, so the code never ran. The error is in execution_result.json, in the folder of its last attempt. "
+                                "Check that the worker is available, then try again.")
+    assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Try again"]
+
+
 def test_a_measured_mean_is_listed_with_the_metrics(tmp_path):
     folder, ident = protocol_run(tmp_path, Worker())
     assert find(folder, ident)["evaluation"]["metrics"] == [{"name": "mean_squared_error (mean of 3 runs)", "value": 0}]

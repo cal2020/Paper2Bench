@@ -554,3 +554,42 @@ def test_large_transfers_get_more_time_than_a_heartbeat(tmp_path, monkeypatch):
     assert 15 <= allowed["/worker/claim"] <= 20
     assert allowed["/worker/complete"] >= 60
     assert allowed["/worker/heartbeat"] <= 5
+
+
+def test_worker_says_why_the_server_refused_it(tmp_path, monkeypatch):
+    def refuse(request):
+        return httpx.Response(status, text="sensitive-server-error-" + SECRET)
+
+    worker, _ = client(tmp_path, monkeypatch, transport=httpx.MockTransport(refuse))
+    for status in (401, 403, 500):
+        assert worker.run_once() == {
+            "state": "error",
+            "error": "remote_request_rejected",
+            "http_status": status,
+        }
+
+
+def test_worker_without_its_token_says_so_and_sends_nothing(tmp_path, monkeypatch):
+    worker, coordinator = client(tmp_path, monkeypatch)
+    for value in (None, "", "two words"):
+        if value is None:
+            monkeypatch.delenv("P2B_WORKER_TOKEN")
+        else:
+            monkeypatch.setenv("P2B_WORKER_TOKEN", value)
+        assert worker.run_once() == {"state": "error", "error": "worker_token_missing_or_invalid"}
+    assert coordinator.requests == []
+
+
+def test_refused_submission_is_kept_and_names_the_status(tmp_path, monkeypatch):
+    fake_runtime(monkeypatch)
+    coordinator = Coordinator()
+
+    def handle(request):
+        if request.url.path == "/worker/complete":
+            return httpx.Response(404)
+        return coordinator.handle(request)
+
+    worker, _ = client(tmp_path, monkeypatch, transport=httpx.MockTransport(handle))
+    outcome = worker.run_once()
+    assert outcome["state"] == "pending_submission" and outcome["http_status"] == 404
+    assert (worker.spool / "pending.json").exists()

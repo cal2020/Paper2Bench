@@ -29,7 +29,7 @@ import httpx
 from pydantic import Field, StrictFloat, StrictInt, model_validator
 
 from .models import SHA256, FrozenModel, Limits, WorkloadSpec, canonical_bytes, parse_predictions
-from .providers import ProviderClient, ProviderProfile
+from .providers import ProviderClient, ProviderConfigurationError, ProviderProfile
 from .remote import WorkerMeasurements
 from .runtime import (
     DockerRunner,
@@ -88,6 +88,12 @@ class _RemoteHTTPError(WorkerClientError):
         super().__init__(code)
         self.code = code
         self.status = status
+
+
+def _http_status(error: Exception) -> dict:
+    """A number tells a wrong token (401) from a wrong worker ID (403) or a failure (500)."""
+    status = getattr(error, "status", None)
+    return {} if status is None else {"http_status": status}
 
 
 def _temporary(error: Exception) -> bool:
@@ -574,7 +580,12 @@ class WorkerClient:
                 os.replace(self.spool / "pending.json", archive)
                 self._sync_directory()
                 return {"state": "fenced", "run_id": pending.run_id, "error": "submission_fenced"}
-            return {"state": "pending_submission", "run_id": pending.run_id, "error": exc.code}
+            return {
+                "state": "pending_submission",
+                "run_id": pending.run_id,
+                "error": exc.code,
+                **_http_status(exc),
+            }
         except Exception:
             return {
                 "state": "pending_submission",
@@ -624,6 +635,9 @@ class WorkerClient:
                 assignment, spec = self._validate_assignment(response["assignment"])
                 return self._execute(assignment, spec)
         except WorkerClientError as exc:
-            return {"state": "error", "error": str(exc)}
+            return {"state": "error", "error": str(exc), **_http_status(exc)}
+        except ProviderConfigurationError:
+            # The URL was checked at startup, so only the token can be wrong here.
+            return {"state": "error", "error": "worker_token_missing_or_invalid"}
         except Exception:
             return {"state": "error", "error": "worker_operation_failed"}

@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from decimal import Decimal, InvalidOperation
 
 MAX_TOKENS = 1_500_000
@@ -388,6 +389,7 @@ throughout overall main primary final initial original common general usual stan
 available possible important necessary equal similar close far near high low big wide deep fast slow early late
 sort order rank arrange current rest outcome metric measure score people person year time condition anyone someone
 minor major exceed text loss slight clear certain particular respective whenever wherever enough level amount degree
+seen saw taken took given gave held kept made went gone chosen chose drawn drew left found known knew began begun built sent brought came
 """.split())
 
 
@@ -477,13 +479,23 @@ _UNITS = {name: unit for unit, names in {
     "kb": "kb kilobyte kilobytes", "mb": "mb megabyte megabytes", "gb": "gb gigabyte gigabytes", "tb": "tb terabyte terabytes",
     "ev": "ev", "mev": "mev", "kj": "kj", "kcal": "kcal", "hz": "hz hertz", "khz": "khz", "mhz": "mhz", "ghz": "ghz",
     "pa": "pa", "kpa": "kpa", "mpa": "mpa", "gpa": "gpa", "kelvin": "k kelvin", "celsius": "°c celsius",
+    "kw": "kw kilowatt kilowatts", "mw": "mw megawatt megawatts", "gw": "gw gigawatt gigawatts",
+    "kwh": "kwh kilowatt-hour kilowatt-hours", "mwh": "mwh megawatt-hour megawatt-hours", "gwh": "gwh",
     "gram": "g gram grams", "kg": "kg kilogram kilograms", "mg": "mg milligram milligrams"}.items() for name in names.split()}
 _SHORT_UNITS = frozenset({"s", "h", "g", "k", "us", "pa"})
 _MOLAR = {"M": "molar", "mM": "millimolar", "µM": "micromolar", "μM": "micromolar", "uM": "micromolar", "nM": "nanomolar",
           "pM": "picomolar"}      # Case matters: mM is a concentration, mm a length.
 _DIMENSIONS = [frozenset(names.split()) for names in (
     "ns us ms second minute hour day week month year", "angstrom nm um mm cm km", "kb mb gb tb", "ev mev kj kcal",
-    "hz khz mhz ghz", "pa kpa mpa gpa", "kelvin celsius", "gram kg mg", "molar millimolar micromolar nanomolar picomolar")]
+    "hz khz mhz ghz", "pa kpa mpa gpa", "kelvin celsius", "gram kg mg", "kw mw gw", "kwh mwh gwh", "molar millimolar micromolar nanomolar picomolar")]
+
+
+def unit_label(unit):
+    """A unit as people write it: "MW", not the lookup key "mw"."""
+    return _WRITTEN.get(unit, unit)
+
+
+_WRITTEN = {name.lower(): name for name in "KB MB GB TB eV keV meV kJ Hz kHz MHz GHz Pa kPa MPa GPa kW MW GW kWh MWh GWh".split()}
 
 
 def spelled_units(text):
@@ -550,6 +562,15 @@ _NOT_NEGATION = re.compile(r"\bwhether or not\b|\bor not\b|\bnot only\b|\bnot ne
 _DENIES = r"no|not|never|none|nothing|neither|nor|without|cannot|(?:do|does|did|is|are|was|were|must|should|can)n['’]t|zero"
 _REMOVES = (r"exclud\w*|omit\w*|skip\w*|ignor\w*|avoid\w*|disabl\w*|drop(?:s|ped|ping)?|remov\w*|discard\w*|except|"
             r"forbid\w*|prohibit\w*|(?:leav\w*|left|throw\w*|thrown|filter\w*) (?:\w+ )?(?:out|away)|instead of|rather than|free of")
+_LEFT_ALONE = re.compile(r"\b(?:leav(?:e|es|ing)|left)\s+((?:[^\s.;]+\s+){1,8}?)(?:alone|untouched|unchanged|intact|as (?:is|it is|they are))\b", re.I)
+_RULED_OUT = re.compile(r"\b(?:off the table|ruled out|rul(?:e|es|ing) out|out of the question|off[- ]limits)\b", re.I)
+
+
+def _said_plainly(text):
+    """Rewrite idioms that deny something without saying "not"."""
+    return _RULED_OUT.sub("not allowed", _LEFT_ALONE.sub(r"do not touch \1", text))
+
+
 _DENIAL = re.compile(rf"\b(?:{_DENIES})\b", re.I)
 _NEGATION = re.compile(rf"\b(?:{_DENIES}|{_REMOVES})\b", re.I)
 
@@ -560,13 +581,21 @@ def denies(text):
     A condition is not a prohibition: "halve the rate when the error has not
     improved" rules nothing out.
     """
-    main = re.split(r"\b(?:when|if|unless|until|while|because|after|before|once)\b", same_length_text(text), maxsplit=1, flags=re.I)[0]
+    main = re.split(r"\b(?:when|if|unless|until|while|because|after|before|once)\b", _said_plainly(same_length_text(text)), maxsplit=1, flags=re.I)[0]
     return bool(_DENIAL.search(_NOT_NEGATION.sub(" ", main)))
 
 
 def is_negated(text):
     """Whether a passage denies, forbids or leaves out what it mentions."""
-    return bool(_NEGATION.search(_NOT_NEGATION.sub(" ", same_length_text(text))))
+    return bool(_NEGATION.search(_NOT_NEGATION.sub(" ", _said_plainly(same_length_text(text)))))
+
+
+def forbidden(text):
+    """What a prohibition is about: "spill" in "never spill intervals that ..."."""
+    plain = _said_plainly(same_length_text(text))
+    match = _DENIAL.search(_NOT_NEGATION.sub(lambda found: " " * len(found.group(0)), plain))
+    words = [term(token.norm) for token in lex(plain[match.end():]).tokens if token.kind in {"word", "name"}] if match else []
+    return next((word for word in words if word not in _STOP_TERMS and word not in EVERYDAY), None)
 
 
 _OPPOSITES = [tuple(re.compile(side, re.I) for side in pair) for pair in (
@@ -577,7 +606,7 @@ _OPPOSITES = [tuple(re.compile(side, re.I) for side in pair) for pair in (
      r"(?<!weight )\b(?:decreas\w*|descend\w*|decay\w*|(?:longest|largest|highest) (?:to|first))\b"),
     (r"\bconstant (?:step|learning|rate|schedule)", r"(?<!weight )\b(?:decay|decreas|anneal|shrink)\w*"),
     (r"\b(?:frozen|freez\w*)\b", r"\bfine[- ]?tun\w*"),
-    (r"\bbefore\b", r"\bafter\b"), (r"\b(?:first|earliest)\b", r"\b(?:last|latest|final)\b"),
+    (r"\b(?:first|earliest)\b", r"\b(?:last|latest|final)\b"),
     (r"(?<!at )\b(?:largest|highest|longest|greatest|most)\b", r"(?<!at )\b(?:smallest|lowest|shortest|fewest|least)\b"),
     (r"\b(?:largest|highest|maximum|worst|peak)\b", r"\b(?:average|mean|typical)\b"),
     (r"\b(?:mean|average)\b", r"\bmedian\b"),
@@ -590,6 +619,15 @@ _OPPOSITES = [tuple(re.compile(side, re.I) for side in pair) for pair in (
     (r"\bencoder\b", r"\bdecoder\b"), (r"\blinear\w*", r"\b(?:non-?linear|quadratic|logarithmic|cubic)\w*"),
     (r"\buniform\w*", r"\b(?:proportional|weighted by|importance)\b"),
     (r"\blonger than\b", r"\bshorter than\b"), (r"\bolder than\b", r"\byounger than\b"),
+    (r"\b(?:furthest|farthest|further|farther)\b", r"\b(?:nearest|closest|nearer|closer)\b"),
+    (r"\bbright(?:er|est)\b", r"\b(?:faint|dimm|dark)(?:er|est)\b"), (r"\bhard(?:er|est)\b", r"\beas(?:ier|iest)\b"),
+    (r"\b(?:fast|quick)(?:er|est)\b", r"\bslow(?:er|est)\b"), (r"\bheav(?:ier|iest)\b", r"\blight(?:er|est)\b"),
+    (r"\b(?:hott|warm)(?:er|est)\b", r"\b(?:cold|cool)(?:er|est)\b"), (r"\bstrong(?:er|est)\b", r"\bweak(?:er|est)\b"),
+    (r"\bdeep(?:er|est)\b", r"\bshallow(?:er|est)\b"), (r"\bwid(?:er|est)\b", r"\bnarrow(?:er|est)\b"),
+    (r"\b(?:halv(?:e|es|ed|ing)|(?:cut|reduc\w*) in half)\b", r"\bdoubl(?:e|es|ed|ing)\b(?![- ]blind)"),
+    (r"\bgeometric\b", r"\b(?:arithmetic|harmonic)\b"), (r"\bpenal(?:ty|ties|i[sz]e[sd]?)\b", r"\bbonus(?:es)?\b"),
+    (r"\b(?:enabl\w*|(?:switch|turn|keep|leav)\w* (?:\w+ ){0,4}on)\b(?=\s*(?:[.,;:)]|$|during\b|in\b|for\b|while\b))",
+     r"\b(?:disabl\w*|(?:switch|turn)\w* (?:\w+ ){0,4}off)\b"),
     (r"\b(?:(?:more|greater|larger|higher) than|exceeds?|above)\b", r"\b(?:(?:fewer|less|smaller|lower) than|below)\b"))]
 _FLIPPED = re.compile(r"\b(?:not|never|no|without|n['’]t|cannot|neither|nor)\s+(?:\w+\s+){0,2}$", re.I)
 _PREFIXES = ("un", "non", "non-", "in", "im", "ir", "dis", "a", "anti", "anti-", "de")
@@ -612,13 +650,16 @@ def opposite_wording(required, written, nearby=""):
     anywhere in it means the draft states both, which is not a reversal.
     """
     required, written, nearby = (
-        _NOT_NEGATION.sub(lambda m: m.group(0) if "replacement" in m.group(0) else " ", same_length_text(text))
+        _NOT_NEGATION.sub(lambda m: m.group(0) if "replacement" in m.group(0) else " ", _said_plainly(same_length_text(text)))
         for text in (required, written, nearby or written))
     for pair in _OPPOSITES:
         wanted, used = _sides(required, pair), _sides(written, pair)
         for side in (0, 1):
             if wanted[side] and not wanted[1 - side] and used[1 - side] and not _sides(nearby, pair)[side]:
                 return wanted[side], used[1 - side]
+    about = _opposite_about(required, written, nearby)
+    if about:
+        return about
     needed = {word for word in re.findall(r"[a-z]{5,}", required.lower())}
     present = set(re.findall(r"[a-z][a-z-]{4,}", nearby.lower()))
     for word in sorted(needed - present):                      # paired / unpaired
@@ -630,6 +671,31 @@ def opposite_wording(required, written, nearby=""):
             if prefix + word in needed and prefix + word not in present and len(word) >= 5:
                 return prefix + word, word
     return _changed_modifier(required, written)
+
+
+# Opposites that only disagree when they are about the same thing.
+_ABOUT = [tuple(re.compile(rf"\b(?:{side})\b((?:\s+[\w-]+){{1,6}})", re.I) for side in pair) for pair in (
+    ("before", "after"), (r"divid(?:e|es|ed|ing) by", r"multipl(?:y|ies|ied|ying) by"),
+    (r"add(?:s|ed|ing)?", r"subtract(?:s|ed|ing)?"))]
+
+
+def _opposite_about(required, written, nearby):
+    """"Before detrending" against "after detrending": one event, the other side."""
+    def read(text, pair):
+        found = {}
+        for side, pattern in enumerate(pair):
+            for match in pattern.finditer(text):
+                for word in match.group(1).split():
+                    if word.lower() not in _STOP:
+                        found.setdefault(term(word), {})[side] = match.group(0)[:match.start(1) - match.start(0)]
+        return found
+    for pair in _ABOUT:
+        wanted, used, around = read(required, pair), read(written, pair), read(nearby, pair)
+        for about in (about for about in wanted if about in used):
+            for side in (0, 1):
+                if side in wanted[about] and 1 - side not in wanted[about] and 1 - side in used[about] and side not in around.get(about, {}):
+                    return wanted[about][side], used[about][1 - side]
+    return None
 
 
 _FRESH, _SAME = r"new|fresh|different|separate|independent", r"same|shared|single|common|identical|fixed"
@@ -671,6 +737,100 @@ def swapped_order(required, written):
     return False
 
 
+def _companions(text):
+    """Numbers and capitalized names, each with the content words in its own part of the sentence."""
+    tokens = lex(text).tokens
+
+    def marker(at):
+        token = tokens[at]
+        opens = at == 0 or tokens[at - 1].kind == "punct" and tokens[at - 1].norm in {".", ":", "?", "!"}
+        return token.kind == "number" or token.kind == "name" or (
+            token.kind == "word" and token.text[:1].isupper() and len(token.text) > 2 and not opens and token.norm not in _STOP)
+
+    places = {at for at in range(len(tokens)) if marker(at)}
+    found = []
+    for at in sorted(places):
+        words = set()
+        for step in (-1, 1):
+            i = at + step
+            while 0 <= i < len(tokens) and i not in places:
+                token = tokens[i]
+                if token.kind == "punct" and token.norm in {",", ";", ".", ":", "(", ")"} or token.norm in {"and", "but", "while", "whereas"}:
+                    break
+                if token.kind in {"word", "symbol"} and term(token.norm) not in _STOP:
+                    words.add(term(token.norm))
+                i += step
+        found.append((tokens[at], words))
+    return found
+
+
+def swapped_values(required, written):
+    """Two values or names that traded places: "50 Hz for the policy, 400 Hz for the controller".
+
+    Judged on words that go with only one of the two in both texts. Returns the
+    pair as the draft writes it, or None.
+    """
+    def same(a, b):
+        return same_value(a, b) if a.kind == b.kind == "number" else a.kind != "number" and b.kind != "number" and a.norm == b.norm
+
+    wanted, used = _companions(required), _companions(written)
+    for i, (first, near_first) in enumerate(wanted):
+        for second, near_second in wanted[i + 1:]:
+            if (first.kind == "number") != (second.kind == "number") or same(first, second):
+                continue
+            ones, twos = ([entry for entry in used if same(entry[0], item)] for item in (first, second))
+            if len(ones) != 1 or len(twos) != 1:
+                continue
+            own, other = near_first - near_second, near_second - near_first
+            here, there = ones[0][1] - twos[0][1], twos[0][1] - ones[0][1]
+            moved, back = own & there, other & here
+            # "80% ... harder, 40% ... easier": everything else may stay in place.
+            if moved and back and (not own & here and not other & there or _opposed(moved, back)):
+                return ones[0][0].text, twos[0][0].text
+    return None
+
+
+def exchanged(required, written):
+    """A word that took another's place in an otherwise matching phrase.
+
+    "Cluster standard errors by school" keeps every word of "cluster standard
+    errors by household" except the one that matters. The exchange has to follow
+    the same preposition or article and meet the same word, or the end, after it;
+    looser matches are mostly honest rewording. Yields (required, written).
+    """
+    def read(text):
+        found = []
+        for token in lex(text).tokens:
+            if token.kind != "punct":
+                found.append((term(token.norm) if token.kind == "word" else token.norm, token.text, token.kind))
+            elif token.norm in {".", ";", ":", ","}:
+                found.append(("|", token.text, "punct"))
+        return found
+    left, right = read(required) + [("|", "", "punct")], read(written) + [("|", "", "punct")]
+    a, b = [word for word, _, _ in left], [word for word, _, _ in right]
+    if len(a) * len(b) > 100_000:           # Alignment is quadratic, and no sentence is this long.
+        return
+    for kind, i, j, k, m in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if kind != "replace" or not i or not k or j - i > 2 or m - k > 2 or a[i - 1] != b[k - 1] or a[i - 1] not in _LINKS:
+            continue
+        lost, gained = a[i:j], b[k:m]
+        if any(kind not in {"word", "name"} for _, _, kind in left[i:j] + right[k:m]) or any(word in _STOP for word in lost + gained):
+            continue
+        if a[j] != b[m] or set(lost) & set(b) or all(word in EVERYDAY or word in _STOP_TERMS for word in lost):
+            continue
+        around = {word for word in a[max(0, i - 6):i] + a[j:j + 4] if word in b and word not in _STOP and word != "|"}
+        if len(around) >= 2:
+            yield " ".join(text for _, text, _ in left[i:j]), " ".join(text for _, text, _ in right[k:m])
+
+
+_LINKS = frozenset("a an the by in on at with from for to of per into over under as via using within between against".split())
+
+
+def _opposed(left, right):
+    """Whether two word sets hold the two sides of a known opposite."""
+    return any(any(a.search(x) and b.search(y) or b.search(x) and a.search(y) for x in left for y in right) for a, b in _OPPOSITES)
+
+
 _LIMITING = re.compile(r"\b(?:only|solely|exclusively)\b", re.I)
 
 
@@ -683,10 +843,15 @@ def drops_only(required, written):
 _UNIVERSAL = re.compile(r"\b(?:all|every|each|everyone|whether or not|regardless|any)\b", re.I)
 
 
+def universal(text):
+    """Whether a passage claims every case: "all", "each", "regardless"."""
+    return bool(_UNIVERSAL.search(text))
+
+
 def adds_only(required, written):
     """A new restriction where the source includes every case."""
-    return bool(_UNIVERSAL.search(required)) and not _LIMITING.search(required) and bool(
-        _LIMITING.search(written)) and not _UNIVERSAL.search(written)
+    limits = re.search(r"\b(?:only|solely|exclusively)\b(?!\s+(?:then|after|once|when|now|later|afterwards?)\b)", written, re.I)
+    return bool(_UNIVERSAL.search(required)) and not _LIMITING.search(required) and bool(limits) and not _UNIVERSAL.search(written)
 
 
 def clauses(text):

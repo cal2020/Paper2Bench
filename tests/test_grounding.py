@@ -16,8 +16,8 @@ import pytest
 from paper2bench.evidence import index_text
 from paper2bench.grounding import GroundingError, SourceView, audit_draft, report_markdown
 from paper2bench.instruction_generator import render_instruction
-from paper2bench.source_facts import (acronyms, attachments, cuts_number, is_negated, lex, limit_of, locators,
-                                      opposite_wording, stem, swapped_order, term, unit_of)
+from paper2bench.source_facts import (acronyms, attachments, cuts_number, denies, exchanged, forbidden, is_negated, lex, limit_of,
+                                      locators, opposite_wording, stem, swapped_order, swapped_values, term, unit_of)
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPER = """--- Page 1 ---
@@ -235,6 +235,67 @@ def test_small_language_rules():
     assert cuts_number("rate of 0.15", 8, 11) and not cuts_number("rate of 0.15", 8, 12)
 
 
+@pytest.mark.parametrize(("required", "written"), [
+    ("Inject transits before detrending", "Inject transits after detrending"), ("Halve the rate when it stalls", "Double the rate when it stalls"),
+    ("the count divided by the length", "the count multiplied by the length"),
+    ("Each day add rainfall and subtract evaporation", "Each day subtract rainfall and add evaporation"),
+    ("Switch randomization off during evaluation", "Keep randomization on during evaluation."), ("stars brighter than 11", "stars fainter than 11"),
+    ("the interval with the furthest end", "the interval with the nearest end"), ("Report the geometric mean", "Report the arithmetic mean")])
+def test_opposites_are_recognized_in_both_directions(required, written):
+    assert opposite_wording(required, written) and opposite_wording(written, required)
+
+
+@pytest.mark.parametrize(("required", "written"), [
+    ("Inject transits before detrending", "After removing binaries, inject transits; only then detrend"),
+    ("Do not clip points below the median", "Leave everything below the median alone"),
+    ("Multiply the loss by the ratio of legitimate to fraudulent cases", "Weight the loss by legitimate divided by fraudulent cases")])
+def test_faithful_rewording_is_not_an_opposite(required, written):
+    assert opposite_wording(required, written) is None
+
+
+def test_denials_without_a_no():
+    for text in ("Leave points below the median alone", "A raw comparison is off the table", "Comparing users is ruled out"):
+        assert is_negated(text) and denies(text), text
+    assert not is_negated("Leave the sensor in place for a week")
+    assert forbidden("Never spill intervals that hold an argument") == term("spill")
+    assert forbidden("Examples never come from the test document") == term("document") and forbidden("Use dropout") is None
+
+
+def test_values_and_names_that_trade_places():
+    control = "Run the policy at 50 Hz and the PD controller at 400 Hz"
+    assert swapped_values(control, "The policy runs at 400 Hz, the PD controller at 50 Hz") == ("50", "400")
+    assert swapped_values(control, "The PD controller tracks at 400 Hz; the policy acts at 50 Hz") is None
+    levels = "Move to a harder level after more than 80% and to an easier level after less than 40%"
+    assert swapped_values(levels, "Move to an easier level after more than 80%. Move to a harder level after less than 40%.")
+    cue = "The Swahili word is the cue and the English word is typed"
+    assert swapped_values(cue, "Present the English word as the cue; participants type the Swahili word.") == ("Swahili", "English")
+    assert swapped_values(cue, "Present the Swahili word as the cue; participants type the English word.") is None
+
+
+def test_an_exchanged_word_needs_the_rest_of_the_phrase():
+    assert list(exchanged("Cluster standard errors by household", "Cluster standard errors by school.")) == [("household", "school")]
+    assert list(exchanged("Compute it with the Hargreaves equation", "Compute it with the Penman-Monteith equation"))
+    for written in ("Cluster the standard errors at the household level.", "Standard errors: grouped per school", "Cluster by household and by school."):
+        assert not list(exchanged("Cluster standard errors by household", written)), written
+
+
+def test_a_required_value_is_no_rival_of_its_neighbour(index):
+    paper = index_text("Methods\nThe target has 16 integer and 16 floating-point registers; 2 of the integer registers are reserved.\n"
+                       "Never spill an interval that holds an argument. Layers have 256, 128 and 64 units in a multilayer perceptron with three layers.")
+    span = paper["spans"][0]["id"]
+    quotes = ["16 integer and 16 floating-point registers; 2 of the integer registers are reserved", "Never spill an interval that holds an argument.",
+              "Layers have 256, 128 and 64 units in a multilayer perceptron with three layers."]
+    items = [{"id": f"r{n}", "kind": "method", "text": text, "status": "stated", "critical": True, "reason": "", "evidence": [{"span_id": span, "quote": quote}]}
+             for n, (text, quote) in enumerate(zip(("16 integer and 16 floating-point registers, 2 integer registers reserved", quotes[1],
+                                                    "A multilayer perceptron with three layers of 256, 128 and 64 units"), quotes))]
+    plan = "- Registers: 16 integer registers (2 of them reserved) and 16 floating-point registers.\n- {}\n- Network: MLP (256, 128, 64).\n"
+    config = {"task_id": "t", "research_question": "q"}
+    restated = audit_draft(paper, items, config=config, plan=plan.format("Arguments always stay in their registers."))
+    assert not errors(restated) and any(item["code"] == "reversed_meaning" for item in restated["findings"])  # A warning, not a repair.
+    assert errors(audit_draft(paper, items, config=config, plan=plan.format("First spill an interval that holds an argument.")))
+    assert errors(audit_draft(paper, items, config=config, plan=plan.format("Never spill an argument.").replace("(256, 128, 64)", "(256, 64, 128)")))
+
+
 # -- the measured record -------------------------------------------------------------
 
 def _script(name):
@@ -278,7 +339,9 @@ def test_holdout_rounds_are_kept_as_first_run_records():
 HOSTILE = [
     "a" * 60000, "a1" * 30000, "[" * 30000, "(" + " " * 60000, "e.g. A " * 12000, "1." * 30000, "10-" * 20000, "- " * 30000,
     "ratio of a " * 8000, "not " * 20000, "same " * 15000, "\\beta_" * 12000, "**" * 30000, "| " * 30000, "0" * 60000,
-    "REQ-1, " * 9000, "[REQ-" + "1" * 50000, "`" * 60000, "\u200b" * 60000, "Table " * 12000, "a-" * 30000]
+    "REQ-1, " * 9000, "[REQ-" + "1" * 50000, "`" * 60000, "\u200b" * 60000, "Table " * 12000, "a-" * 30000,
+    "12% 88% " * 8000, "the household by school " * 3000, "add x and subtract y " * 4000, "before a after b " * 5000,
+    "Swahili and English " * 5000, "leave a b c d e f " * 5000]
 
 
 @pytest.mark.parametrize("number", range(len(HOSTILE)))

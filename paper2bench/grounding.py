@@ -21,10 +21,10 @@ import yaml
 
 from .bundles import canonical_json, public_config
 from .evidence import EvidenceError, sha256, validate_index
-from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, denies,
-                           drops_only, expand_acronyms, function_calls, functions, intervals, is_negated, is_parameter, lex,
+from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, denies, forbidden,
+                           drops_only, exchanged, expand_acronyms, function_calls, functions, intervals, is_negated, is_parameter, lex,
                            limit_of, locator_labels, locators, metric_names, opposite_wording, proper_names, rival_unit,
-                           rounds_to, same_length_text, same_value, swapped_order, term, unit_of)
+                           rounds_to, same_length_text, same_value, swapped_order, swapped_values, term, unit_label, unit_of, universal)
 
 GROUNDING_PROTOCOL = "draft-grounding/v1"
 MAX_DRAFT_CHARS = 256 * 1024
@@ -134,8 +134,10 @@ class SourceView:
         for page, text in self.pages.items():
             self._read_page(page, text)
         words = re.findall(r"[A-Za-z]+", self.plain)
+        compounds = [part for word in words for part in re.split(r"(?i)(?<=^multi)(?=[a-z]{4})|(?<=^hyper)(?=[a-z]{4})|(?<=^auto)(?=[a-z]{4})", word)]
         self.initials = "".join(word[0].lower() for word in words)
         self.initials += " " + "".join(word[0].lower() for word in words if word.lower() not in {"a", "an", "the", "and", "or", "of", "in", "for", "to"})
+        self.initials += " " + "".join(word[0].lower() for word in compounds) if len(compounds) != len(words) else ""
         self.words = {word.lower() for word in words}
         self._checked = {}
 
@@ -498,11 +500,12 @@ def _present(token, line_tokens):
     return any(other.kind == "number" and same_value(other, token) for other in line_tokens)
 
 
-def _states(wanted, line):
+def _states(wanted, line, required=()):
     """How a draft line treats one required number.
 
     "attached": given for the same symbol or setting. "present": given, but not
-    tied to anything. "rival": the same symbol or setting has another value.
+    tied to anything. "rival": the same symbol or setting has another value,
+    unless that value is one of the ``required`` numbers too.
     """
     found, rival, same_unit = None, False, False
     for position, token in enumerate(line.tokens):
@@ -516,10 +519,26 @@ def _states(wanted, line):
             found = "present"
             same_unit = same_unit or bool(wanted.unit) and wanted.unit == unit_of(line.tokens, position)
         explicit = explicit | {name for name in names if name.startswith("#")}
-        rival = rival or (bool(wanted.explicit & explicit) and not agrees)
+        rival = rival or (bool(wanted.explicit & explicit) and not agrees and not any(same_value(token, other.token) for other in required))
     if wanted.token.readings[0] == 0 and wanted.names and _switched_off(wanted.names, line):
         return "attached"
     return "rival" if rival else "attached" if same_unit else found
+
+
+def _series(numbers, line):
+    """Required numbers a line gives as the same run of three or more values.
+
+    "Three layers of 256, 128 and 64 units" also counts the run, so "(256, 128, 64)"
+    states the three as well.
+    """
+    wanted = [entry.token.readings[0] for entry in numbers]
+    given = [token.readings[0] for token in line.tokens if token.kind == "number"]
+    for length in range(len(wanted), 2, -1):
+        for start in range(len(wanted) - length + 1):
+            run = wanted[start:start + length]
+            if len(set(run)) == length and any(given[at:at + length] == run for at in range(len(given) - length + 1)):
+                return {i for i, value in enumerate(wanted) if start <= i < start + length or value == length}
+    return set()
 
 
 def _switched_off(names, line):
@@ -549,7 +568,10 @@ def _reflect(anchors, lines, view, label):
     beside = [bool(line.context & anchors.words) or label in line.cited or bool(line.intervals & anchors.intervals)
               or plain and bool(line.functions & needed or any(_present(wanted.token, line.tokens) for wanted in numbers))
               or bool(line.proper & set(anchors.proper)) for line in lines]
-    given = [[_states(wanted, line) for wanted in numbers] if near else [None] * len(numbers) for line, near in zip(lines, beside)]
+    runs = [_series(numbers, line) if len(numbers) >= 3 else set() for line in lines]
+    beside = [near or bool(run) for near, run in zip(beside, runs)]
+    given = [["attached" if i in run else _states(wanted, line, numbers) for i, wanted in enumerate(numbers)] if near else [None] * len(numbers)
+             for line, near, run in zip(lines, beside, runs)]
     # A different value for the same setting is not excused by the right digits
     # turning up somewhere else in the draft.
     contradicted = {i for i in range(len(numbers)) if any(row[i] == "rival" for row in given)
@@ -607,7 +629,8 @@ def _closest(anchors, lines, view):
     for line in lines:
         shared = math.fsum(view.weight(item) for item in line.terms & anchors.terms) / total
         numbers = sum(1 for wanted in anchors.numbers if _present(wanted.token, line.tokens))
-        value = shared + 0.25 * numbers + 0.25 * len(line.functions & anchors.functions)
+        # Between equals, the line that says little else is the one that restates it.
+        value = shared + 0.25 * numbers + 0.25 * len(line.functions & anchors.functions) + 0.05 * len(line.terms & anchors.terms) / (len(line.terms) or 1)
         if (shared >= 0.4 or numbers and shared >= 0.2) and value > score:
             best, score = line, value
     return best
@@ -646,6 +669,7 @@ class _Audit:
     def check_numbers(self, line):
         view = self.view
         listed = view.listed_together(line.tokens)
+        shares = {token.readings[0]: token for token in line.tokens if token.kind == "number" and token.percent}
         for position, token in enumerate(line.tokens):
             if token.kind != "number" or (token.spelled and token.readings[0] <= 2):
                 continue
@@ -668,7 +692,7 @@ class _Audit:
             if unit and matches:
                 units = {entry.unit for entry in matches if entry.unit}
                 if units and unit not in units and all(entry.unit for entry in matches if names & entry.names or line.context & entry.terms):
-                    self.find("wrong_unit", "error", f"The paper gives {token.text} in {', '.join(sorted(units))}, not {unit}.",
+                    self.find("wrong_unit", "error", f"The paper gives {token.text} in {', '.join(map(unit_label, sorted(units)))}, not {unit_label(unit)}.",
                               line=line, evidence=[view.cite_occurrence(next(entry for entry in matches if entry.unit))], subject=subject)
                     continue
             if id(token) in listed:
@@ -703,6 +727,10 @@ class _Audit:
                             and (names & entry.names or line.context & entry.terms)), None)
             if rounded:
                 self.note(line, token.text, "rounded", view.cite_occurrence(rounded))
+                continue
+            rest = view.matching(shares[100 - value]) if token.percent and 100 - value in shares else []
+            if rest:                        # "loses 12%" beside the stated efficiency of 88%.
+                self.note(line, token.text, "remainder_of_100", view.cite_occurrence(rest[0]))
                 continue
             if line.declared:
                 self.note(line, token.text, "declared_assumption", None)
@@ -883,17 +911,31 @@ class _Audit:
             self.coverage.append(dict(record, verdict=verdict, lines=_where(match), missing=missing, share=match["share"]))
             if match["verdict"] == "covered" or reversed_by:
                 continue
-            severity = ("error" if missing or match["verdict"] == "omitted" else "warning") if critical else "info"
+            foreign = self.foreign_names(match) if match["missing_terms"] else []
+            severity = ("error" if missing or foreign or match["verdict"] == "omitted" else "warning") if critical else "info"
             if match["verdict"] == "omitted":
                 self.find("omitted_requirement", severity, f"The draft does not reflect {label}: {item['text'][:240]}",
                           artifact="plan", location=label, text=item["text"], evidence=evidence, requirement=label,
                           subject=item["id"])
             else:
-                lacking = f" It is missing {', '.join(missing)}." if missing else " Check the wording against the quote."
+                lacking = (f" It is missing {', '.join(missing)}." if missing else
+                           f" It names {', '.join(foreign)}, which the paper never mentions." if foreign else " Check the wording against the quote.")
                 self.find("incomplete_requirement", severity,
                           f"The draft only partly reflects {label}: {item['text'][:240]}{lacking}",
                           line=match["lines"][0] if match["lines"] else None, evidence=evidence, requirement=label,
                           subject=item["id"])
+
+    def foreign_names(self, match):
+        """Names the paper never uses, in the very lines that should state its own."""
+        written = set().union(*(line.terms | {token.norm for token in line.tokens} for line in match["lines"]))
+        found = set()
+        for flagged in self.findings:
+            if flagged["code"] == "unsupported_name":
+                tokens = lex(flagged["subject"]).tokens
+                unknown = {token.norm for token in tokens if token.kind == "name"} | (content_terms(tokens) - self.view.vocabulary)
+                if unknown & written:
+                    found.add(flagged["subject"])
+        return sorted(found)
 
     def check_meaning(self, item, label, critical, evidence, anchors, match):
         """Same words, opposite meaning: a lost "not", a flipped limit, a wrong side.
@@ -939,11 +981,12 @@ class _Audit:
         if denies(item["text"]) and denies(source) and not is_negated(written):
             about = anchors.signature or anchors.terms
             if not any(entry.terms & about and is_negated(entry.text) for entry in self.plan_lines):
-                found.append(("error", "The paper rules this out; the draft does not.", closest))
+                mentioned = forbidden(item["text"]) in {None} | closest.terms
+                found.append(("error" if mentioned else "warning", "The paper rules this out; the draft does not.", closest))
         unit = rival_unit(item["text"], written)
         if unit:
             line = next((entry for entry in passage if rival_unit(item["text"], texts[id(entry)])), closest)
-            found.append(("error", f"The paper uses {unit[0]}; the draft uses {unit[1]}.", line))
+            found.append(("error", f"The paper uses {unit_label(unit[0])}; the draft uses {unit_label(unit[1])}.", line))
         for name, argument in sorted(function_calls(item["text"])):
             used = {other for function, other in function_calls(written) if function == name}
             if used and argument not in used and not any(name in entry.functions and not function_calls(entry.text) for entry in passage):
@@ -968,17 +1011,44 @@ class _Audit:
             if opposite:
                 found.append(("error", f"The paper says \"{opposite[0]}\"; the draft says \"{opposite[1]}\".", entry))
                 break
+        traded = swapped_values(item["text"], written)
+        if traded and not swapped_values(item["text"], source):       # The extraction may have mixed them up itself.
+            line = next((entry for entry in passage if traded[0] in texts[id(entry)]), closest)
+            found.append(("error", f"The draft gives {traded[0]} and {traded[1]} the wrong way round.", line))
         swapped = next((entry for entry in passage if swapped_order(item["text"], texts[id(entry)])), None)
         if swapped is not None:
             found.append(("error", "The draft swaps the order the paper gives.", swapped))
+        if not found:
+            found += self.exchanged_word(item, anchors, passage, texts)
         if adds_only(item["text"], texts[id(closest)]):
             found.append(("error", "The paper covers every case here; the draft limits it with \"only\".", closest))
         if drops_only(item["text"], written):
-            found.append(("warning", "The paper limits this with \"only\"; the draft does not.", closest))
+            widened = universal(texts[id(closest)]) and not universal(item["text"])
+            found.append(("error" if widened else "warning", "The paper limits this with \"only\"; the draft does not.", closest))
         lost = None if found else self.lost_clause(item, anchors, passage)
         if lost:
             found.append(("warning", f"Nothing nearby reflects \"{lost}\".", closest))
+        dropped = None if found or lost else self.dropped_detail(item, closest)
+        if dropped:
+            found.append(("error", f"The draft leaves out \"{dropped}\".", closest))
         return list(dict.fromkeys(found))
+
+    def exchanged_word(self, item, anchors, passage, texts):
+        """A line that repeats the requirement with one key word exchanged."""
+        nearby = set().union(*(entry.terms for entry in passage))
+        technical = {word for word in anchors.words if word not in EVERYDAY}
+        for entry in passage:
+            for wording in [item["text"], *(citation["quote"] for citation in item["evidence"])]:
+                for lost, gained in exchanged(wording, texts[id(entry)]):
+                    gone, came = content_terms(lex(lost).tokens), content_terms(lex(gained).tokens)
+                    # The missing word may be stated next door, unless this line
+                    # already says everything else the requirement asks for.
+                    if gone & nearby and not (technical - gone and technical - gone <= entry.terms):
+                        continue
+                    # The paper's own word in the wrong place, or a name it never uses.
+                    if gained[:1].isupper() or came and came <= self.view.vocabulary and not came <= EVERYDAY:
+                        return [("error", f"The paper says \"{lost}\" here; the draft says \"{gained}\".", entry)]
+        return []
 
     def lost_clause(self, item, anchors, passage):
         """A clause of a compound requirement that the matched passage ignores."""
@@ -993,6 +1063,27 @@ class _Audit:
                 continue
             if len(technical) >= 2 and len(technical & present) < 0.5 * len(technical):
                 return part.strip()
+        return None
+
+    def dropped_detail(self, item, closest):
+        """A trailing detail, such as "with fixed effects for ...", that is gone everywhere.
+
+        Only judged where one line restates the rest of the requirement, so the
+        missing words were cut and not merely phrased differently.
+        """
+        head, *details = re.split(r",\s+(?=(?:with|using|by|via|without)\b)", item["text"])
+
+        def words(text):
+            return [term(token.norm) for token in lex(text).tokens if token.kind in {"word", "name"} and content_terms([token])]
+
+        start = {word for word in words(head) if word not in EVERYDAY}
+        if not details or len(start) < 2 or len(start & closest.terms) < 0.5 * len(start):
+            return None
+        phrases = {pair for line in self.plan_lines + self.config_lines for pair in zip(words(line.text), words(line.text)[1:])}
+        for detail in details:
+            named = words(detail)
+            if len(named) >= 2 and not set(named) & closest.terms and tuple(named[:2]) not in phrases:
+                return detail.strip()
         return None
 
     def check_mislabelled_citations(self):

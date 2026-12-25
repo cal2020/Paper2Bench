@@ -12,12 +12,14 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from .authoring import draft_experiment, ingest_source
+from .budgets import BudgetConflict, BudgetExceeded, BudgetNotFound
 from .bundles import export_bundle, replay_bundle
 from .demo import create_demo, create_optimization_demo
 from .engine import Engine
 from .models import ExperimentSpec
 from .providers import ProviderClient, ProviderProfile
 from .runtime import DockerRunner
+from .storage import StorageError
 
 
 def parser() -> argparse.ArgumentParser:
@@ -286,11 +288,22 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "serve":
             if not 1 <= args.port <= 65535:
                 raise ValueError("port must be between 1 and 65535")
-            import uvicorn
+            try:
+                import uvicorn
 
-            from .api import create_app
-
-            uvicorn.run(create_app(args.state), host="127.0.0.1", port=args.port)
+                from .api import ServerConfigurationError, create_app
+            except ModuleNotFoundError:
+                _print_error(
+                    "missing_dependency",
+                    'the API needs more packages: python -m pip install -e ".[repro-api]"',
+                )
+                return 2
+            try:
+                app = create_app(args.state)
+            except ServerConfigurationError as exc:
+                _print_error("configuration_error", str(exc))
+                return 2
+            uvicorn.run(app, host="127.0.0.1", port=args.port)
         elif args.command == "comparison-freeze":
             from .comparisons import freeze_comparison
 
@@ -334,7 +347,15 @@ def main(argv: list[str] | None = None) -> int:
             "validation_error",
             exc.errors(include_input=False, include_url=False, include_context=False),
         )
-    except (ValueError, OSError, KeyError) as exc:
+    except (
+        ValueError,
+        OSError,
+        KeyError,
+        StorageError,
+        BudgetNotFound,
+        BudgetConflict,
+        BudgetExceeded,
+    ) as exc:
         _print_error(type(exc).__name__, str(exc))
     except Exception as exc:  # noqa: BLE001 - keep remote diagnostics out of CLI output
         # Provider/runtime exceptions are intentionally not echoed with remote text.

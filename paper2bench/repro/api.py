@@ -33,6 +33,10 @@ from .storage import ArtifactNotFound, IdempotencyConflict, RunNotFound, Storage
 MAX_REQUEST_BYTES = 4 * 1024 * 1024
 
 
+class ServerConfigurationError(RuntimeError):
+    """A setting is missing or invalid. Messages name the setting, never its value."""
+
+
 class _Guard:
     """Authenticate before parsing data and cap streamed request bodies."""
 
@@ -153,38 +157,55 @@ def create_app(
         or len(configured) > 4096
         or any(not 33 <= ord(char) <= 126 for char in configured)
     ):
-        raise RuntimeError("A nonempty server authentication token is required")
+        raise ServerConfigurationError(
+            "A nonempty server authentication token is required; set PAPER2BENCH_SERVER_TOKEN "
+            "to printable ASCII without spaces"
+        )
 
     if worker_tokens is None:
-        references = json.loads(os.environ.get("PAPER2BENCH_WORKERS", "{}"))
+        try:
+            references = json.loads(os.environ.get("PAPER2BENCH_WORKERS", "{}"))
+        except ValueError:
+            references = None
         if not isinstance(references, dict):
-            raise RuntimeError(
-                "Worker configuration must map worker IDs to credential environment names"
+            raise ServerConfigurationError(
+                "PAPER2BENCH_WORKERS must be a JSON map from worker IDs to the names of the "
+                "environment variables that hold their credentials"
             )
         worker_tokens = {}
         for worker_id, env_name in references.items():
             if not isinstance(env_name, str) or not re.fullmatch(
                 r"[A-Za-z_][A-Za-z0-9_]*", env_name
             ):
-                raise RuntimeError("Invalid worker credential reference")
+                raise ServerConfigurationError(
+                    "PAPER2BENCH_WORKERS must name an environment variable for each worker, "
+                    "not the credential itself"
+                )
             worker_tokens[worker_id] = os.environ.get(env_name, "")
     if len(worker_tokens) > 100:
-        raise RuntimeError("Too many configured workers")
+        raise ServerConfigurationError("Too many configured workers; the limit is 100")
     for worker_id, worker_secret in worker_tokens.items():
+        if not isinstance(worker_id, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", worker_id
+        ):
+            raise ServerConfigurationError(
+                "Worker IDs must be 1 to 128 letters, digits, dots, underscores or hyphens"
+            )
         if (
-            not isinstance(worker_id, str)
-            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", worker_id)
-            or not isinstance(worker_secret, str)
+            not isinstance(worker_secret, str)
             or not worker_secret
             or len(worker_secret) > 4096
             or any(not 33 <= ord(c) <= 126 for c in worker_secret)
         ):
-            raise RuntimeError("Invalid worker identity or credential")
+            raise ServerConfigurationError(
+                f"The credential for worker {worker_id} is missing or not printable ASCII; "
+                "check the environment variable that PAPER2BENCH_WORKERS names for it"
+            )
     if (
         len(set(worker_tokens.values())) != len(worker_tokens)
         or configured in worker_tokens.values()
     ):
-        raise RuntimeError("Administrator and worker credentials must be distinct")
+        raise ServerConfigurationError("Administrator and worker credentials must be distinct")
 
     app = FastAPI(
         title="Paper2Bench",

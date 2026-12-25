@@ -126,3 +126,63 @@ def test_idle_remote_worker_prints_only_when_something_changes(tmp_path, monkeyp
     arguments += ["--image", "sha256:" + "a" * 64]
     assert main(arguments) == 130
     assert printed(capsys.readouterr().out) == [outcomes[i] for i in (0, 2, 4, 5, 6)]
+
+
+# The server's settings come from the environment, so its messages must name them.
+
+
+@pytest.mark.parametrize(
+    "token,workers,expected",
+    [
+        (None, None, "PAPER2BENCH_SERVER_TOKEN"),
+        ("two words", None, "PAPER2BENCH_SERVER_TOKEN"),
+        ("admin-secret", "{not json", "PAPER2BENCH_WORKERS"),
+        ("admin-secret", '["worker-a"]', "PAPER2BENCH_WORKERS"),
+        ("admin-secret", '{"worker-a": "P2B_UNSET_WORKER_TOKEN"}', "worker-a"),
+        ("admin-secret", '{"worker-a": "PAPER2BENCH_SERVER_TOKEN"}', "distinct"),
+    ],
+)
+def test_serve_names_the_setting_that_is_wrong_and_no_secret(
+    tmp_path, monkeypatch, capsys, token, workers, expected
+):
+    pytest.importorskip("fastapi")
+    uvicorn = pytest.importorskip("uvicorn")
+    monkeypatch.setattr(uvicorn, "run", lambda *_, **__: pytest.fail("server started"))
+    for name, value in (
+        ("PAPER2BENCH_SERVER_TOKEN", token),
+        ("PAPER2BENCH_WORKERS", workers),
+        ("P2B_UNSET_WORKER_TOKEN", None),
+    ):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    assert main(["--state", str(tmp_path / "state"), "serve"]) == 2
+    captured = capsys.readouterr()
+    assert expected in captured.err
+    assert "admin-secret" not in captured.err and "two words" not in captured.err
+
+
+def test_serve_without_the_api_packages_says_what_to_install(tmp_path, monkeypatch, capsys):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "uvicorn", None)
+    assert main(["--state", str(tmp_path / "state"), "serve"]) == 2
+    assert "repro-api" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "command,expected",
+    [
+        (["budget", "unknown"], "budget not found"),
+        (["budget-create", "shared", "--calls", "9", "--output-tokens", "9"], "different limits"),
+        (["dataset", "DIRECTORY"], "directory"),
+    ],
+    ids=["unknown-budget", "changed-budget", "folder-as-file"],
+)
+def test_refused_budgets_and_files_say_why(tmp_path, capsys, command, expected):
+    engine = Engine(tmp_path / "state")
+    engine.budgets.create("shared", 1, 1)
+    command = [str(tmp_path) if item == "DIRECTORY" else item for item in command]
+    assert main(["--state", str(engine.root), *command]) == 2
+    assert expected in capsys.readouterr().err

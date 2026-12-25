@@ -383,6 +383,8 @@ def generate_variants(
             print(f"  [{inst.get('id', '?')}] render failed: {e}")
             inst["instruction"] = ""
 
+    instances = _drop_repeated(instances)
+
     # ---- Step 5: Leakage check each rendered instruction (with paper context) ----
     print("[generate] Running leakage checks ...")
     paper_digest = _build_paper_digest(spec)
@@ -509,6 +511,24 @@ def _assign_ids(instances: list) -> None:
         inst["id"] = ident
         if isinstance(inst.get("task_config"), dict) and inst["task_config"]:
             inst["task_config"]["task_id"] = ident
+
+
+def _drop_repeated(instances: list) -> list:
+    """Drop a variant whose instruction repeats an earlier one word for word.
+
+    The agent only sees the instruction, so another title or ID does not make it
+    another task; keeping both would count the same task twice.
+    """
+    kept, first = [], {}
+    for inst in instances:
+        text = inst.get("instruction")
+        if text and text in first:
+            print(f"  [{inst['id']}] dropped: same instruction as {first[text]}")
+            continue
+        if text:
+            first[text] = inst["id"]
+        kept.append(inst)
+    return kept
 
 
 def _author_names(value) -> list:

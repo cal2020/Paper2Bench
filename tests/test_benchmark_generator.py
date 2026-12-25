@@ -141,3 +141,11 @@ def test_the_leak_check_sees_every_claim_of_the_paper(generate, claims):
         return json.dumps({"leaked": found, "leakage_type": "direct_answer" if found else "none", "evidence": ""})
 
     assert generate({"instances": [leaky]}, spec=spec, leak=leak)[0]["leakage_check"]["leaked"] is True
+
+
+def test_a_variant_that_differs_only_in_name_is_dropped(generate, capsys):
+    same = variant("b", research_question="Question a?")
+    instances = generate({"instances": [variant("a"), same, variant("c")]})
+    assert [item["id"] for item in instances] == ["a", "c"]
+    assert len(generate.calls) == 3
+    assert "[b] dropped: same instruction as a" in capsys.readouterr().out

@@ -132,3 +132,20 @@ def test_host_header_names_only_an_unusual_port(tls, port, host):
     connection.sock = Wire()
     connection.request("GET", "/")
     assert b"\r\nHost: " + host + b"\r\n" in connection.sock.sent
+
+
+def test_a_pdf_cut_off_without_a_declared_length_is_not_saved(monkeypatch, tmp_path):
+    from paper2bench.downloader import download_pdf
+    saved = tmp_path / "paper.pdf"
+    saved.write_bytes(b"earlier copy")
+    whole = b"%PDF-1.7\n" + b"x" * 5000 + b"\nstartxref\n9\n%%EOF\n"
+
+    def answer(line, connection):
+        body = whole[:3000] if "cut" in line else whole
+        connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nConnection: close\r\n\r\n" + body)
+    with website(monkeypatch, answer):
+        with pytest.raises(NetworkFetchError, match="before the whole PDF"):
+            download_pdf("http://public.example/cut.pdf", str(saved))
+        assert saved.read_bytes() == b"earlier copy" and [item.name for item in tmp_path.iterdir()] == ["paper.pdf"]
+        download_pdf("http://public.example/whole.pdf", str(saved))
+    assert saved.read_bytes() == whole

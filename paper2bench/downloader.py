@@ -192,6 +192,8 @@ def download_pdf(pdf_url: str, output_path: str, *, max_bytes: int = 32 * 1024 *
     if fetched.status != 200 or not fetched.body.startswith(b"%PDF-"):
         raise NetworkFetchError("Paper download did not return a successful PDF response "
                                 f"(HTTP {fetched.status}{', but not a PDF' if fetched.status == 200 else ''})")
+    if not fetched.length_known and b"%%EOF" not in fetched.body[-2048:]:
+        raise NetworkFetchError("The connection closed before the whole PDF arrived; nothing was saved")
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:

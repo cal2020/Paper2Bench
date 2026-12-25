@@ -25,6 +25,9 @@ class FetchResult:
     status: int
     headers: dict
     body: bytes
+    # False when the body ended only because the connection closed, so a cut
+    # transfer looks the same as a whole one.
+    length_known: bool = True
 
 
 def require_external_access(operation: str = "external source access") -> None:
@@ -251,7 +254,8 @@ def safe_fetch(url: str, *, max_bytes: int = 16 * 1024 * 1024,
                 if (read_body and response.status not in {204, 304}
                         and size is not None and len(content) != size):
                     raise NetworkFetchError("Source response length does not match its declared length")
-                return FetchResult(current, response.status, headers, bytes(content))
+                return FetchResult(current, response.status, headers, bytes(content),
+                                   length_known=not read_body or bool(framing))
             finally:
                 response.close()
                 connection.close()

@@ -436,6 +436,14 @@ def test_split_runs_report_missing_and_unscored_tasks(place, run, paid, monkeypa
     assert [options["polish_model"] for options in reviewed_by] == ["gpt-4o", "gpt-4o", "gpt-4o-mini"]
 
 
+def test_a_split_run_does_not_keep_the_verdict_of_an_older_draft(place, run, paid, monkeypatch):
+    monkeypatch.setattr("paper2bench.tree_parser.extract_rqs_from_tree", lambda tree, **options: [{"index": 0, "rq_text": "Question", "subtree": {}}])
+    base = ["run", "--task-id", "t", "--pdf", "paper.pdf", "--split-rqs", "--paper-type", "empirical_study"]
+    assert run(*base, "--verify")[0] == 0
+    [verdict] = (place / "output").rglob("verify_results.json")
+    assert run(*base)[0] == 0 and (verdict.parent / "instruction_gt.txt").exists() and not verdict.exists()
+
+
 def test_verify_shows_its_verdict(place, run, paid, monkeypatch):
     base = ["verify", "--instruction-gt", "plan.txt", "--pdf", "paper.pdf", "-o", "v.json"]
     code, out, _ = run(*base)

@@ -378,6 +378,7 @@ def _run_pipeline_for_rq(
     )
     instruction_gt = build_instruction_gt(instruction, supplement)
     gt_path = tasks_dir / "instruction_gt.txt"
+    (tasks_dir / "verify_results.json").unlink(missing_ok=True)  # It is about the draft replaced here.
     gt_path.write_text(instruction_gt, encoding="utf-8")
     print(f"instruction_gt.txt saved to {gt_path}")
 

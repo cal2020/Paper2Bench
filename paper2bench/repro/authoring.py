@@ -392,6 +392,11 @@ def draft_experiment(
         if name not in draft.claim.model_fields_set
     )
 
+    unresolved = draft.unresolved
+    if draft.claim.target == 0 and not unresolved:
+        # The prompt reserves this target for a paper without a usable reported value.
+        unresolved = ("claim.target is 0, the placeholder for a missing reported value.",)
+
     # Validate evidence before publishing any candidate code artifact.
     spec = ExperimentSpec(
         title=draft.title,
@@ -399,7 +404,7 @@ def draft_experiment(
         dataset_sha256=dataset_sha256,
         evidence=draft.evidence,
         assumptions=draft.assumptions + defaulted,
-        unresolved=draft.unresolved,
+        unresolved=unresolved,
         claim=draft.claim,
         workload=WorkloadSpec(kind="python", implementation_sha256="0" * 64, image=image),
         limits=Limits(),

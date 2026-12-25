@@ -8,7 +8,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from paper2bench.repro.authoring import AuthoringError, draft_experiment
+from paper2bench.repro.authoring import (
+    AuthoringError,
+    EvidenceValidationError,
+    draft_experiment,
+    validate_evidence,
+)
 from paper2bench.repro.models import canonical_bytes
 
 IMAGE = "sha256:" + "a" * 64
@@ -100,3 +105,17 @@ def test_fully_stated_claim_adds_no_assumption():
     spec = draft(reply())
     assert spec.claim.model_dump() == FULL_CLAIM
     assert spec.assumptions == ("Euclidean distance is inferred",)
+
+
+def test_placeholder_target_without_an_open_point_blocks_freezing():
+    # The prompt reserves target 0 for a paper whose reported value was not found.
+    spec = draft(reply(claim={**FULL_CLAIM, "target": 0}))
+    assert len(spec.unresolved) == 1 and "claim.target" in spec.unresolved[0]
+    with pytest.raises(EvidenceValidationError, match="Unresolved"):
+        validate_evidence(spec, SOURCE)
+
+
+def test_open_points_of_the_reply_are_kept_as_written():
+    spec = draft(reply(claim={**FULL_CLAIM, "target": 0}, unresolved=["No accuracy is reported"]))
+    assert spec.unresolved == ("No accuracy is reported",)
+    assert draft(reply(unresolved=[])).unresolved == ()

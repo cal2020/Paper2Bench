@@ -5,7 +5,8 @@ import time
 
 import pytest
 
-from paper2bench.executors import DockerExecutor, ExecutionRequest
+from paper2bench.executors import DockerExecutor, ExecutionPolicyError, ExecutionRequest
+from paper2bench.executors.docker import _restore, _snapshot
 
 # Container state is a folder per name, kept beside the script. Candidate code
 # runs as a plain local process, so only harmless fixture code may be passed.
@@ -182,3 +183,36 @@ def test_file_name_that_is_not_text_is_refused_and_the_run_still_ends(client, tm
     assert report["run_state"] == "failed" and report["pass"] is False
     run = RunJournal(tmp_path / "runs").get(report["run_id"])
     assert run["state"] == "failed" and run["budget"]["reserved"] == {}
+
+
+@pytest.mark.parametrize("cut", [1536, 1700, 3072, 4608], ids=["after-first", "in-second-header", "after-second", "no-end-marker"])
+def test_archive_that_stops_between_two_files_does_not_drop_the_rest(tmp_path, cut):
+    """tarfile ends such an archive without an error, as if the later files never existed."""
+    folder = workspace(tmp_path)
+    for name in ("a_model.txt", "b_metrics.json", "c_predictions.json"):
+        (folder / name).write_text("x" * 700)  # One header block and two content blocks each.
+    request = ExecutionRequest("pass", folder)
+    archive = _snapshot(folder, request)
+    (folder / "a_model.txt").write_text("before")
+    with pytest.raises(ExecutionPolicyError, match="incomplete"):
+        _restore(archive[:cut], folder, request)
+    assert (folder / "a_model.txt").read_text() == "before"
+    assert sorted(_restore(archive, folder, request)) == ["a_model.txt", "b_metrics.json", "c_predictions.json"]
+
+
+def test_job_with_an_incomplete_output_archive_is_not_a_success(client, tmp_path, monkeypatch):
+    folder = workspace(tmp_path)
+    (folder / "predictions.json").write_text("[]")
+    executor = DockerExecutor(binary=str(client))
+    original = executor._exec
+
+    def cut(name, code, **options):
+        result = original(name, code, **options)
+        if "tarfile.GNU_FORMAT" in code:
+            result.stdout = result.stdout[:1536]
+        return result
+    monkeypatch.setattr(executor, "_exec", cut)
+    code = "for name in ('a.json', 'predictions.json'): open(name, 'w').write('1' * 700)"
+    result = executor.execute(ExecutionRequest(code, folder))
+    assert result.status == "execution_error" and result.artifacts == {}, result.to_dict()
+    assert (folder / "predictions.json").read_text() == "[]"

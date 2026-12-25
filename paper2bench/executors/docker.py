@@ -278,6 +278,9 @@ def _restore(archive_bytes: bytes, workspace: Path, request: ExecutionRequest) -
                     raise ExecutionPolicyError("Output artifact content length mismatch")
                 destination.write_bytes(content)
                 artifacts[name] = {"sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content)}
+            # tarfile reports no error for an archive that was cut between two files.
+            if archive_bytes[archive.offset:archive.offset + 1024] != bytes(1024):
+                raise ExecutionPolicyError("Output archive is incomplete")
         backup = parent / (".p2b-previous-" + uuid.uuid4().hex)
         workspace.rename(backup)
         try:

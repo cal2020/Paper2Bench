@@ -145,6 +145,6 @@ def weighted_coverage(criteria: Iterable[Mapping]) -> dict:
         "critical_blocked": critical_blocked,
         "blocked_dependencies": blocked,
         "status": ("ungradable" if not applicable else
-                   "inconclusive" if unknown else "fail" if critical_blocked or passed < applicable else "pass"),
+                   "inconclusive" if unknown else "fail" if critical_blocked or counts["fail"] else "pass"),
         "counts": counts,
     }

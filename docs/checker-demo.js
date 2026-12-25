@@ -559,6 +559,7 @@ window.P2B_CHECKER_DEMO = {
   }
  ],
  "measured": {
+  "independent": false,
   "rounds": [
    3,
    4,
@@ -581,14 +582,16 @@ window.P2B_CHECKER_DEMO = {
   "correct_plans": {
    "plain": {
     "plans": 12,
+    "blocked": 1,
     "false_errors": 1
    },
    "loose": {
     "plans": 12,
+    "blocked": 11,
     "false_errors": 22
    }
   },
-  "earlier": {
+  "others": {
    "rounds": [
     1,
     2
@@ -610,13 +613,16 @@ window.P2B_CHECKER_DEMO = {
    "correct_plans": {
     "plain": {
      "plans": 8,
+     "blocked": 4,
      "false_errors": 6
     },
     "loose": {
      "plans": 8,
+     "blocked": 5,
      "false_errors": 6
     }
-   }
+   },
+   "missed_fewer": false
   }
  }
 };

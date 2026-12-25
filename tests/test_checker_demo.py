@@ -116,26 +116,70 @@ def test_a_stale_choice_fails_loudly():
     assert script.changed_line("a\nb", "a\nb") is None
 
 
+def expected(files):
+    """Counted from the header of each round file where it has one, not from the rows that the script reads."""
+    totals = {"rounds": [item["round"] for item in files], "papers": sum(item["papers"] for item in files),
+              "planted": sum(item["planted_mistakes"]["planted"] for item in files)}
+    for kind in ("facts", "wording"):
+        types = [entry for item in files for name, entry in item["planted_mistakes"]["by_type"].items()
+                 if (name in {"reversed_meaning", "altered_method", "altered_metric"}) == (kind == "wording")]
+        totals[kind] = {"planted": sum(entry["planted"] for entry in types), "error": sum(entry["detected"] for entry in types)}
+    totals["warnings"] = sum(item["planted_mistakes"]["outcomes"].get("warning", 0) for item in files)
+    totals["false_errors"] = sum(item["faithful_drafts"]["errors"] for item in files)
+    totals["plans"] = sum(item["faithful_drafts"]["drafts"] for item in files)
+    totals["blocked"] = [sum(any(alarm.startswith("error ") for alarm in draft["alarms"]) for item in files for draft in item["faithful"]
+                             if (draft["draft"] == "faithful") == plain) for plain in (True, False)]
+    return totals
+
+
+def agrees(part, files):
+    totals = expected(files)
+    assert {key: part[key] for key in ("rounds", "papers", "planted")} == {key: totals[key] for key in ("rounds", "papers", "planted")}
+    for kind in ("facts", "wording"):
+        assert {key: part[kind][key] for key in ("planted", "error")} == totals[kind]
+        assert part[kind]["error"] + part[kind]["warning"] + part[kind]["missed"] == part[kind]["planted"]
+    assert part["facts"]["warning"] + part["wording"]["warning"] == totals["warnings"]
+    plans = part["correct_plans"]
+    assert sum(entry["plans"] for entry in plans.values()) == totals["plans"]
+    assert sum(entry["false_errors"] for entry in plans.values()) == totals["false_errors"]
+    assert [plans["plain"]["blocked"], plans["loose"]["blocked"]] == totals["blocked"]
+
+
+def recorded():
+    return [json.loads(path.read_text(encoding="utf-8")) for path in sorted((ROOT / script.ROUNDS).glob("round-*.json"))]
+
+
 def test_measured_numbers_add_up_to_the_recorded_rounds(record):
-    """Counted here from the header of each round file, not from the rows that the script reads."""
-    rounds = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((ROOT / script.ROUNDS).glob("round-*.json"))]
-    measured = record["measured"]
-    for part, files in ((measured, rounds[-3:]), (measured["earlier"], rounds[:-3])):
-        assert part["rounds"] == [item["round"] for item in files]
-        assert part["papers"] == sum(item["papers"] for item in files)
-        assert part["planted"] == sum(item["planted_mistakes"]["planted"] for item in files)
-        for kind in ("facts", "wording"):
-            types = [entry for item in files for name, entry in item["planted_mistakes"]["by_type"].items()
-                     if (name in {"reversed_meaning", "altered_method", "altered_metric"}) == (kind == "wording")]
-            assert part[kind]["planted"] == sum(entry["planted"] for entry in types)
-            assert part[kind]["error"] == sum(entry["detected"] for entry in types)
-            assert part[kind]["error"] + part[kind]["warning"] + part[kind]["missed"] == part[kind]["planted"]
-        warnings = sum(item["planted_mistakes"]["outcomes"].get("warning", 0) for item in files)
-        assert part["facts"]["warning"] + part["wording"]["warning"] == warnings
-        plans = part["correct_plans"]
-        assert sum(entry["plans"] for entry in plans.values()) == sum(item["faithful_drafts"]["drafts"] for item in files)
-        assert sum(entry["false_errors"] for entry in plans.values()) == sum(item["faithful_drafts"]["errors"] for item in files)
-    assert {item["case"] for item in rounds[-1]["planted"]}.isdisjoint(item["case"] for file in rounds[:-1] for item in file["planted"])
+    rounds, measured = recorded(), record["measured"]
+    lead = [item for item in rounds if item.get("author") == "independent"] or rounds[-3:]
+    assert measured["independent"] == (lead[0].get("author") == "independent")
+    agrees(measured, lead)
+    agrees(measured["others"], [item for item in rounds if item not in lead])
+
+
+@pytest.mark.parametrize("author, lead", [(None, [3, 4, 5]), ("independent", [5]), ("somebody", [3, 4, 5])])
+def test_rounds_by_an_independent_author_lead_when_there_are_any(tmp_path, author, lead):
+    """The label is put on a copy of round 5 here, so this holds whichever rounds are recorded."""
+    rounds = [{key: value for key, value in item.items() if key != "author"} for item in recorded()[:5]]
+    if author:
+        rounds[-1]["author"] = author
+    for item in rounds:
+        (tmp_path / f"round-{item['round']}-holdout.json").write_text(json.dumps(item), encoding="utf-8")
+    measured = script.measured(tmp_path)
+    assert measured["independent"] == (author == "independent") and measured["rounds"] == lead
+    agrees(measured, [item for item in rounds if item["round"] in lead])
+    agrees(measured["others"], [item for item in rounds if item["round"] not in lead])
+
+
+def test_other_rounds_look_better_only_when_they_missed_fewer(tmp_path):
+    for lead, better in ((5, True), (3, False)):         # Round 3 went well, round 5 did not.
+        for item in recorded()[:5]:
+            item["author"] = "independent" if item["round"] == lead else "same"
+            (tmp_path / f"round-{item['round']}-holdout.json").write_text(json.dumps(item), encoding="utf-8")
+        measured = script.measured(tmp_path)
+        fewer = all(measured["others"][kind]["missed"] / measured["others"][kind]["planted"] < measured[kind]["missed"] / measured[kind]["planted"]
+                    for kind in ("facts", "wording"))
+        assert measured["others"]["missed_fewer"] == fewer == better
 
 
 def test_a_round_that_does_not_add_up_is_refused():

@@ -26,10 +26,11 @@ from measure_second_reader import FACTS  # noqa: E402
 from paper2bench.grounding import GROUNDING_PROTOCOL, SourceView, requirement_labels  # noqa: E402
 from paper2bench.instruction_generator import render_instruction  # noqa: E402
 
+KINDS = ("facts", "wording")
 CASE = "examples/draft-checker/development/cache-policy.yaml"
 ROUNDS = "docs/results/draft-checker"
 OUTPUT = "docs/checker-demo.js"
-TOGETHER = 3        # The last rounds are counted together, as in examples/draft-checker/README.md.
+TOGETHER = 3        # Without an independent round, the last rounds are counted together: one alone is too small.
 HEADER = ("// What the draft check said about one invented paper, recorded for the site.\n"
           "// Written by scripts/build_checker_demo.py. Do not edit by hand.\n"
           "window.P2B_CHECKER_DEMO = ")
@@ -191,8 +192,8 @@ class Demo:
 
 def tally(rounds):
     """Counts over recorded rounds. A mistake counts as missed unless the check raised something about it."""
-    kinds = {kind: {"planted": 0, "error": 0, "warning": 0, "missed": 0} for kind in ("facts", "wording")}
-    plans = {wording: {"plans": 0, "false_errors": 0} for wording in ("plain", "loose")}
+    kinds = {kind: {"planted": 0, "error": 0, "warning": 0, "missed": 0} for kind in KINDS}
+    plans = {wording: {"plans": 0, "blocked": 0, "false_errors": 0} for wording in ("plain", "loose")}
     for record in rounds:
         for item in record["planted"]:
             entry = kinds["facts" if item["type"] in FACTS else "wording"]
@@ -201,6 +202,7 @@ def tally(rounds):
         for item in record["faithful"]:
             entry = plans["plain" if item["draft"] == "faithful" else "loose"]
             entry["plans"] += 1
+            entry["blocked"] += item["errors"] > 0
             entry["false_errors"] += item["errors"]
         outcomes = Counter(item["outcome"] for item in record["planted"])
         if (outcomes != Counter(record["planted_mistakes"]["outcomes"]) or record["synthetic"] is not True
@@ -212,10 +214,21 @@ def tally(rounds):
 
 
 def measured(directory):
+    """The rounds to lead with, and the others. Papers by somebody who never saw the checker are the best estimate."""
     rounds = sorted((json.loads(path.read_text(encoding="utf-8")) for path in Path(directory).glob("round-*.json")), key=lambda item: item["round"])
-    if len(rounds) < TOGETHER:
-        raise ValueError(f"Expected at least {TOGETHER} recorded rounds in {directory}")
-    return {**tally(rounds[-TOGETHER:]), "earlier": tally(rounds[:-TOGETHER]) if rounds[:-TOGETHER] else None}
+    lead = [record for record in rounds if record.get("author") == "independent"]
+    independent = bool(lead)
+    if not independent:
+        if len(rounds) < TOGETHER:
+            raise ValueError(f"Expected at least {TOGETHER} recorded rounds in {directory}")
+        lead = rounds[-TOGETHER:]
+    result, others = tally(lead), [record for record in rounds if record not in lead]
+    if others:
+        others = tally(others)
+        # The page says that the other rounds looked better only when they did, for facts and for wording.
+        others["missed_fewer"] = all(others[kind]["missed"] * result[kind]["planted"] < result[kind]["missed"] * others[kind]["planted"]
+                                     for kind in KINDS)
+    return {"independent": independent, **result, "others": others or None}
 
 
 def build(root=ROOT):

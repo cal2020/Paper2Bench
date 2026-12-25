@@ -107,11 +107,16 @@ def test_a_faithful_extraction_is_saved_exactly_as_written(author):
     assert author.run(task_id="study").config_path.read_text() == text
 
 
-@pytest.mark.parametrize("reply", ["research_question: \"unclosed\ndatasets: [", "Sorry, I cannot do that.",
-                                   # Neither the manifest nor the run record can hold these two.
-                                   yaml.safe_dump(CONFIG) + "budget_per_model: .inf\n",
-                                   yaml.safe_dump(CONFIG) + "note: !!set {a, b}\n",
-                                   yaml.safe_dump({**CONFIG, "datasets": "a shape that cannot be rendered"})])
+UNUSABLE = {
+    "not_yaml": "research_question: \"unclosed\ndatasets: [",
+    "prose": "Sorry, I cannot do that.",
+    "not_renderable": yaml.safe_dump({**CONFIG, "datasets": "a shape that cannot be rendered"}),
+    "too_long_for_the_manifest": yaml.safe_dump({**CONFIG, "baselines": ["x" * 40000]}),
+    "not_storable": yaml.safe_dump(CONFIG) + "note: !!set {a, b}\n",
+}
+
+
+@pytest.mark.parametrize("reply", UNUSABLE.values(), ids=UNUSABLE)
 def test_an_unusable_extraction_can_be_resumed(author, monkeypatch, reply):
     render = instruction_generator.render_instruction
 

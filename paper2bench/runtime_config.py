@@ -500,7 +500,8 @@ class RunContext:
             raise RuntimeConfigError(f"no model binding configured for role {role}")
         ref = self.config.models[self.config.roles[role]]
         if self.config.policy.get("data_egress") == "local_only":
-            known_cloud_model = ref.provider == "ollama" and (":cloud" in ref.model.lower() or ref.model.lower().endswith("-cloud"))
+            # Ollama forwards these names to its hosted service, also from its OpenAI-compatible local endpoint.
+            known_cloud_model = ":cloud" in ref.model.lower() or ref.model.lower().endswith("-cloud")
             if ref.provider in {"openai", "anthropic"} or ref.hosting not in {"on_device", "local_server"} or not is_loopback_endpoint(ref.endpoint) or known_cloud_model:
                 raise PolicyDenied("local_only forbids this provider, model, or nonlocal endpoint")
             if ref.locality_assurance == "unknown":

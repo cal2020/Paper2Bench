@@ -4,7 +4,7 @@ import json
 import pytest
 
 from paper2bench.runtime_config import (
-    RuntimeConfig, RuntimeConfigError, load_runtime_config,
+    PolicyDenied, RunContext, RuntimeConfig, RuntimeConfigError, load_runtime_config,
 )
 
 PROFILE = """\
@@ -58,3 +58,14 @@ def profile(**binding):
 def test_values_of_the_wrong_shape_are_configuration_errors(value):
     with pytest.raises(RuntimeConfigError):
         RuntimeConfig.from_dict(value)
+
+
+@pytest.mark.parametrize("provider, endpoint", [
+    ("ollama", "http://127.0.0.1:11434"), ("openai_compatible", "http://127.0.0.1:11434/v1")])
+@pytest.mark.parametrize("model", ["synthetic:120b-cloud", "synthetic:cloud"])
+def test_local_only_refuses_a_hosted_model_behind_a_local_server(provider, endpoint, model):
+    """Ollama forwards these names to its hosted service from either of its two local interfaces."""
+    cfg = RuntimeConfig.from_dict(dict(profile(provider=provider, model=model, endpoint=endpoint, hosting="local_server",
+                                               locality_assurance="operator_trusted"), policy={"data_egress": "local_only"}))
+    with pytest.raises(PolicyDenied):
+        RunContext(cfg).resolve("author")

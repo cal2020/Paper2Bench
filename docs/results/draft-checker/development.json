@@ -1966,7 +1966,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"new graph\"; the draft says \"same graph\". REQ-9: Repeat every condition 100 times with a new contact graph each time"
+        "error reversed_meaning: The paper says \"new contact\"; the draft says \"same contact\". REQ-9: Repeat every condition 100 times with a new contact graph each time"
       ]
     },
     {

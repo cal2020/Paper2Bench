@@ -1,0 +1,317 @@
+"""The draft checker: one test per kind of finding, its measured record, and hostile input."""
+import copy
+import importlib.util
+import json
+import os
+import random
+import re
+import subprocess
+import sys
+import time
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from paper2bench.evidence import index_text
+from paper2bench.grounding import GroundingError, SourceView, audit_draft, report_markdown
+from paper2bench.instruction_generator import render_instruction
+from paper2bench.source_facts import (acronyms, attachments, cuts_number, is_negated, lex, limit_of, locators,
+                                      opposite_wording, stem, swapped_order, term, unit_of)
+
+ROOT = Path(__file__).resolve().parents[1]
+PAPER = """--- Page 1 ---
+1 Methods
+We train WidgetNet with a learning rate of 0.01 and a batch size of 256 for at most 30 epochs.
+The step size decays as 0.1 / sqrt(t). No dropout is used. Heat the sample for 45 min at 350 K.
+We use the QM9 dataset and compare with a random forest of 500 trees (Table 1).
+Performance is the mean absolute error (MAE) on the test set. Figure 2 shows the setup.
+--- Page 2 ---
+2 Results
+WidgetNet reaches a mean absolute error of 0.043, the forest 0.118.
+"""
+QUESTION = "Does WidgetNet beat a random forest?"
+CONFIG = {"task_id": "widget", "paper_type": "novel_architecture", "research_question": QUESTION,
+          "proposed_method": {"name": "WidgetNet", "summary": "A network for molecules.", "key_components": ["Decaying step size"]},
+          "baselines": ["random forest"], "datasets": [{"name": "QM9", "source": "unknown", "description": "Molecules."}],
+          "constraints": ["Do NOT use web search"]}
+PLAN = """## Experimental Design
+- Train WidgetNet with a learning rate of 0.01 and a batch size of 256 for at most 30 epochs.
+- Decay the step size as 0.1 / sqrt(t). Do not use dropout.
+- Heat the sample for 45 min at 350 K.
+- Baseline: a random forest of 500 trees (Table 1).
+## Evaluation Details
+- Mean absolute error on the test set.
+"""
+QUOTES = {"rate": ("hyperparameter", "Use a learning rate of 0.01 and a batch size of 256", "a learning rate of 0.01 and a batch size of 256"),
+          "epochs": ("hyperparameter", "Train for at most 30 epochs", "for at most 30 epochs"),
+          "decay": ("method", "Decay the step size as 0.1 / sqrt(t)", "The step size decays as 0.1 / sqrt(t)."),
+          "dropout": ("constraint", "Use no dropout", "No dropout is used."),
+          "forest": ("method", "Compare with a random forest of 500 trees", "compare with a random forest of 500 trees"),
+          "metric": ("metric", "Performance is the mean absolute error on the test set", "Performance is the mean absolute error (MAE) on the test set."),
+          "result": ("result", "WidgetNet reaches a mean absolute error of 0.043", "WidgetNet reaches a mean absolute error of 0.043")}
+
+
+@pytest.fixture(scope="module")
+def index():
+    return index_text(PAPER)
+
+
+def requirements(index, *names, **changes):
+    items = []
+    for name in names or QUOTES:
+        kind, text, quote = QUOTES[name]
+        span = next(span for span in index["spans"] if quote in _text(index, span))
+        items.append({"id": name, "kind": kind, "text": text, "status": "stated", "critical": True, "reason": "",
+                      "evidence": [{"span_id": span["id"], "quote": quote}], **changes})
+    return items
+
+
+def _text(index, span):
+    page = next(page for page in index["pages"] if page["page"] == span["page"])
+    return page["text"][span["start"]:span["end"]]
+
+
+def audit(index, *, plan=PLAN, config=None, items=None, instruction="", **options):
+    return audit_draft(index, requirements(index) if items is None else items, config=config or CONFIG, plan=plan,
+                       instruction=instruction, research_question=QUESTION, **options)
+
+
+def errors(report):
+    return [item for item in report["findings"] if item["severity"] == "error"]
+
+
+def test_faithful_draft_is_clean_and_every_value_carries_a_source_quote(index):
+    report = audit(index)
+    assert report["status"] == "clean" and not report["findings"]
+    assert report["summary"]["critical_requirements_reflected"] == report["summary"]["critical_requirements"] == 6
+    assert report["scientific_verdict"] == "not_assessed"
+    quoted = {item["subject"]: item["evidence"][0] for item in report["support"] if item["evidence"]}
+    assert "learning rate of 0.01" in quoted["0.01"]["quote"]
+    spans = {span["id"]: _text(index, span) for span in index["spans"]}
+    for entry in quoted.values():
+        assert spans[entry["span_id"]][entry["start"]:entry["end"]] == entry["quote"]
+
+
+@pytest.mark.parametrize(("old", "new", "code", "message"), [
+    ("learning rate of 0.01", "learning rate of 0.05", "conflicting_value", "gives 0.01 for this setting, not 0.05"),
+    ("batch size of 256", "batch size of 64", "conflicting_value", "not 64"),
+    ("a random forest of 500 trees", "a random forest of 100 trees", "conflicting_value", "500"),
+    ("for 45 min", "for 45 h", "wrong_unit", "in minute, not hour"),
+    ("(Table 1)", "(Table 4)", "unknown_reference", "no table 4. It has 1."),
+    ("- Heat the sample for 45 min at 350 K.", "- Heat the sample for 45 min at 350 K, then cool it for 77 min.", "unsupported_value", "never states 77"),
+    ("0.1 / sqrt(t)", "0.1", "incomplete_requirement", "missing sqrt"),
+    ("Decay the step size as 0.1 / sqrt(t).", "Use a constant step size of 0.1.", "reversed_meaning", "constant"),
+    ("Do not use dropout.", "Use dropout after every layer.", "reversed_meaning", "rules this out"),
+    ("for at most 30 epochs", "for at least 30 epochs", "reversed_meaning", "a maximum"),
+    ("- Mean absolute error on the test set.", "- Accuracy on the test set.", "reversed_meaning", "measures mean absolute error"),
+    (" Do not use dropout.", "", "omitted_requirement", "Use no dropout"),
+])
+def test_each_kind_of_mistake_is_named_with_its_line(index, old, new, code, message):
+    assert PLAN.count(old) == 1
+    found = [item for item in errors(audit(index, plan=PLAN.replace(old, new))) if item["code"] == code]
+    assert any(message in item["message"] for item in found), found
+    if found[0]["line"]:
+        assert new.split("\n")[0][:12].strip("- ") in PLAN.replace(old, new).splitlines()[found[0]["line"] - 1]
+
+
+def test_results_may_not_leak_into_text_the_candidate_reads(index):
+    config = copy.deepcopy(CONFIG)
+    config["proposed_method"]["summary"] = "A network that reaches a mean absolute error of 0.043."
+    # Rendered instructions show the summary; before rendering, the field itself is checked.
+    for instruction in ("", render_instruction(config)):
+        assert "result_leak" in {item["code"] for item in errors(audit(index, config=config, instruction=instruction))}
+    assert "result_leak" in {item["code"] for item in errors(audit(index, instruction="Aim for a mean absolute error of 0.043."))}
+    # The reference plan is curator-only, so the same words there are not a leak.
+    assert "result_leak" not in {item["code"] for item in audit(index, plan=PLAN + "- The paper reports a mean absolute error of 0.043.\n")["findings"]}
+
+
+def test_names_and_model_ids_must_come_from_the_paper(index):
+    config = dict(CONFIG, datasets=[{"name": "ZINC250k", "source": "huggingface", "description": "x",
+                                     "loader": 'load_dataset("someone/qm9")'}], baselines=["random forest", "SchNet"],
+                  models={"api": ["gpt-4o"], "huggingface": ["acme/WidgetNet"]})
+    by_subject = {item["subject"]: item for item in audit(index, config=config)["findings"]}
+    assert {by_subject[name]["code"] for name in ("ZINC250k", "SchNet", "gpt-4o")} == {"unsupported_name"}
+    # The paper names WidgetNet and QM9, but never these repositories.
+    assert by_subject["acme/WidgetNet"]["code"] == by_subject["someone/qm9"]["code"] == "unverified_identifier"
+    assert by_subject["acme/WidgetNet"]["severity"] == "warning"
+
+
+def test_declared_assumptions_are_allowed_and_undeclared_ones_are_not(index):
+    line = "- Heat the sample for 45 min at 350 K.\n"
+    declared = audit(index, plan=PLAN.replace(line, line + "- Random seed 1234 [assumed: the paper gives none].\n"))
+    assert declared["status"] == "clean"
+    assert errors(audit(index, plan=PLAN.replace(line, line + "- Random seed 1234.\n")))
+
+
+def test_values_the_user_put_in_the_question_need_no_source(index):
+    report = audit_draft(index, requirements(index), config=CONFIG, plan=PLAN + "- Stop after 777 rounds.\n",
+                         research_question="Compare both over 777 rounds.")
+    assert not errors(report)
+
+
+def test_an_audit_with_nothing_to_check_is_inconclusive_not_clean(index):
+    assert audit(index, items=[])["status"] == "inconclusive"
+    assert audit(index, items=requirements(index, "rate", critical=False))["inconclusive_because"] == ["no_critical_requirements"]
+    partial = audit(index, extraction={"status": "inconclusive"})
+    assert partial["status"] == "inconclusive" and partial["inconclusive_because"] == ["extraction_incomplete"]
+
+
+def test_requirement_that_overstates_its_own_quote_cannot_judge_a_draft(index):
+    items = requirements(index)
+    items[0]["text"] = "Use a learning rate of 0.5 and a batch size of 256"
+    report = audit(index, items=items)
+    verdicts = {item["id"]: item["verdict"] for item in report["coverage"]}
+    assert verdicts["rate"] == "not_proven" and not errors(report)
+    assert any(item["code"] == "unproven_requirement" for item in report["findings"])
+
+
+def test_unresolved_critical_requirement_must_be_declared_in_the_draft(index):
+    open_item = {"id": "seed", "kind": "hyperparameter", "text": "The random seed", "status": "unresolved", "critical": True,
+                 "reason": "The paper gives no seed", "evidence": []}
+    assert any(item["code"] == "unresolved_requirement" for item in errors(audit(index, items=requirements(index) + [open_item])))
+    stated = audit(index, items=requirements(index) + [open_item], plan=PLAN + "- Random seed: [uncertain]\n")
+    assert not errors(stated)
+
+
+def test_citation_tags_must_exist_and_fit_their_line(index):
+    unknown = audit(index, plan=PLAN + "- Clean up afterwards. [REQ-99]\n")
+    assert any(item["code"] == "unknown_requirement" for item in errors(unknown))
+    wrong = audit(index, plan=PLAN + "\n## Notes\n\nWash the glassware.\nDry it overnight.\nLabel the flasks. [REQ-1]\nStore them.\nClose the lab.\nGo home.\n")
+    assert any(item["code"] == "mislabelled_citation" for item in errors(wrong))
+    # A tag cannot stand in for the content it points at.
+    tagged = PLAN.replace("0.1 / sqrt(t)", "0.1").replace("Decay the step size as 0.1.", "Decay the step size as 0.1. [REQ-3]")
+    assert any(item["requirement"] == "REQ-3" for item in errors(audit(index, plan=tagged)))
+
+
+def test_stale_edited_or_foreign_evidence_is_refused(index):
+    items = requirements(index)
+    items[0]["evidence"][0]["quote"] = "a learning rate of 0.02"
+    with pytest.raises(GroundingError, match="do not match this paper"):
+        audit(index, items=items)
+    with pytest.raises(GroundingError, match="different paper"):
+        audit(index, view=SourceView(index_text("Methods\nAnother paper.")))
+    tampered = copy.deepcopy(index)
+    tampered["pages"][0]["text"] = tampered["pages"][0]["text"].replace("0.01", "0.02")
+    with pytest.raises(ValueError):
+        audit(tampered, items=[])
+
+
+# -- reading numbers, names and references -------------------------------------------
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("lr = 1e-4", ["0.0001"]), ("1 × 10⁻⁴", ["0.0001"]), ("30,000 rounds", ["30000"]), ("30 000 rounds", ["30000"]),
+    ("thirty-five days", ["35"]), ("two hundred trees", ["200"]), ("GPT-4 and CIFAR-10", []), ("1. First step", []),
+    ("version 1.2.3", []), ("28k samples", ["28000"]), ("see [−1, 1]", ["1", "1"]), ("x_1 = 7", ["7"]), ("β 1 = 0.9", ["0.9"])])
+def test_numbers_are_read_as_a_person_would(text, expected):
+    assert [token.readings[0] for token in lex(text).tokens if token.kind == "number"] == [Decimal(value) for value in expected]
+
+
+def test_values_bind_to_the_setting_they_belong_to():
+    tokens = lex("lr=0.001, momentum=0.9, 25 ms window, probability 0.04 (β), simulate 180 days").tokens
+    names = {token.text: attachments(tokens, i) for i, token in enumerate(tokens) if token.kind == "number"}
+    assert names["0.001"][1] == {"learn rat"} and names["0.9"][1] == {"momentum"}
+    assert "#window" in names["25"][0] and "beta" in names["0.04"][1]
+    assert not names["180"][1]  # A verb beside a number names nothing.
+
+
+def test_small_language_rules():
+    assert stem("projections") == stem("projected") == stem("projecting") and stem("normalized") != stem("normal")
+    assert term("analysis") == term("analyzed") and term("studies") == term("study")
+    tokens = lex("5.0 µM, 5.0 mM, 20 mm, 8 Å, 16GB, 50%").tokens
+    assert [unit_of(tokens, i) for i, token in enumerate(tokens) if token.kind == "number"] == [
+        "micromolar", "millimolar", "mm", "angstrom", "gb", "percent"]
+    for text, limit in (("at most 5", "upper"), ("no venue with fewer than 5", "lower"), ("cannot run below 5", "lower"),
+                        ("65 or older", "lower"), ("exactly 5", None)):
+        token = next(token for token in lex(text).tokens if token.kind == "number")
+        assert limit_of(text, token) == limit, text
+    assert is_negated("leave out the time stamp") and not is_negated("whether or not they replied")
+    assert opposite_wording("Keep runs that die out", "Do not discard runs that die out") is None
+    assert opposite_wording("paired bootstrap", "unpaired bootstrap") == ("paired", "unpaired")
+    assert swapped_order("ratio of legitimate to fraudulent cases", "ratio of fraudulent to legitimate cases")
+    assert acronyms("area under the precision-recall curve (AUPRC)") == {"auprc": "area under the precision recall curve"}
+    assert [(item.kind, item.label) for item in locators("Tables 2 and 3, Fig. 4(b), Section Results")] == [
+        ("table", "2"), ("table", "3"), ("figure", "4")]
+    assert cuts_number("rate of 0.15", 8, 11) and not cuts_number("rate of 0.15", 8, 12)
+
+
+# -- the measured record -------------------------------------------------------------
+
+def _script(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_development_measurement_is_reproducible():
+    recorded = json.loads((ROOT / "docs/results/draft-checker/development.json").read_text())
+    assert _script("measure_draft_checker").measure(ROOT / "examples/draft-checker/development") == recorded
+    assert recorded["papers"] == 16 and recorded["synthetic"] is True
+
+
+def test_report_does_not_depend_on_pythons_hash_seed():
+    code = ("import json, sys; sys.path[:0] = ['.', 'tests']; import test_grounding as t; index = t.index_text(t.PAPER);"
+            "plan = t.PLAN.replace('0.01', '0.05').replace('45 min', '45 h').replace('Do not use', 'Use')"
+            " + '- Use the same graph and another set for SchNet, ZINC250k and 987 rounds (Table 9).\\n';"
+            "print(json.dumps(t.audit(index, plan=plan)))")
+    outputs = {subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=dict(os.environ, PYTHONHASHSEED=seed), check=True,
+                              capture_output=True, text=True).stdout for seed in ("0", "1", "2", "3")}
+    assert len(outputs) == 1 and json.loads(outputs.pop())["summary"]["errors"] >= 5
+
+
+def test_value_change_measurement_is_reproducible():
+    recorded = json.loads((ROOT / "docs/results/draft-checker/value-changes.json").read_text())
+    assert _script("measure_value_changes").measure() == recorded
+    assert recorded["false_alarms_on_unchanged_plans"] == 0
+
+
+def test_holdout_rounds_are_kept_as_first_run_records():
+    for number, detected in ((1, 30), (2, 34), (3, 42)):
+        record = json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text())
+        assert record["round"] == number and record["planted_mistakes"]["detected"] == detected
+        assert "First and only run" in record["note"] and len(record["checker_commit"]) == 7
+
+
+# -- hostile input -------------------------------------------------------------------
+
+HOSTILE = [
+    "a" * 60000, "a1" * 30000, "[" * 30000, "(" + " " * 60000, "e.g. A " * 12000, "1." * 30000, "10-" * 20000, "- " * 30000,
+    "ratio of a " * 8000, "not " * 20000, "same " * 15000, "\\beta_" * 12000, "**" * 30000, "| " * 30000, "0" * 60000,
+    "REQ-1, " * 9000, "[REQ-" + "1" * 50000, "`" * 60000, "\u200b" * 60000, "Table " * 12000, "a-" * 30000]
+
+
+@pytest.mark.parametrize("number", range(len(HOSTILE)))
+def test_repetitive_text_cannot_stall_the_checker(index, number):
+    text = HOSTILE[number]
+    started = time.monotonic()
+    audit(index, plan=text)
+    audit_draft(index_text("Methods\n" + text), [], config=CONFIG, plan=PLAN)
+    assert time.monotonic() - started < 12
+
+
+def test_random_junk_never_crashes_the_checker(index):
+    rng = random.Random(7)
+    alphabet = "ab1 .,-–−%()[]{}|*#\n\t`$\\_^~βαΣ√×·…“”’0123456789éß中🧪\u0301\u00ad\u202f=<>/;:!?'\"REQFigureTable"
+    for _ in range(150):
+        plan = "".join(rng.choice(alphabet) for _ in range(rng.randrange(400)))
+        config = dict(CONFIG, compute_hint=plan[:80], baselines=[plan[:30]])
+        report = audit(index, plan=plan, config=config)
+        json.dumps(report, allow_nan=False).encode("utf-8")
+        report_markdown(report)
+
+
+def test_oversized_and_malformed_drafts_are_refused(index):
+    with pytest.raises(GroundingError, match="supported size"):
+        audit(index, plan="x" * (256 * 1024 + 1))
+    for config in (None, [], "text"):
+        with pytest.raises(GroundingError):
+            audit_draft(index, [], config=config, plan=PLAN)
+    odd = {"proposed_method": "text", "datasets": "QM9", "models": ["x"], "baselines": {"a": 1}, "data_sources": [1, None, {"name": 5}]}
+    assert audit(index, config=odd)["status"] in {"findings", "clean"}
+
+
+def test_reviewer_report_cannot_carry_live_markup(index):
+    nasty = PLAN + "- <img src=x onerror=alert(1)> [click](javascript:alert(1)) uses 987 `code` **bold**\n"
+    text = report_markdown(audit(index, plan=nasty))
+    assert "<img" not in text and not re.search(r"(?<!\\)\]\(", text) and "never states 987" in text

@@ -494,7 +494,7 @@ def spelled_units(text):
 def rival_unit(required, written):
     """A different unit of the same dimension where the required one is gone."""
     needed, used = spelled_units(required), spelled_units(written)
-    for unit in needed - used:
+    for unit in sorted(needed - used):
         for dimension in _DIMENSIONS:
             others = used & dimension - {unit}
             if unit in dimension and others and not needed & others:
@@ -646,7 +646,7 @@ def _changed_modifier(required, written):
                         found.setdefault(term(noun), [None, None])[side] = match.group(1)
         return found
     wanted, used = read(required), read(written)
-    for noun in wanted.keys() & used.keys():
+    for noun in (noun for noun in wanted if noun in used):  # In text order, so a report never varies between runs.
         for side in (0, 1):
             if wanted[noun][side] and not wanted[noun][1 - side] and used[noun][1 - side] and not used[noun][side]:
                 return f"{wanted[noun][side]} {noun}", f"{used[noun][1 - side]} {noun}"

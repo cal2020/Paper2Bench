@@ -27,8 +27,9 @@ from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings,
                            rounds_to, same_length_text, same_value, swapped_order, term, unit_of)
 
 GROUNDING_PROTOCOL = "draft-grounding/v1"
-MAX_DRAFT_CHARS = 512 * 1024
+MAX_DRAFT_CHARS = 256 * 1024
 MAX_FINDINGS = 2000
+MAX_COMPARISONS = 1_000_000         # draft sentences x requirements
 COVERED_KINDS = frozenset({"method", "dataset", "metric", "hyperparameter", "resource", "constraint"})
 # Chosen on examples/draft-checker/development: faithful drafts keep at least 0.68
 # of a requirement's weighted wording, drafts that dropped it kept at most 0.51.
@@ -47,7 +48,7 @@ _OWN_PARTS = frozenset(term(word) for word in ("experiment", "task", "step", "ph
                                                 "baseline", "plot", "file", "column", "figure", "table", "section",
                                                 "comparison", "variant", "method", "metric")) | {"rq"}
 _MADE_UP = frozenset(term(word) for word in ("synthetic", "simulated", "generated", "artificial", "toy", "random", "custom"))
-_ABBREVIATION = re.compile(r"(?:\b(?:e\.g|i\.e|figs?|eqs?|vs|al|approx|no|sec|tab|cf|resp|alg|def|thm|etc)|^\s*[0-9]{1,3})\.$", re.I)
+_ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|figs?|eqs?|vs|al|approx|no|sec|tab|cf|resp|alg|def|thm|etc)\.$", re.I)
 _SOFTWARE = frozenset(term(word) for word in ("python", "cuda", "pytorch", "numpy", "ubuntu", "scipy", "java", "release",
                                               "sklearn", "pandas", "jax", "tensorflow", "utf", "sha"))
 _FAMILIAR = frozenset("""GPU CPU TPU RAM API JSON CSV YAML HTML HTTP HTTPS URL PDF NOT AND FULL TODO TBD LLM LLMS NLP GPUS CPUS
@@ -278,7 +279,7 @@ class SourceView:
         best, score = None, 0.0
         for page, start, end, found, _ in self.sentences:
             shared = terms & found
-            value = sum(self.weight(item) for item in shared)
+            value = math.fsum(self.weight(item) for item in shared)
             if value > score:
                 best, score = (page, start, end), value
         return self.cite(*best) if best else None
@@ -347,7 +348,9 @@ def _sentences(text):
         return [text]
     parts, start = [], 0
     for match in re.finditer(r"(?<=[.;!?])\s+(?=[A-Z0-9\[(`*_])", text):
-        if not _ABBREVIATION.search(text[start:match.start()][-12:] if start else text[:match.start()]):
+        tail = text[max(start, match.start() - 12):match.start()]
+        numbered = match.start() - start <= 8 and re.fullmatch(r"\s*(?:[-*+]\s+)?[0-9]{1,3}\.", text[start:match.start()])
+        if not numbered and not _ABBREVIATION.search(tail):
             parts.append(text[start:match.start()])
             start = match.end()
     return parts + [text[start:]]
@@ -537,7 +540,7 @@ def _reflect(anchors, lines, view, label):
     its square root" in one bullet says nothing about a step size in the next.
     """
     numbers, needed, terms = anchors.numbers, anchors.functions, anchors.terms
-    total = sum(view.weight(item) for item in terms) or 1.0
+    total = math.fsum(view.weight(item) for item in terms) or 1.0
     hard = len(numbers) + len(needed)
     reach = 7 if hard else 3
     # A requirement made only of everyday words ("run 5 times, report the median")
@@ -568,7 +571,7 @@ def _reflect(anchors, lines, view, label):
                 attached |= {i for i, state in enumerate(given[stop]) if state == "attached"}
             found_terms |= line.terms & terms
             literal = literal or bool(anchors.intervals) and anchors.intervals <= line.intervals
-            share = sum(view.weight(item) for item in found_terms) / total
+            share = math.fsum(view.weight(item) for item in found_terms) / total
             met = (len(found_numbers) + len(found_functions)) / hard if hard else share
             score = round(0.5 * share + 0.5 * met + (0.15 if tagged else 0) + (0.5 if literal else 0), 6)
             if best is None or (score, start - stop) > best[0]:
@@ -600,9 +603,9 @@ def _reflect(anchors, lines, view, label):
 def _closest(anchors, lines, view):
     """The single sentence that most directly restates a requirement."""
     best, score = None, 0.0
-    total = sum(view.weight(item) for item in anchors.terms) or 1.0
+    total = math.fsum(view.weight(item) for item in anchors.terms) or 1.0
     for line in lines:
-        shared = sum(view.weight(item) for item in line.terms & anchors.terms) / total
+        shared = math.fsum(view.weight(item) for item in line.terms & anchors.terms) / total
         numbers = sum(1 for wanted in anchors.numbers if _present(wanted.token, line.tokens))
         value = shared + 0.25 * numbers + 0.25 * len(line.functions & anchors.functions)
         if (shared >= 0.4 or numbers and shared >= 0.2) and value > score:
@@ -1018,6 +1021,8 @@ class _Audit:
         lines = _prepare([_Line("config", "public configuration", n, text) for n, text in enumerate(visible.splitlines(), 1) if text.strip()]
                          + [_Line("instruction", f"line {n}", n, text) for n, text in enumerate(self.instruction.splitlines(), 1)
                             if text.strip()], self.view.acronyms)
+        if not self.instruction.strip():  # Not rendered yet: every one of these fields will be shown to the agent.
+            lines += self.config_lines
         reported = set()
         for item in self.requirements:
             if item["kind"] != "result" or item["status"] not in {"stated", "inferred"} or item.get("unquoted_numbers"):
@@ -1112,6 +1117,8 @@ def audit_draft(index, requirements, *, config, plan, instruction="", research_q
         raise GroundingError("Prepared source view belongs to a different paper")
     checked = view.check(requirements)
     audit = _Audit(view, checked, config, plan, instruction, research_question)
+    if (len(audit.plan_lines) + len(audit.config_lines)) * max(1, len(checked)) > MAX_COMPARISONS:
+        raise GroundingError("Draft and requirements together exceed the supported audit size")
     for line in audit.config_lines + audit.plan_lines:
         audit.check_numbers(line)
         audit.check_line_names(line)

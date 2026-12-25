@@ -561,6 +561,10 @@ def test_a_seed_that_never_ran_leads_to_its_protocol_run(tmp_path, monkeypatch, 
     assert seed["attention"] == "The worker failed before it started a job, so nothing was executed. Try its protocol run again."
     assert check_commands(seed, folder, monkeypatch, capsys) == ["Show this run", "Try its protocol run again"]
     assert ident in seed["commands"][1]["command"]
+    sql(folder, "UPDATE runs SET state='running' WHERE id=?", ident)        # The other seeds may still be at work.
+    seed = find(folder, seed["id"])
+    assert seed["attention"] == "The worker failed before it started a job, so nothing was executed. Open its protocol run."
+    assert check_commands(seed, folder, monkeypatch, capsys) == ["Show this run", "Show its protocol run"]
 
 
 def test_a_worker_that_failed_is_not_a_failed_submission(tmp_path, monkeypatch, capsys):

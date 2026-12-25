@@ -320,6 +320,8 @@ def _advise_execution(run, parent, quiet):
                 if state == "failed" and reason != "controller_error" else "")
         worker = never_ran or reason == "backend_failed_before_job"
         if seed_of_protocol and reason in _NEVER_RAN:       # Nothing was tried, so this seed is still to be done.
+            if parent["state"] in ACTIVE:
+                return f"{what} Open its protocol run.", parent_only
             if RETRY in _advise_scientific(parent, None)[1]:
                 return f"{what} Try its protocol run again.", [("Try its protocol run again", "resume")]
             return f"{what} Its protocol run is over, so correct the cause, then start a new protocol run.", parent_only

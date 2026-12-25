@@ -277,7 +277,7 @@ def extract_yaml_from_pdf(
     if validate_hf_loaders:
         cleaned = _validate_hf_loaders(cleaned)
         cleaned = resolve_unknown_datasets(cleaned, model=model, api_key=api_key)
-        cleaned = find_external_dataset_links(cleaned, model=model, api_key=api_key)
+        cleaned = find_external_dataset_links(cleaned, model=model, api_key=api_key, paper_text=paper_text)
 
     return cleaned
 
@@ -353,6 +353,10 @@ def _offline_resource_validation(yaml_text):
     return None
 
 
+# load_dataset("csv", data_files=...) reads files; no Hub repository has these names.
+_FILE_BUILDERS = frozenset("json csv parquet arrow text xml pandas sql imagefolder audiofolder videofolder webdataset".split())
+
+
 def _validate_hf_loaders(yaml_text: str) -> str:
     """Demote any dataset claiming a HuggingFace source whose ID does not
     resolve on the Hub to ``source: unknown`` (and strip its loader).
@@ -380,29 +384,34 @@ def _validate_hf_loaders(yaml_text: str) -> str:
 
     # Both schemas use the same dataset shape under different keys.
     for key in ("datasets", "data_sources"):
-        items = config.get(key, [])
-        if not isinstance(items, list):
-            continue
-        for item in items:
+        items = config.get(key)
+        for item in items if isinstance(items, list) else [items]:
             if not isinstance(item, dict):
                 continue
-            if item.get("source") != "huggingface":
+            if _text(item.get("source")).lower() not in {"huggingface", "hugging face", "hf"}:
                 continue
             loader = str(item.get("loader") or "")
-            m = re.search(r'load_dataset\(\s*["\']([^"\']+)["\']', loader)
-            ds_id = m.group(1) if m else None
-            if not ds_id:
-                continue
-            try:
-                HfApi().dataset_info(ds_id)
-            except RepositoryNotFoundError:
-                print(f"[validate] HF dataset '{ds_id}' not found, "
-                      "demoting to source: unknown")
-                item["source"] = "unknown"
-                item.pop("loader", None)
-            except Exception as e:
-                # Network errors etc. -- don't mutate the config on failure.
-                print(f"[validate] skipped HF check for '{ds_id}': {e}")
+            named = re.findall(r'load_dataset\(\s*(?:path\s*=\s*)?["\']([^"\']+)["\']', loader)
+            confirmed = bool(named)
+            for ds_id in named:
+                if ds_id in _FILE_BUILDERS:
+                    confirmed = False
+                    continue
+                try:
+                    HfApi().dataset_info(ds_id)
+                except RepositoryNotFoundError:
+                    print(f"[validate] HF dataset '{ds_id}' not found, "
+                          "demoting to source: unknown")
+                    item["source"] = "unknown"
+                    item.pop("loader", None)
+                    break
+                except Exception as e:
+                    # Network errors etc. -- keep the loader, but say so.
+                    print(f"[validate] skipped HF check for '{ds_id}': {e}")
+                    confirmed = False
+            item.pop("loader_checked", None)
+            if item.get("loader") and not confirmed:
+                item["loader_checked"] = False
 
     return _yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
 
@@ -536,6 +545,7 @@ def resolve_unknown_datasets(yaml_text: str, model: str = "gpt-4o", api_key: Opt
             continue
         it["source"] = "huggingface"
         it["loader"] = (
+            "# Found by name: this repository exists, but that it holds this dataset was not checked.\n"
             "from datasets import load_dataset\n"
             f"ds = load_dataset({suggested!r})\n"
         )
@@ -582,14 +592,20 @@ def _url_reachable(url: str, timeout: float = 6.0) -> bool:
     return url_reachable(url, timeout=timeout)
 
 
-def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: Optional[str] = None) -> str:
+# The stamp arXiv prints on the first page, with its date, names the paper itself and not a cited one.
+_ARXIV_STAMP = re.compile(r"arXiv:(\d{4}\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?\s*\[[^\]\n]+\]\s*\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4}")
+
+
+def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: Optional[str] = None, paper_text: str = "") -> str:
     """For each dataset still ``source: unknown``, ask an LLM for an
     authoritative public URL (GitHub / project page / arxiv) and validate
     it with an HTTP request. Confirmed URLs are written into the dataset
     entry as ``source: external`` plus a ``url:`` field, so the renderer
     can show the agent where to fetch the data.
 
-    Skips datasets whose name/description looks paper-internal.
+    Skips datasets whose name/description looks paper-internal. With
+    ``paper_text``, a link to that paper is refused: it would hand the agent
+    the results it is asked to find.
     """
     offline = _offline_resource_validation(yaml_text)
     if offline is not None:
@@ -652,6 +668,7 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
         return yaml_text
 
     changed = False
+    stamp = _ARXIV_STAMP.search(paper_text)
     for it in unknowns:
         name = _text(it["name"])
         sug = suggestions.get(name) or {}
@@ -663,16 +680,22 @@ def find_external_dataset_links(yaml_text: str, model: str = "gpt-4o", api_key: 
             continue
         if "google.com/search" in url or "bing.com/search" in url:
             continue
+        if stamp and stamp.group(1) in url:
+            print(f"[external-link] {name!r} -> {url} (the paper itself, skipped)")
+            continue
         if not _url_reachable(url):
             print(f"[external-link] {name!r} -> {url} (unreachable, skipped)")
             continue
+        repository = re.match(r"https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?(?:[/?#]|$)", url)
+        if kind == "github" and not repository:
+            kind = "website"
         it["source"] = "external"
         it["url"] = url
         it["url_kind"] = kind
         if kind == "github":
             it["loader"] = (
                 f"# Clone the repo and follow its README to load the data:\n"
-                f"# git clone {url}.git\n"
+                f"# git clone https://github.com/{repository.group(1)}.git\n"
             )
         else:
             it["loader"] = (
@@ -816,7 +839,8 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
                 for line in loader.split("\n"):
                     datasets_lines.append(f"    {line}")
         elif loader:
-            datasets_lines.append(f"- {name}: {desc}")
+            unchecked = "  [loader not checked]" if ds.get("loader_checked") is False else ""
+            datasets_lines.append(f"- {name}: {desc}{unchecked}")
             datasets_lines.append("  Loading code:")
             for line in loader.split("\n"):
                 datasets_lines.append(f"    {line}")

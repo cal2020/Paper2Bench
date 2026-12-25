@@ -289,3 +289,86 @@ def test_the_module_can_be_run_as_a_script(tmp_path):
     tree = ast.parse(Path(instruction_generator.__file__).read_text(encoding="utf-8"))
     guard = next(n for n, node in enumerate(tree.body) if isinstance(node, ast.If) and "__main__" in ast.dump(node.test))
     assert not [node.name for node in tree.body[guard:] if isinstance(node, ast.FunctionDef)]
+
+
+@pytest.mark.parametrize("loader", ['load_dataset("made/up")', 'load_dataset(path="made/up", split="test")', "datasets.load_dataset('made/up')",
+                                    'a = load_dataset("cais/mmlu", "all")\nb = load_dataset("made/up")'])
+def test_every_repository_a_loader_names_is_looked_up(hub, loader):
+    hub.known.add("cais/mmlu")
+    entry = yaml.safe_load(checked({"name": "QM9", "source": "huggingface", "loader": loader}))["datasets"][0]
+    assert entry == {"name": "QM9", "source": "unknown"}
+
+
+@pytest.mark.parametrize("kind", ["csv", "json", "parquet", "text", "imagefolder"])
+def test_a_loader_for_plain_files_is_not_taken_for_a_missing_repository(hub, kind):
+    loader = f'load_dataset("{kind}", data_files="https://example.org/data.{kind}")'
+    entry = yaml.safe_load(checked({"name": "Survey", "source": "huggingface", "loader": loader}))["datasets"][0]
+    assert entry["loader"] == loader and hub.asked == []
+
+
+def test_a_repository_found_by_name_is_not_presented_as_the_right_dataset(hub, monkeypatch):
+    hub.known.add("someone/perovskites")
+    monkeypatch.setattr(instruction_generator, "chat", lambda **k: ChatResponse('{"Perovskite database": "someone/perovskites"}'))
+    config = yaml.safe_load(instruction_generator.resolve_unknown_datasets(
+        f"research_question: {QUESTION}\ndatasets:\n  - name: Perovskite database\n    source: unknown\n    description: Energies\n"))
+    assert config["datasets"][0]["source"] == "huggingface"
+    text = render_instruction(config)
+    assert "load_dataset('someone/perovskites')" in text and "not checked" in text
+
+
+def linked(monkeypatch, url, kind="github", paper_text="", reachable=True):
+    import json
+    monkeypatch.setattr(instruction_generator, "chat", lambda **k: ChatResponse(json.dumps({"QM9": {"url": url, "kind": kind}})))
+    monkeypatch.setattr(instruction_generator, "_url_reachable", lambda url, **k: reachable)
+    config = yaml.safe_load(instruction_generator.find_external_dataset_links(
+        "datasets:\n  - name: QM9\n    source: unknown\n    description: Molecules\n", paper_text=paper_text))
+    return config["datasets"][0]
+
+
+@pytest.mark.parametrize("url", ["https://github.com/owner/qm9", "https://github.com/owner/qm9/", "https://github.com/owner/qm9.git",
+                                 "https://github.com/owner/qm9/tree/main/data", "https://github.com/owner/qm9#readme"])
+def test_the_clone_command_names_the_repository(monkeypatch, url):
+    entry = linked(monkeypatch, url)
+    assert "# git clone https://github.com/owner/qm9.git\n" in entry["loader"]
+
+
+def test_a_page_that_is_no_repository_gets_no_clone_command(monkeypatch):
+    entry = linked(monkeypatch, "https://example.org/qm9", kind="github")
+    assert "git clone" not in entry["loader"] and entry["url_kind"] == "website"
+
+
+@pytest.mark.parametrize("url", ["https://arxiv.org/abs/1706.08566", "https://arxiv.org/pdf/1706.08566v5.pdf", "https://export.arxiv.org/abs/1706.08566v2"])
+def test_the_paper_itself_is_never_offered_as_a_data_source(monkeypatch, url):
+    stamp = "arXiv:1706.08566v5  [stat.ML]  19 Dec 2017\nSchNet: A network\nWe follow arXiv:1412.6980.\n"
+    assert linked(monkeypatch, url, kind="paper", paper_text=stamp) == {"name": "QM9", "source": "unknown", "description": "Molecules"}
+    assert linked(monkeypatch, "https://arxiv.org/abs/1412.6980", kind="paper", paper_text=stamp)["source"] == "external"
+
+
+@pytest.mark.parametrize("source", ["HuggingFace", "Hugging Face", "hf"])
+def test_the_hub_is_asked_however_the_source_is_written(hub, source):
+    entry = yaml.safe_load(checked({"name": "QM9", "source": source, "loader": 'load_dataset("made/up")'}))["datasets"][0]
+    assert entry == {"name": "QM9", "source": "unknown"}
+
+
+def test_a_single_dataset_that_is_not_in_a_list_is_looked_up(hub):
+    text = yaml.safe_dump({"datasets": {"name": "QM9", "source": "huggingface", "loader": 'load_dataset("made/up")'}})
+    assert yaml.safe_load(instruction_generator._validate_hf_loaders(text))["datasets"]["source"] == "unknown"
+
+
+@pytest.mark.parametrize("loader, checked_by_hub", [
+    ('load_dataset("cais/mmlu")', True), ('load_dataset("offline/now")', False), ('load_dataset("csv", data_files="a.csv")', False),
+    ('hf_hub_download("made/up", "a.csv")', False)])
+def test_a_loader_the_hub_did_not_confirm_is_labelled(hub, monkeypatch, loader, checked_by_hub):
+    import huggingface_hub
+    known = huggingface_hub.HfApi.dataset_info
+
+    def look_up(self, name):
+        if name == "offline/now":
+            raise OSError("no connection")
+        return known(self, name)
+    monkeypatch.setattr(huggingface_hub.HfApi, "dataset_info", look_up)
+    hub.known.add("cais/mmlu")
+    config = yaml.safe_load(checked({"name": "QM9", "source": "huggingface", "description": "Molecules", "loader": loader}))
+    text = render_instruction(config)
+    assert loader in text
+    assert ("- QM9: Molecules  [loader not checked]" in text.splitlines()) is not checked_by_hub

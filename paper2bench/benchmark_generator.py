@@ -380,16 +380,22 @@ def generate_variants(
     print("[generate] Running leakage checks ...")
     paper_digest = _build_paper_digest(spec)
     for inst in instances:
-        inst["leakage_check"] = _check_leakage(
-            inst.get("instruction", ""),
-            inst.get("task_config") or {},
-            paper_digest,
-            model, api_key,
-        )
-        status = "LEAKED" if inst["leakage_check"].get("leaked") else "clean"
-        kind = inst["leakage_check"].get("leakage_type", "")
-        print(f"  [{inst.get('id', '?')}] {status}"
-              f"{f' ({kind})' if status == 'LEAKED' else ''}")
+        if not inst.get("instruction"):
+            # Nothing to read is not the same as nothing leaked.
+            inst["leakage_check"] = _not_checked("no_instruction")
+        else:
+            inst["leakage_check"] = _check_leakage(
+                inst["instruction"],
+                inst.get("task_config") or {},
+                paper_digest,
+                model, api_key,
+            )
+        check = inst["leakage_check"]
+        if check["leaked"] is None:
+            status = f"NOT CHECKED ({check['reason']})"
+        else:
+            status = f"LEAKED ({check.get('leakage_type', '')})" if check["leaked"] else "clean"
+        print(f"  [{inst.get('id', '?')}] {status}")
 
     # ---- Step 6: Coverage report ----
     _report_coverage(instances)
@@ -446,8 +452,11 @@ def _check_leakage(
             raise EvaluationError("Leakage decision requires a boolean")
         return dict(result, status="complete", scope="automated_advisory")
     except EvaluationError:
-        return {"leaked": None, "status": "error", "scope": "automated_advisory",
-                "reason": "invalid_leakage_judgment"}
+        return _not_checked("invalid_leakage_judgment")
+
+
+def _not_checked(reason: str) -> dict:
+    return {"leaked": None, "status": "error", "scope": "automated_advisory", "reason": reason}
 
 
 def _build_paper_digest(spec: dict) -> str:

@@ -72,3 +72,34 @@ def test_a_plan_inside_one_fence_is_saved_without_it(model, reply):
 def test_only_quotation_marks_around_the_whole_answer_are_removed(model, reply, answer):
     model(reply)
     assert conclusion_polisher.polish_conclusion("Do they?", "A long conclusion.") == answer
+
+
+# -- a specification later steps can compare with ---------------------------------------
+
+def test_a_single_claim_or_author_text_still_reaches_the_leak_check(model):
+    from paper2bench.benchmark_generator import _build_paper_digest, _strip_self_references
+    model(json.dumps({"paper": {"title": "Fixture", "authors": "Ada Byron and Kurt Weill", "year": "2019"},
+                      "spec": {"scientific_question": "Does it scale?", "claim": "Wider layers halve the error.",
+                               "method": {"summary": "A layer.", "key_components": None}, "future_work": None,
+                               "evaluation_protocol": {"datasets": "QM9"}}}))
+    spec = paper_spec.extract_paper_spec("paper.pdf")
+    digest = _build_paper_digest(spec)
+    assert "  - Wider layers halve the error." in digest and "Ada Byron, Kurt Weill" in digest
+    variant = {"task_config": {"references": ["Weill 2019", "Jain et al. 2019"]}}
+    _strip_self_references(spec, [variant])
+    assert variant["task_config"]["references"] == ["Jain et al. 2019"]
+    assert spec["spec"]["evaluation_protocol"]["datasets"] == ["QM9"]
+    assert spec["spec"]["future_work"] == spec["spec"]["method"]["key_components"] == []
+
+
+def test_components_beside_the_paper_instead_of_under_spec_are_kept(model):
+    model(json.dumps({"paper": SPEC["paper"], **SPEC["spec"]}))
+    assert paper_spec.extract_paper_spec("paper.pdf") == SPEC
+
+
+@pytest.mark.parametrize("reply", ["{}", '{"error": "too long"}', '{"spec": {}}', '{"spec": null}', '{"spec": "see above"}',
+                                   '{"paper": {"title": "Fixture"}, "spec": {"claim": [], "method": ""}}'])
+def test_a_specification_with_nothing_in_it_is_refused(model, reply):
+    model(reply)
+    with pytest.raises(ValueError, match="specification"):
+        paper_spec.extract_paper_spec("paper.pdf")

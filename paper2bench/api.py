@@ -386,7 +386,9 @@ def run(
             if actual_data is None or {name: digest(raw) for name, raw in actual_data.items()} != data_identity:
                 raise ValueError("Immutable verification data snapshot identity changed")
         result = _run(pdf=snapshot, research_question=research_question, paper_type=paper_type,
-                      api_key=api_key, output_dir=output_dir, task_id=effective_task_id, model=model,
+                      # A receipt is also read from other folders, so it holds full paths.
+                      api_key=api_key, output_dir=plan["output_dir"] if checkpoint else output_dir,
+                      task_id=effective_task_id, model=model,
                       template=template_snapshot, validate_hf_loaders=validate_hf_loaders, verify=verify,
                       eval_mode=eval_mode, agent_model=agent_model, eval_model=eval_model,
                       executor=executor, execution_options=execution_options, checkpoint=checkpoint,

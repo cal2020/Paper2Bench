@@ -180,3 +180,15 @@ def test_a_request_with_an_unknown_outcome_is_still_not_repeated(author):
     with pytest.raises(ValueError, match="unknown"):
         author.resume()
     assert author.calls == ["parse", "classify", "extract", "plan"]
+
+
+def test_a_finished_run_resumed_from_another_folder_returns_paths_that_exist(author, monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    author.run(task_id="study", output_dir="out", runtime_config=PROFILE)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    result = author.resume()
+    paths = [result.tree_path, result.config_path, result.instruction_path, result.instruction_gt_path,
+             Path(result.extras["task_manifest_path"])]
+    assert [path.exists() for path in paths] == [True] * 5

@@ -703,7 +703,7 @@ def _left_behind(args, started):
     try:
         if not (Path(root) / "runs.sqlite3").is_file():
             return ""
-        journal = RunJournal(root)
+        journal = RunJournal(root, read_only=True)
         new = [run["id"] for run in journal.summaries() if run["parent_run"] is None and run["created"] >= started]
         if not new and args.command != "resume":
             return ""

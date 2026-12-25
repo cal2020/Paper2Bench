@@ -507,6 +507,16 @@ def test_looking_a_run_up_writes_nothing(place, run, command):
     assert (place / "other/runs.sqlite3").read_bytes() == before and [item.name for item in (place / "other").iterdir()] == ["runs.sqlite3"]
 
 
+def test_a_failed_command_leaves_another_programs_database_alone(place, run):
+    (place / "runs").mkdir()
+    with contextlib.closing(sqlite3.connect(place / "runs/runs.sqlite3")) as other:
+        other.execute("CREATE TABLE notes (text)")
+        other.commit()
+    before = (place / "runs/runs.sqlite3").read_bytes()
+    assert run("parse", "missing.pdf")[0] == 2
+    assert (place / "runs/runs.sqlite3").read_bytes() == before
+
+
 def test_status_opens_the_journal_for_reading_only(place, run, monkeypatch):
     run_id = RunJournal("runs").create({"kind": "execution"})
     monkeypatch.setattr(RunJournal, "_transaction", lambda self: pytest.fail("status changes the journal"))

@@ -122,7 +122,8 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     if hasattr(executor, "image") and image:
         executor.image = image  # Subsequent preflight and execution resolve this exact immutable image.
     frozen_executor = executor_selection(executor, image=image)
-    max_attempts = context.config.retry.get("max_attempts_per_step", 3) if context else 3
+    retry = context.config.retry if context else {}
+    max_attempts = min(retry.get("max_attempts_per_step", 3), retry.get("max_total_attempts", float("inf")))
     total_wall = (context.config.budgets.get("experiments", {}).get("wall_seconds", limits["timeout_seconds"] * max_attempts)
                   if context else limits["timeout_seconds"] * max_attempts)
     total_cpu = (context.config.budgets.get("experiments", {}).get("cpu_seconds", total_wall * limits["cpus"])

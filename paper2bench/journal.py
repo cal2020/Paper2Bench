@@ -273,9 +273,13 @@ class RunJournal:
         attempt_id = uuid.uuid4().hex
         now = time.time()
         with self._transaction() as db:
-            row = db.execute("SELECT state FROM runs WHERE id=?", (run_id,)).fetchone()
+            row = db.execute("SELECT state,spec FROM runs WHERE id=?", (run_id,)).fetchone()
             if row is None or row[0] not in {"pending", "failed", "blocked"}:
                 raise JournalError("Run is complete, active, cancelled, or requires reconciliation")
+            limit = json.loads(row["spec"]).get("max_attempts")
+            used = db.execute("SELECT COUNT(*) FROM attempts WHERE run_id=?", (run_id,)).fetchone()[0]
+            if limit is not None and used >= limit:
+                raise JournalError("Run attempt budget exhausted")
             db.execute("INSERT INTO attempts VALUES (?,?,?,?,?,?,?)",
                        (attempt_id, run_id, "submission_intent", now, now, attempt_id, None))
             db.execute("UPDATE runs SET state='running',updated=? WHERE id=?", (now, run_id))

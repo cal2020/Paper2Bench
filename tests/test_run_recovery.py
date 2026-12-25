@@ -194,3 +194,30 @@ def test_a_cancel_between_two_steps_is_recorded_as_a_cancel(tmp_path, task, monk
     run = only_run(tmp_path / "runs")
     assert worker.calls == 0 and run["state"] == "cancelled"
     assert run["attempts"][0]["result"] == {"reason": "cancelled"}
+
+
+def test_two_controllers_cannot_pass_the_attempt_limit_together(tmp_path, task, monkeypatch):
+    runs = tmp_path / "runs"
+    first = workflow.execute(task, executor=Worker("failed"), runs_dir=runs)
+    workflow.resume(first["run_id"], executor=Worker("failed"), runs_dir=runs)
+    begin, others = RunJournal.begin_attempt, [Worker("failed")]
+
+    def overtaken(self, run_id):
+        if others:  # Another controller uses the third and last attempt first.
+            workflow.resume(run_id, executor=others.pop(), runs_dir=runs)
+        return begin(self, run_id)
+
+    monkeypatch.setattr(RunJournal, "begin_attempt", overtaken)
+    late = Worker()
+    with pytest.raises(JournalError, match="attempt budget exhausted"):
+        workflow.resume(first["run_id"], executor=late, runs_dir=runs)
+    assert late.calls == 0 and len(only_run(runs)["attempts"]) == 3
+
+
+def test_the_configured_total_of_attempts_limits_a_run(tmp_path, task):
+    profile = {"models": {"local": {"provider": "ollama", "model": "synthetic"}}, "roles": {"agent": "local"},
+               "retry": {"max_attempts_per_step": 3, "max_total_attempts": 1}}
+    with runtime_scope(profile):
+        first = workflow.execute(task, executor=Worker("failed"), runs_dir=tmp_path / "runs")
+        with pytest.raises(JournalError, match="attempt budget exhausted"):
+            workflow.resume(first["run_id"], executor=Worker(), runs_dir=tmp_path / "runs")

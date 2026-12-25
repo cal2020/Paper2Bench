@@ -163,11 +163,11 @@ exits 0 only for a clean report, so a draft with warnings exits 1. Pass
 `--requirements` to `run` or `check-draft` to
 use a corrected list.
 
-Limits: the audit reads words and numbers, not meaning. The best estimate is round 6, five
-synthetic papers written without access to the checker: it flagged 20 of 26 factual mistakes
-and 18 of 44 changes of wording, and wrongly blocked 5 of 15 correct plans. The reading
-faults behind those blocks are fixed, but the present version has not been tried on new
-papers. Earlier rounds looked better (191 of 253 flagged) because their papers were written
+Limits: the audit reads words and numbers, not meaning. The best estimate comes from rounds
+6 and 7, nine synthetic papers written without access to the checker: it flagged 35 of 57
+factual mistakes and 27 of 69 changes of wording, and wrongly blocked 9 of 27 correct plans.
+Most of what caused those blocks is corrected, but the present version has not been tried on
+new papers. Earlier rounds looked better (191 of 253 flagged) because their papers were written
 together with the checker ([measurements](examples/draft-checker/README.md)). It cannot
 report a requirement that extraction missed, although it lists passages with settings that no
 requirement cites. A clean report is not a scientific review.

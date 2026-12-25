@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .bundles import BundleError, atomic_json, canonical_json, digest, read_json, safe_file, validate_task
+from .declared_metrics import SCORER as DECLARED_SCORER, read_declaration
 from .evaluation.science import SCIENTIFIC_EVALUATOR_PROTOCOL, evaluate_protocol, freeze_protocol
 from .evaluation.statistics import finite_number
 from .evaluation.validation import EvaluationError
@@ -27,6 +28,14 @@ _ACTIVE = {"running", "reconciling", "cancellation_requested"}
 _METRICS = {"linear_predictions/v1": ("mean_squared_error", "target_units_squared"),
             "knapsack_optimum/v1": ("feasible_optimal_objective", "objective_units"),
             "adam_counterexample/v1": ("adam_vs_amsgrad_average_regret_gap", "loss_per_round")}
+
+
+def _metric_contract(curator):
+    """Metric id and units: fixed for coded scorers, else declared in the protected file."""
+    if curator["scorer"] == DECLARED_SCORER:
+        metric = read_declaration(curator.get("reference")).metric
+        return metric["id"], metric["units"]
+    return _METRICS[curator["scorer"]]
 
 
 def _check_implementation(spec):
@@ -186,8 +195,8 @@ def _release_pre_intent_reservations(journal, run_id):
             journal.settle(run_id, key, {"wall_seconds": 0, "cpu_seconds": 0})
 
 
-def _metric_record(seed, child, report, scorer):
-    metric_id, units = _METRICS[scorer]
+def _metric_record(seed, child, report, scorer, contract=None):
+    metric_id, units = contract or _METRICS[scorer]
     base = {"id": metric_id, "seed": seed, "units": units, "origin": "trusted_recomputation",
             "evidence_refs": [f"runs/{child['id']}/evaluation_report.json"]}
     if not report or report.get("execution") != "pass" or not isinstance(report.get("metric"), dict):
@@ -203,8 +212,10 @@ def _metric_record(seed, child, report, scorer):
         # A fabricated trajectory can preserve a paired scalar by cancellation.
         # It cannot become scientific evidence merely by matching that scalar.
         return dict(base, status="failed", value=None, failure_reason="invalid_algorithm_trace")
+    if scorer == DECLARED_SCORER and metric.get("observation_valid") is not True:
+        return dict(base, status="failed", value=None, failure_reason="invalid_observation")
     finite_number(metric.get("value"), "trusted metric")
-    n = metric.get("samples") if scorer == "linear_predictions/v1" else 1
+    n = metric.get("samples") if scorer in {"linear_predictions/v1", DECLARED_SCORER} else 1
     if type(n) is not int or n <= 0:
         raise JournalError("Installed scorer did not report its sample count")
     artifact = report.get("predictions_sha256")
@@ -262,7 +273,7 @@ def execute_scientific(task, *, evaluation_bundle, runs_dir="./runs", executor=N
     curator = read_json(evaluation_bundle)
     if (not isinstance(curator, dict) or type(curator.get("schema_version")) is not int or curator.get("schema_version") != 1
             or curator.get("task_manifest_sha256") != task_hash or not isinstance(curator.get("scorer"), str)
-            or curator.get("scorer") not in SCORERS or curator.get("scorer") not in _METRICS
+            or curator.get("scorer") not in SCORERS or curator.get("scorer") not in {*_METRICS, DECLARED_SCORER}
             or not isinstance(curator.get("protocol"), dict)):
         raise BundleError("Scientific curator bundle requires a matching installed scorer and protocol")
     protocol = freeze_protocol(curator["protocol"], task_manifest=manifest,
@@ -275,7 +286,8 @@ def execute_scientific(task, *, evaluation_bundle, runs_dir="./runs", executor=N
         if (criterion["critical"] and criterion["kind"] == "review"
                 and reviews.get(criterion["review_id"], {}).get("status") != "pass"):
             raise BundleError("Scientific execution requires a passing critical review of the exact submission")
-    metric_name = _METRICS[curator["scorer"]][0]
+    metric_contract = _metric_contract(curator)
+    metric_name = metric_contract[0]
     for criterion in protocol_data["criteria"]:
         if criterion["kind"] == "metric" and (criterion["metric_id"] != metric_name or "baseline_id" in criterion):
             raise BundleError("Scientific runner requires metrics computed by its installed scorer; baseline orchestration is not installed")
@@ -442,7 +454,7 @@ def execute_scientific(task, *, evaluation_bundle, runs_dir="./runs", executor=N
                 seed_reports.append({"seed": seed, "status": "not_run", "child_run_id": None})
                 continue
             report = _checked_report(child)
-            observation = _metric_record(seed, child, report, curator["scorer"])
+            observation = _metric_record(seed, child, report, curator["scorer"], metric_contract)
             observations.append(observation)
             executed = report is not None and report.get("execution") == "pass" and child["state"] == "succeeded"
             all_executed = all_executed and executed

@@ -7,6 +7,7 @@ from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
 from .bundles import BundleError, atomic_json, canonical_json, digest, read_json, safe_file, validate_task
+from .declared_metrics import SCORER as DECLARED_SCORER, read_declaration
 from .journal import JournalError, RunJournal
 from .methods import SCORERS, SCORER_PROTOCOLS, score
 
@@ -23,6 +24,8 @@ def _curator(path, task_digest):
             or data["schema_version"] != 1 or data.get("task_manifest_sha256") != task_digest
             or data.get("scorer") not in SCORERS or not isinstance(data.get("reference", {}), dict)):
         raise BundleError("Protected evaluator is unsupported or does not match the task")
+    if data["scorer"] == DECLARED_SCORER:
+        read_declaration(data.get("reference", {}))  # Refuse a broken scoring file before anything runs.
     return data
 
 
@@ -40,8 +43,8 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
             seed=None, executor_config=None):
     """Run a sealed Python submission. Never execute a candidate on the host.
 
-    execution/v1 checks job completion only. method_output/v1 uses one of the
-    two installed demonstration scorers. Scientific reproduction is not inferred.
+    execution/v1 checks job completion only. method_output/v1 uses an installed
+    scorer or a declared scoring file. Scientific reproduction is not inferred.
     """
     from .executors import DockerExecutor, ExecutionRequest
 

@@ -417,6 +417,16 @@ def test_unknown_outcomes(tmp_path, monkeypatch, capsys):
     assert refused("reconcile", run, folder, monkeypatch, capsys) and refused("resume", run, folder, monkeypatch, capsys)
 
 
+def test_stopping_a_run_that_nobody_is_watching(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "runs"
+    ident = execute(folder, Worker(breaks="during the job"))
+    assert command("runs", "--runs-dir", str(folder)) == 0
+    cli.main(["cancel", "--run", ident, "--runs-dir", str(folder)])
+    run = find(folder, ident)
+    assert (run["state"], run["attention"]) == ("cancellation_requested", "Stopping it was asked for, but the program that ran it has already ended. Check the worker.")
+    assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Check the worker"]
+
+
 def test_output_that_could_not_be_scored_is_pointed_out(tmp_path):
     folder = tmp_path / "runs"
     run = find(folder, execute(folder, Worker(predictions=["text"])))
@@ -574,6 +584,7 @@ def test_other_reasons_a_protocol_run_stops(tmp_path, monkeypatch, capsys, reaso
 def test_a_protocol_run_whose_program_has_ended(tmp_path, monkeypatch, capsys, state, says, labels):
     folder, ident = protocol_run(tmp_path, Worker())
     sql(folder, "UPDATE runs SET state=? WHERE id=?", state, ident)
+    sql(folder, "UPDATE attempts SET state='submission_intent', result=NULL WHERE run_id=?", ident)
     assert find(folder, ident)["attention"] is None
     run = find(folder, ident, at=later())
     assert says in run["attention"]

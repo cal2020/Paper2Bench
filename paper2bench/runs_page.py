@@ -319,7 +319,7 @@ def _advise_execution(run, parent, quiet):
             return "This seed was recorded but never started. Try its protocol run again.", [("Try its protocol run again", "resume")]
         return "The run was recorded but never started, and nothing will start it now. Stop it, then start a new run.", [STOP, FRESH]
     if state == "cancellation_requested":
-        what = f"Stopping it was asked for {_hours(quiet)} ago and is not confirmed, so the program that ran it has probably ended."
+        what = _stopping(quiet)
         return (f"{what} Check the worker.", [CHECK]) if _has_job(run) else (f"{what} No job was recorded on the worker, so nothing is left to stop.", [])
     what = f"Nothing was recorded for {_hours(quiet)}, so the program that ran it has probably ended."
     return (f"{what} Check the worker.", [CHECK]) if _has_job(run) else (f"{what} {'Open its protocol run' if seed_of_protocol else 'Start a new run'}.", again)
@@ -337,7 +337,7 @@ def _advise_scientific(run, quiet):
     lost = any(child["reserved"] for child in seeds if not _is_open(child) and child["state"] != "pending")
     copied = len(seeds) < len(run["children"])      # A new run made from this one: resume then refuses the original.
     if state == "cancellation_requested":
-        what = f"Stopping it was asked for {_hours(quiet)} ago and is not confirmed, so the program that ran it has probably ended."
+        what = _stopping(quiet)
         return (f"{what} Check the worker.", [CHECK]) if unknown else (f"{what} No seed is running, so nothing is left to stop.", [])
     if state == "pending":
         return "The protocol run was recorded but never started, and nothing will start it now. Stop it, then run paper2bench execute again.", [STOP]
@@ -377,8 +377,7 @@ def _advise_authoring(run, quiet, software):
     if state == "pending":
         return "The run was recorded but never started, and nothing will start it now. Stop it, then start the command again.", [STOP]
     if state == "cancellation_requested":
-        return (f"Stopping it was asked for {_hours(quiet)} ago and is not confirmed, so the program that ran it has probably ended. "
-                "Nothing is left to stop."), []
+        return f"{_stopping(quiet)} Nothing is left to stop.", []
     if state in {"failed", "blocked"} and error == "BudgetExceeded":
         return "The model budget ran out before the work was finished. Allow more in the runtime configuration, then start the command again.", []
     if state in {"failed", "blocked"} and error in {"PolicyDenied", "RuntimeConfigError"}:
@@ -396,6 +395,12 @@ def _advise_authoring(run, quiet, software):
 
 def _hours(quiet):
     return f"{quiet:.0f} hours" if quiet < 48 else f"{quiet / 24:.0f} days"
+
+
+def _stopping(quiet):
+    if not quiet:
+        return "Stopping it was asked for, but the program that ran it has already ended."
+    return f"Stopping it was asked for {_hours(quiet)} ago and is not confirmed, so the program that ran it has probably ended."
 
 
 def _scorer_changed(spec):
@@ -417,6 +422,8 @@ def _advise(run, runs, now, software):
     if state == "cancelled":
         return None, [], parent
     quiet = _silence(run, now) if state in ACTIVE else None
+    if state == "cancellation_requested" and run["attempts"] and run["attempts"][-1]["state"] not in {"submission_intent", "running"}:
+        quiet = 0       # The program gave its last word before the request, so nobody will confirm it.
     sentence, actions = (_advise_authoring(run, quiet, software) if kind == "authoring" else _advise_scientific(run, quiet) if kind == "scientific"
                          else _advise_execution(run, parent, quiet))
     selection = run["spec"].get("executor_config")

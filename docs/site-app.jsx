@@ -304,9 +304,9 @@ function DiffSection() {
   );
 }
 
-const counted = (number, noun) => <span className="count">{number} {noun}{number === 1 ? '' : 's'}</span>;
-const PAPER_WORDS = { ml_nlp: 'ML and NLP', llm_evaluation: 'LLM evaluation', novel_architecture: 'New architecture', empirical_study: 'Empirical study' };
-const inWords = value => PAPER_WORDS[value] || value.replace(/_/g, ' ');
+const exampleCount = (number, noun) => <span className="count">{number} {noun}{number === 1 ? '' : 's'}</span>;
+const EXAMPLE_WORDS = { ml_nlp: 'ML and NLP', llm_evaluation: 'LLM evaluation', novel_architecture: 'New architecture', empirical_study: 'Empirical study' };
+const exampleWord = value => EXAMPLE_WORDS[value] || value.replace(/_/g, ' ');
 
 function Examples() {
   const D = window.P2B_DATA;
@@ -326,11 +326,11 @@ function Examples() {
           >
             <div className="example-card-num">{String(i + 1).padStart(2, '0')}</div>
             <div className="example-card-title">{paper.title}</div>
-            <div className="example-card-meta">{paper.authors} · {paper.year} · {inWords(paper.domain)}</div>
+            <div className="example-card-meta">{paper.authors} · {paper.year} · {exampleWord(paper.domain)}</div>
             <div className="example-card-rq">“{paper.rq}”</div>
             <div className="example-card-foot">
-              <span>{inWords(paper.type)}</span>
-              <span>{counted(paper.counts.rqs, 'question')} · {counted(paper.counts.leaves, 'experiment')} · {counted(paper.counts.datasets, 'dataset')}</span>
+              <span>{exampleWord(paper.type)}</span>
+              <span>{exampleCount(paper.counts.rqs, 'question')} · {exampleCount(paper.counts.leaves, 'experiment')} · {exampleCount(paper.counts.datasets, 'dataset')}</span>
             </div>
           </a>
         ))}

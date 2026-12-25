@@ -330,7 +330,7 @@ code, pre { font-family: var(--mono); }
   font-size: 12px; border-radius: 3px; color: var(--fg);
 }
 .code-block {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) 72px; column-gap: 9px;
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) 72px; column-gap: 9px;
   background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 2px;
   padding-left: 13px;
   font-family: var(--mono); font-size: 13px; line-height: 1.6; color: var(--fg);
@@ -339,13 +339,15 @@ code, pre { font-family: var(--mono); }
 .code-block .command { padding: 10px 0; min-width: 0; overflow-wrap: anywhere; }
 .code-block .word { white-space: nowrap; }
 .copy-btn {
-  min-height: 41px; padding: 4px;
+  min-height: 32px; padding: 4px 10px;
   font-family: var(--mono); font-size: 12px; line-height: 1.3;
   background: var(--surface); color: var(--accent);
-  border: 0; border-left: 1px solid var(--accent); cursor: pointer;
+  border: 1px solid var(--accent); border-radius: 2px; cursor: pointer;
   transition: background .15s, color .15s;
 }
 .copy-btn:hover, .copy-btn.copied { background: var(--accent); color: var(--on-accent); }
+/* In a command box the button is the right-hand end of the box, so the text can never run under it. */
+.code-block > .copy-btn { min-height: 41px; padding: 4px; border-width: 0 0 0 1px; border-radius: 0; }
 /* Always present, so that a screen reader hears it change. Shown only when there is something to do. */
 .copy-message { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .code-block.blocked .copy-message {
@@ -609,7 +611,7 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
   .install-grid { grid-template-columns: minmax(0, 1fr); gap: 22px; }
   .release-links { gap: 18px; }
   .code-block { grid-template-columns: auto minmax(0, 1fr) 60px; column-gap: 8px; padding-left: 11px; font-size: 12.5px; }
-  .copy-btn { min-height: 44px; }
+  .code-block > .copy-btn { min-height: 44px; }
   .code-block .prompt, .code-block .command { padding: 12px 0; }
   .made-by-section { padding: 56px 0 64px; }
   .made-by-names { flex-direction: column; align-items: center; gap: 12px; }

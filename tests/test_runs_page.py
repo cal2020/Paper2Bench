@@ -628,7 +628,7 @@ def test_model_runs_that_stopped(tmp_path, monkeypatch, capsys, error, held, say
     run, = document(folder, name=str(folder))["runs"]
     assert (run["state"], run["attention"]) == ("reconciling" if held else "failed", says)
     assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run"]
-    assert all(refused(action, run, folder, monkeypatch, capsys) for action in ("resume", "reproduce", "reconcile"))
+    assert all(refused(action, run, folder, monkeypatch, capsys) for action in ("resume", "reproduce"))
 
 
 def test_a_drafting_run_keeps_its_finished_steps(tmp_path, monkeypatch, capsys):

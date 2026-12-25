@@ -241,3 +241,19 @@ def test_counting_does_not_undo_a_cancel(tmp_path, monkeypatch):
     assert workflow.reconcile(run_id, runs_dir=tmp_path / "runs", count_as_used=True)["state"] == "cancelled"
     with pytest.raises(JournalError, match="[Cc]ancel"):
         workflow.resume(run_id, runs_dir=tmp_path / "runs")
+
+
+def test_the_list_of_runs_names_the_way_out(tmp_path, monkeypatch, capsys):
+    from test_runs_page import check_commands, find
+    use_stages(monkeypatch)
+    with model_server(Provider()) as (endpoint, _):
+        with pytest.raises(ProviderError):
+            start(tmp_path, endpoint)
+        run = find(tmp_path / "runs", only_run(tmp_path)["id"])
+        assert run["attention"] == ("A model call ended without a known result, so it may have been billed. Check the usage page of your provider, "
+                                    "then count the call as used. After that the run can be tried again: finished steps are kept.")
+        assert check_commands(run, tmp_path / "runs", monkeypatch, capsys) == ["Show this run", "Count the call as used"]
+        workflow.reconcile(run["id"], runs_dir=tmp_path / "runs", count_as_used=True)
+        run = find(tmp_path / "runs", run["id"])
+        assert run["attention"] == "The run stopped before it finished. Try again: finished steps are kept."
+        assert [item["label"] for item in run["commands"]] == ["Show this run", "Try again"]

@@ -214,6 +214,27 @@ def test_half_of_a_character_pair_is_a_malformed_reply(provider, reply):
         assert ask(provider, endpoint).content == "whole \U0001f920 pair"
 
 
+def test_reaching_a_hosted_server_has_its_own_limit():
+    """The limit for a local server is tested above. A hosted one is reached through http.client itself."""
+    from paper2bench.providers import http
+    limits = []
+
+    class Connection:
+        sock = None
+
+        def __init__(self, host, timeout=None):
+            self.timeout = timeout
+
+        def connect(self):
+            limits.append(self.timeout)
+
+        def send(self, data):
+            pass
+    state = http._DeadlineState(time.monotonic() + 600)
+    state.connection_factory(Connection)("api.example", timeout=600).connect()
+    assert 0 < limits[0] <= http._CONNECT_SECONDS < 600 and state.connected
+
+
 def test_a_refused_certificate_is_not_called_a_stopped_server(monkeypatch):
     def refuse(self):
         raise ssl.SSLCertVerificationError(1, "certificate verify failed")

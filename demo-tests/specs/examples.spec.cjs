@@ -294,9 +294,9 @@ test('on a wide screen both texts are side by side and the section buttons move 
   await expect(brief).toBeVisible();
   await expect(reference).toBeVisible();
   await expect(page.getByRole('group', { name: 'Choose which text to read' })).toBeHidden();
-  await reference.scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Evaluation Details' }).focus();
   const before = await page.evaluate(() => window.scrollY);
-  await page.getByRole('button', { name: 'Evaluation Details' }).click();
+  await page.keyboard.press('Enter');
   await expect(reference.locator('[data-section="Evaluation Details"]')).toBeInViewport();
   expect(await reference.locator('.diff-body').evaluate(el => el.scrollTop)).toBeGreaterThan(200);
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
@@ -358,7 +358,8 @@ test('text stands out from its background in both themes', async ({ page }) => {
       await page.goto(url);
       await expect(heading(page)).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
-      expect(await weakText(page, '.example-page, .walk, .compare'), `${url} in ${mode} mode`).toEqual([]);
+      // Colours settle over a few frames after the theme is set.
+      await expect.poll(() => weakText(page, '.example-page, .walk, .compare'), `${url} in ${mode} mode`).toEqual([]);
     }
   }
 });

@@ -68,6 +68,7 @@ Both workflows auto-detect the paper's archetype (`llm_evaluation` / `novel_arch
   - [Core pipeline, step by step](#core-pipeline-step-by-step)
   - [Paper types and auto-classification](#paper-types-and-auto-classification)
   - [Checking a draft against its paper](#checking-a-draft-against-its-paper)
+  - [Following your runs](#following-your-runs)
   - [Scoring a new paper without writing code](#scoring-a-new-paper-without-writing-code)
   - [Verification (F1 gate)](#verification-f1-gate)
   - [Splitting papers with multiple research questions](#splitting-papers-with-multiple-research-questions)
@@ -380,6 +381,20 @@ yet; `scripts/measure_model_drafts.py` is there to do that.
 
 The checker also cannot notice a requirement that the model never listed. A value you worked out
 yourself is flagged until you mark it, for example `7,680 samples [assumed: 30 batches of 256]`.
+
+### Following your runs
+
+Every isolated run, and every draft made with a runtime profile, is recorded in `./runs`. To see what
+needs you:
+
+```bash
+paper2bench runs                     # newest first, with the next command where one is needed
+paper2bench runs --html runs.html    # the same as a page that works offline
+```
+
+Neither changes anything in the folder. A run that finished has not necessarily passed: the list keeps
+the two apart. Tasks show only the last two parts of their path, and keys are left out, but read the page
+before you share it.
 
 ### Scoring a new paper without writing code
 
@@ -767,6 +782,7 @@ Design your own experimental protocol, metrics, and baselines. Run end-to-end ex
 | `instruction.txt` | What the AI agent sees — research question + resources |
 | `instruction_gt.txt` | Ground truth — detailed experimental procedures |
 | `verify_results.json` | Precision / recall / F1 / pass verdict (if `verify` ran) |
+| `grounding/review.html` | The draft next to the paper, with every finding (with `--ground`). For the reviewer only: it shows the paper's results |
 
 **Benchmark-variant generator (`variants/<paper>/`):**
 

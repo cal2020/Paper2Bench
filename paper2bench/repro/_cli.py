@@ -140,6 +140,16 @@ def _read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _starts_container(engine: Engine, run: dict) -> bool:
+    if run["state"] == "running" and run["lease_expires_at"] > time.time():
+        return False  # Another worker holds it.
+    try:
+        spec = engine.load_spec(run["spec_hash"])
+    except (ValueError, StorageError):
+        return False  # The attempt records why it cannot start.
+    return spec.workload.kind == "python" and spec.policy.placement == "local"
+
+
 def _print(value) -> None:
     print(json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False))
 
@@ -171,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             previous = None
             while True:
-                outcome = client.run_once()
+                outcome = client.run_once(ready=DockerRunner().available)
                 if outcome != previous:  # An idle worker looks again every second.
                     _print(outcome)
                 previous = outcome
@@ -272,17 +282,31 @@ def main(argv: list[str] | None = None) -> int:
             if not 0.1 <= args.poll <= 5:
                 raise ValueError("worker polling interval must be between 0.1 and 5 seconds")
             name = uuid.uuid4().hex
+            reported = False
             try:
                 while True:
+                    stopped = False
                     for run in engine.runs.list_runs():
                         if run["state"] in {"queued", "running"}:
+                            # While Docker is stopped every Python run would end as
+                            # unsupported, for good. Leave them queued instead.
+                            if _starts_container(engine, run):
+                                stopped = stopped or not DockerRunner().available()
+                                if stopped:
+                                    continue
                             outcome = engine.execute(run["run_id"], worker=name)
                             # Runs held by a remote or another worker come by on every
                             # look at the queue. Print only the attempts made here.
                             if outcome["worker"] == name and outcome["attempt"] > run["attempt"]:
                                 _print(outcome)
+                    if stopped and not reported:
+                        _print_error(
+                            "runtime_unavailable",
+                            "Docker does not answer; Python runs stay queued until it does",
+                        )
+                    reported = stopped
                     if args.once:
-                        break
+                        return 2 if stopped else 0
                     time.sleep(args.poll)
             except KeyboardInterrupt:
                 return 130

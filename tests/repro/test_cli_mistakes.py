@@ -118,7 +118,7 @@ def test_idle_remote_worker_prints_only_when_something_changes(tmp_path, monkeyp
         "paper2bench.repro._cli.DockerRunner.resolve_image", lambda self, reference: reference
     )
     monkeypatch.setattr(
-        "paper2bench.repro.remote_client.WorkerClient.run_once", lambda self: next(pending)
+        "paper2bench.repro.remote_client.WorkerClient.run_once", lambda self, **_: next(pending)
     )
     stop_after(monkeypatch, len(outcomes))
     arguments = ["remote-worker", "--url", "http://127.0.0.1:1", "--worker-id", "worker-a"]

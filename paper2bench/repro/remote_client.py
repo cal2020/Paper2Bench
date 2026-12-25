@@ -20,6 +20,7 @@ import stat
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -236,6 +237,7 @@ class WorkerClient:
         self.images = tuple(sorted(set(images)))
         self.max_memory_mb = max_memory_mb
         self._transport = transport
+        self._runtime_stopped = False
         self._coordinator_hash = hashlib.sha256(self.base_url.encode()).hexdigest()
 
     @contextmanager
@@ -611,14 +613,22 @@ class WorkerClient:
         self._sync_directory()
         return {"state": "completed", "run_id": pending.run_id, "run_state": response["state"]}
 
-    def run_once(self) -> dict:
-        """Replay a pending completion first, otherwise execute at most one assignment."""
+    def run_once(self, *, ready: Callable[[], bool] = lambda: True) -> dict:
+        """Replay a pending completion first, otherwise execute at most one assignment.
+
+        ``ready`` tells whether containers can start now. While they cannot, an
+        assignment is left alone until its lease runs out, and no other is claimed:
+        reporting each one as unsupported would use up the whole queue.
+        """
         try:
             ProviderClient(self._profile).validate(local_only=self._profile.location == "local")
             with self._locked_spool():
                 pending = self._read_pending()
                 if pending is not None:
                     return self._submit_pending(pending)
+                if self._runtime_stopped and not ready():
+                    raise WorkerClientError("runtime_unavailable")
+                self._runtime_stopped = False
                 response = self._request(
                     "/worker/claim",
                     {
@@ -633,6 +643,9 @@ class WorkerClient:
                 if response["assignment"] is None:
                     return {"state": "idle"}
                 assignment, spec = self._validate_assignment(response["assignment"])
+                if not ready():
+                    self._runtime_stopped = True
+                    raise WorkerClientError("runtime_unavailable")
                 return self._execute(assignment, spec)
         except WorkerClientError as exc:
             return {"state": "error", "error": str(exc), **_http_status(exc)}

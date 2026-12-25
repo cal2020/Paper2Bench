@@ -478,8 +478,8 @@ code, pre { font-family: var(--mono); }
 
 /* Portable execution extension — scoped, inspectable demonstrations. */
 html { scroll-behavior: smooth; scroll-padding-top: calc(var(--nav-height) + 14px); }
-/* The rule above already keeps every target clear of the navigation. */
-.section[id] { scroll-margin-top: 0; }
+/* The 14 px are room for a focus ring. A section can start right at the navigation. */
+.section[id] { scroll-margin-top: -14px; }
 button, a, summary { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 /* Controls that share an edge with their neighbours keep the ring inside. */

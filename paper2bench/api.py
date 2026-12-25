@@ -312,7 +312,12 @@ def run(
         raise ValueError("task_id must be a normalized identifier, not a path")
     template_bytes = _read_regular_file(Path(template), 8 * 1024 * 1024) if template else None
     if template_bytes is not None:
-        template_bytes.decode("utf-8")
+        try:
+            template_bytes.decode("utf-8").format(research_question="", models_section="", datasets_section="",
+                                                  budget_per_model=1000, constraints_section="")
+        except (AttributeError, IndexError, KeyError, ValueError) as error:
+            raise ValueError(f"Template cannot be filled in ({type(error).__name__}: {error}). Use only the documented "
+                             "placeholders, and write a literal brace as {{ or }}") from error
     data_bytes = read_verification_data(Path(output_dir) / "tasks" / effective_task_id / "data") if verify else None
     data_identity = {name: digest(raw) for name, raw in data_bytes.items()} if data_bytes is not None else None
     resolved_config = load_runtime_config(runtime_config) if runtime_config is not None else None

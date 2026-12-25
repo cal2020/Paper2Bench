@@ -120,3 +120,19 @@ def test_invalid_yaml_can_be_resumed_in_a_local_only_run_too(author):
     with pytest.raises(ValueError, match="task_config.yaml"):
         author.run(task_id="study", runtime_config=profile, validate_hf_loaders=True)
     assert QUESTION in author.resume().instruction
+
+
+@pytest.mark.parametrize("template", ['Answer as {"value": 1}: {research_question}', "{research_question} {model_list}",
+                                      "{research_question} {", "{research_question} {0}"])
+def test_a_template_that_cannot_be_filled_in_is_refused_before_any_model_call(author, template):
+    path = author.root / "template.txt"
+    path.write_text(template)
+    with pytest.raises(ValueError, match="emplate"):
+        author.run(template=path)
+    assert author.calls == []
+
+
+def test_a_template_with_every_placeholder_and_escaped_braces_works(author):
+    path = author.root / "template.txt"
+    path.write_text('{research_question} {models_section} {datasets_section} {budget_per_model:,} {constraints_section} {{"value": 1}}')
+    assert author.run(template=path).instruction.endswith('1,000 - Do NOT use web search {"value": 1}')

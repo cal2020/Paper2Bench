@@ -104,3 +104,38 @@ def test_reply_that_was_received_but_is_not_usable_is_a_known_outcome(tmp_path, 
     # The same request is not sent again, and its whole output allowance stays used.
     assert len(calls) == 1 and repeated["error_code"] == code and repeated["cache_hit"] is True
     assert answers(workspace)[0]["error_code"] == "broker_output_token_limit"
+
+
+@pytest.mark.parametrize("code", ["context_overflow", "truncated"])
+def test_verification_run_goes_on_after_a_refused_or_cut_request(tmp_path, monkeypatch, code):
+    from paper2bench import verify
+    from paper2bench.executors import ExecutionResult
+    from paper2bench.llm import ChatResponse
+
+    cfg = config()
+    cfg["execution"] = {"model_broker": {"targets": {"subject": "subject"}, "max_requests": 2}}
+    calls, seen = [], []
+
+    def target(*args, **kwargs):
+        if len(seen) > 1:
+            return fake_chat(calls)(*args, **kwargs)
+        if code == "context_overflow":
+            raise ProviderError(code, "refused before anything was reserved")
+        return fake_chat(calls, error=ProviderError(code, "safe"))(*args, **kwargs)
+    monkeypatch.setattr(model_broker, "chat", target)
+    replies = iter(["```python\nask()\n```", "```python\nask_again()\n```", "```python\nread()\n```\nFINAL CONCLUSION: Observed 4"])
+    monkeypatch.setattr(verify, "chat", lambda *a, **k: ChatResponse(next(replies)))
+
+    class Worker:
+        def preflight(self):
+            return {}
+
+        def execute(self, request):
+            seen.append(answers(request.workspace) if seen else None)
+            batch(request.workspace, identifier="trial_" + str(min(len(seen), 2)))
+            return ExecutionResult("succeeded", 0, "", "", 0.01, evidence={"cleanup_confirmed": True})
+    (tmp_path / "instruction.txt").write_text("Ask the permitted model.")
+    with active(tmp_path, cfg):
+        result = verify.run_agent_detailed(tmp_path / "instruction.txt", executor=Worker(), run_dir=tmp_path / "run")
+    assert result.status == "completed", result.executions[-1]
+    assert seen[1][0]["error_code"] == code and seen[2][0]["content"] == "4"

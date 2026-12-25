@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import zipfile
+import zlib
 from pathlib import Path
 
 from .evaluation import evaluate
@@ -15,6 +16,12 @@ MAX_BUNDLE_BYTES = 64 * 1024 * 1024
 
 def _verify_remote_receipt(result, spec, dataset, blobs):
     if not result or not result.get("remote_completion_sha256"):
+        if (
+            result
+            and spec.policy.placement == "remote"
+            and result.get("execution_state") == "completed"
+        ):
+            raise ValueError("a completed remote run needs the receipt of its worker")
         return
     from .remote import WorkerCompletion
     from .runtime import sanitized_input
@@ -40,6 +47,16 @@ def _verify_remote_receipt(result, spec, dataset, blobs):
         retained = parse_predictions(result["predictions"], dataset)
         if canonical_bytes(submitted) != canonical_bytes(retained):
             raise ValueError("remote completion predictions differ from accepted result")
+
+
+def _verify_model_replies(result, predictions, blobs):
+    """Each label of a model run must be the one in the retained reply for that case."""
+    replies = {
+        call["test_id"]: json.loads(blobs[call["output_sha256"]])["label"]
+        for call in result["provider_calls"]
+    }
+    if replies != dict(zip(predictions.ids, predictions.labels, strict=True)):
+        raise ValueError("stored predictions differ from the retained model replies")
 
 
 def _closure(spec, result, ledger, read_json) -> set[str]:
@@ -115,17 +132,28 @@ def export_bundle(engine, run_id: str, destination: str | Path) -> Path:
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Exclusive creation prevents accidentally overwriting an existing research artifact.
-    with zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("manifest.json", manifest_bytes)
-        for ref, data in sorted(blobs.items()):
-            archive.writestr(f"artifacts/{ref}", data)
+    archive = zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED)
+    try:
+        with archive:
+            archive.writestr("manifest.json", manifest_bytes)
+            for ref, data in sorted(blobs.items()):
+                archive.writestr(f"artifacts/{ref}", data)
+    except BaseException:
+        # This call created the file. A partial one would block the next attempt.
+        destination.unlink(missing_ok=True)
+        raise
     return destination
 
 
 def replay_bundle(path: str | Path) -> dict:
     try:
         return _replay_bundle(path)
-    except (KeyError, TypeError, AttributeError, UnicodeError, RecursionError) as exc:
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, EOFError) as exc:
+        raise ValueError(
+            "bundle is not a readable ZIP archive; the file may be incomplete or damaged"
+        ) from exc
+    # RuntimeError covers encrypted members, unsupported compression and deep nesting.
+    except (KeyError, TypeError, AttributeError, UnicodeError, RuntimeError) as exc:
         raise ValueError("invalid bundle or missing required artifact") from exc
 
 
@@ -203,11 +231,16 @@ def _replay_bundle(path: str | Path) -> dict:
         references = _closure(spec, details, [], lambda ref: json.loads(blobs[ref]))
         if not references.issubset(blobs):
             raise ValueError("missing diagnostic referenced artifact")
+        required |= references | {diagnostic_hash}
         _verify_remote_receipt(details, spec, dataset, blobs)
+    if set(blobs) != required:
+        raise ValueError("bundle contains unexpected artifacts that its run does not refer to")
     if run["state"] == "completed":
         if result is None:
             raise ValueError("completed run has no result")
         predictions = parse_predictions(result["predictions"], dataset)
+        if spec.workload.kind == "model_classification":
+            _verify_model_replies(result, predictions, blobs)
         assessment = evaluate(dataset, predictions, spec.claim)
         if canonical_bytes(assessment) != canonical_bytes(result["assessment"]):
             raise ValueError("stored assessment differs from trusted recomputation")
@@ -219,6 +252,11 @@ def _replay_bundle(path: str | Path) -> dict:
             "assessment": assessment,
             "spec_hash": run["spec_hash"],
         }
+    if result is not None and (
+        set(result["assessment"]) != {"verdict", "reason"}
+        or result["assessment"]["verdict"] != "not_tested"
+    ):
+        raise ValueError("a run that did not complete cannot carry a score")
     return {
         "integrity": "verified",
         "authentication": "not_verified",

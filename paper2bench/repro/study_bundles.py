@@ -15,6 +15,7 @@ import shutil
 import stat
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal
 
@@ -360,7 +361,9 @@ def replay_study(path: str | Path) -> dict:
         TypeError,
         AttributeError,
         UnicodeError,
-        RecursionError,
+        RuntimeError,
+        EOFError,
+        zlib.error,
         zipfile.BadZipFile,
         zipfile.LargeZipFile,
     ) as exc:

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 from pydantic import Field, StrictFloat, StrictInt, model_validator
 
-from .evaluation import evaluate
+from .evaluation import evaluate, settle_tie
 from .models import SHA256, Dataset, FrozenModel, Predictions, canonical_bytes, digest
 
 if TYPE_CHECKING:
@@ -211,8 +211,8 @@ def _assessment(dataset, plan, originals, records):
             distribution.append(total / (seeds * cases))
         distribution.sort()
     tail = (1 - plan.study.confidence) / 2
-    lower = _percentile(distribution, tail)
-    upper = _percentile(distribution, 1 - tail)
+    lower = settle_tie(_percentile(distribution, tail), plan.study.minimum_effect)
+    upper = settle_tie(_percentile(distribution, 1 - tail), plan.study.minimum_effect)
     minimum_met = cases >= plan.study.min_test_examples and seeds >= 2
     if not minimum_met:
         verdict = "inconclusive"

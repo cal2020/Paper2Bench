@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import Field, StrictFloat, StrictInt
 
-from .evaluation import evaluate
+from .evaluation import evaluate, settle_tie
 from .models import (
     SHA256,
     Dataset,
@@ -141,8 +141,8 @@ def _paired_assessment(dataset, candidate_result, baseline_result, candidate, ba
             for _ in range(plan.bootstrap_samples)
         )
     tail = (1 - plan.confidence) / 2
-    lower = _percentile(distribution, tail)
-    upper = _percentile(distribution, 1 - tail)
+    lower = settle_tie(_percentile(distribution, tail), plan.minimum_effect)
+    upper = settle_tie(_percentile(distribution, 1 - tail), plan.minimum_effect)
     minimum_met = count >= plan.min_test_examples
     if not minimum_met:
         verdict = "inconclusive"

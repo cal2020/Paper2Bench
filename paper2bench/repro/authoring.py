@@ -111,9 +111,8 @@ def ingest_source(
         try:
             parsed = parse_pdf(raw, image, max_chars=MAX_SOURCE_CHARS, max_pages=MAX_PDF_PAGES)
         except (ParserFailure, ParserUnavailable) as exc:
-            raise SourceError(
-                "Isolated PDF extraction failed; inspect parser availability and document limits"
-            ) from exc
+            # Parser messages are fixed strings without document or stderr text.
+            raise SourceError(f"Isolated PDF extraction failed: {exc}") from exc
         text = _normalize_text(parsed["text"])
         page_count = parsed["page_count"]
         warnings = parsed["warnings"]
@@ -174,8 +173,9 @@ class _DraftResponse(BaseModel):
 
     title: str = Field(min_length=1, max_length=500)
     evidence: tuple[EvidenceAnchor, ...] = Field(min_length=1, max_length=100)
-    assumptions: tuple[str, ...] = Field(default=(), max_length=100)
-    unresolved: tuple[str, ...] = Field(default=(), max_length=100)
+    # No defaults: a reply that omits these has not said that nothing is open.
+    assumptions: tuple[str, ...] = Field(max_length=100)
+    unresolved: tuple[str, ...] = Field(max_length=100)
     claim: ClaimSpec | OptimizationClaim
     implementation: str = Field(min_length=1, max_length=MAX_IMPLEMENTATION_BYTES)
 
@@ -385,14 +385,26 @@ def draft_experiment(
     except (SyntaxError, ValueError, RecursionError) as exc:
         raise AuthoringError("Generated implementation is not syntactically valid Python") from exc
 
+    # The claim settings decide the verdict, so a default must be visible to the reviewer.
+    defaulted = tuple(
+        f"The draft did not state claim.{name}; the default {getattr(draft.claim, name)} is used."
+        for name in ("tolerance", "confidence", "min_test_examples")
+        if name not in draft.claim.model_fields_set
+    )
+
+    unresolved = draft.unresolved
+    if draft.claim.target == 0 and not unresolved:
+        # The prompt reserves this target for a paper without a usable reported value.
+        unresolved = ("claim.target is 0, the placeholder for a missing reported value.",)
+
     # Validate evidence before publishing any candidate code artifact.
     spec = ExperimentSpec(
         title=draft.title,
         source_sha256=source_sha256,
         dataset_sha256=dataset_sha256,
         evidence=draft.evidence,
-        assumptions=draft.assumptions,
-        unresolved=draft.unresolved,
+        assumptions=draft.assumptions + defaulted,
+        unresolved=unresolved,
         claim=draft.claim,
         workload=WorkloadSpec(kind="python", implementation_sha256="0" * 64, image=image),
         limits=Limits(),

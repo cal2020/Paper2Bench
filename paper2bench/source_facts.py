@@ -535,11 +535,12 @@ def converted(token, unit):
 
 
 def unit_label(unit):
-    """A unit as people write it: "MW", not the lookup key "mw"."""
+    """A unit as people write it: "MW" and "seconds", not the lookup keys "mw" and "second"."""
     return _WRITTEN.get(unit, unit)
 
 
 _WRITTEN = {name.lower(): name for name in "KB MB GB TB eV keV meV kJ Hz kHz MHz GHz Pa kPa MPa GPa kW MW GW kWh MWh GWh".split()}
+_WRITTEN |= {name: name + "s" for name in "second minute hour day week month year gram angstrom".split()} | {"us": "µs", "um": "µm"}
 
 
 def spelled_units(text):

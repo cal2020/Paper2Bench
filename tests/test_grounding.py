@@ -81,6 +81,11 @@ def errors(report):
     return [item for item in report["findings"] if item["severity"] == "error"]
 
 
+def flagged(report):
+    """Errors and warnings: everything a person is asked to look at."""
+    return [item for item in report["findings"] if item["severity"] != "info"]
+
+
 def test_faithful_draft_is_clean_and_every_value_carries_a_source_quote(index):
     report = audit(index)
     assert report["status"] == "clean" and not report["findings"]
@@ -97,8 +102,8 @@ def test_faithful_draft_is_clean_and_every_value_carries_a_source_quote(index):
     ("learning rate of 0.01", "learning rate of 0.05", "conflicting_value", "gives 0.01 for this setting, not 0.05"),
     ("batch size of 256", "batch size of 64", "conflicting_value", "not 64"),
     ("a random forest of 500 trees", "a random forest of 100 trees", "conflicting_value", "500"),
-    ("for 45 min", "for 45 h", "wrong_unit", "in minute, not hour"),
-    ("(Table 1)", "(Table 4)", "unknown_reference", "no table 4. It has 1."),
+    ("for 45 min", "for 45 h", "wrong_unit", "in minutes, not hours"),
+    ("(Table 1)", "(Table 4)", "unknown_reference", "no table 4, only table 1."),
     ("- Heat the sample for 45 min at 350 K.", "- Heat the sample for 45 min at 350 K, then cool it for 77 min.", "unsupported_value", "never states 77"),
     ("0.1 / sqrt(t)", "0.1", "incomplete_requirement", "missing sqrt"),
     ("Decay the step size as 0.1 / sqrt(t).", "Use a constant step size of 0.1.", "reversed_meaning", "constant"),
@@ -195,6 +200,28 @@ def test_stale_edited_or_foreign_evidence_is_refused(index):
     tampered["pages"][0]["text"] = tampered["pages"][0]["text"].replace("0.01", "0.02")
     with pytest.raises(ValueError):
         audit(tampered, items=[])
+
+
+def test_messages_read_as_sentences():
+    long = "Train the model " + "for a very long time " * 20
+    paper = index_text("Methods\nThe sketch uses 4 hash functions and is halved after every 10 million requests.\n"
+                       "Report latency in microseconds. Run time is the minimum of 15 runs.\n" + long + "\nTable 1 lists all.")
+    config = {"task_id": "t", "research_question": "q"}
+
+    def check(text, quote, plan):
+        span = next(span for span in paper["spans"] if quote in _text(paper, span))
+        item = {"id": "r", "kind": "metric" if "latency" in text else "method", "text": text, "status": "stated", "critical": True, "reason": "",
+                "evidence": [{"span_id": span["id"], "quote": quote}]}
+        return " ".join(item["message"] for item in flagged(audit_draft(paper, [item], config=config, plan=plan)))
+
+    sketch = "The sketch uses 4 hash functions and is halved after every 10 million requests"
+    plan = "- The sketch uses 8 hash functions and is halved after every 10 million requests.\n"
+    assert "after every 10 million requests. It is missing 4." in check(sketch, sketch, plan)
+    assert "requests. It is missing 4." in check(sketch + ".", sketch, plan)
+    assert "It is missing minimum." in check("Run time is the minimum of 15 runs", "Run time is the minimum of 15 runs.", "- Run time is the mean of 15 runs.\n")
+    assert "The paper uses µs; the draft uses ms." in check("Report latency in microseconds", "Report latency in microseconds.", "- Report latency in milliseconds.\n")
+    # A long requirement is cut where the reader can see it.
+    assert re.search(r"does not reflect REQ-1: Train the model for .*\.\.\.$", check(long, long.strip(), "- Nothing.\n"))
 
 
 # -- reading numbers, names and references -------------------------------------------

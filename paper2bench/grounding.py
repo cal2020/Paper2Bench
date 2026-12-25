@@ -755,7 +755,7 @@ class _Audit:
                 continue
             if matches:
                 self.find("value_out_of_context", "warning",
-                          f"{token.text} appears in the paper, but not about this.", line=line,
+                          f"The paper uses {token.text} for something else. Check that it belongs here.", line=line,
                           evidence=[view.cite_occurrence(matches[0])], subject=subject)
             else:
                 self.find("unsupported_value", "warning" if line.code else "error",
@@ -879,7 +879,7 @@ class _Audit:
                 continue
             listed = ", ".join(sorted(known, key=lambda label: (len(label), label))[:12])
             self.find("unknown_reference", "error" if known else "warning",
-                      f"The paper has no {locator.kind} {locator.label}." + (f" It has {listed}." if listed else ""),
+                      f"The paper has no {locator.kind} {locator.label}" + (f", only {locator.kind} {listed}." if listed else "."),
                       line=line, text=line.text.strip(), subject=f"{locator.kind} {locator.label}")
 
     # -- requirements ------------------------------------------------------------
@@ -904,7 +904,7 @@ class _Audit:
                 declared = any(line.declared for line in match["lines"])
                 if critical and not declared and item["status"] != "assumed":
                     self.find("unresolved_requirement", "error",
-                              f"{label} is {item['status']} in the paper and the draft does not say so: {item['text'][:200]}",
+                              f"{label} is {item['status']} in the paper and the draft does not say so: {_clipped(item['text'], 200)}",
                               artifact="plan", location=label, text=item["reason"][:300], evidence=evidence,
                               requirement=label, subject=item["id"])
                 self.coverage.append(dict(record, verdict="declared" if declared else item["status"], lines=_where(match), missing=[]))
@@ -921,7 +921,8 @@ class _Audit:
             match = _reflect(anchors, lines, self.view, label)
             absent = [text for norm, text in sorted(anchors.proper.items()) if norm not in self.named]
             missing = [wanted.text for wanted in match["missing_numbers"]] + [
-                name.removeprefix("term:").upper() if name.startswith("term:") else name for name in match["missing_functions"]] + absent
+                name.removeprefix("term:").upper() if name.startswith("term:") else {"min": "minimum", "max": "maximum"}.get(name, name)
+                for name in match["missing_functions"]] + absent
             reversed_by = self.check_meaning(item, label, critical, evidence, anchors, match)
             if absent and match["verdict"] == "covered":
                 match = dict(match, verdict="partial")
@@ -932,14 +933,14 @@ class _Audit:
             foreign = self.foreign_names(match) if match["missing_terms"] else []
             severity = ("error" if missing or foreign or match["verdict"] == "omitted" else "warning") if critical else "info"
             if match["verdict"] == "omitted":
-                self.find("omitted_requirement", severity, f"The draft does not reflect {label}: {item['text'][:240]}",
+                self.find("omitted_requirement", severity, f"The draft does not reflect {label}: {_clipped(item['text'], 240)}",
                           artifact="plan", location=label, text=item["text"], evidence=evidence, requirement=label,
                           subject=item["id"])
             else:
-                lacking = (f" It is missing {', '.join(missing)}." if missing else
-                           f" It names {', '.join(foreign)}, which the paper never mentions." if foreign else " Check the wording against the quote.")
+                lacking = (f"It is missing {', '.join(missing)}." if missing else
+                           f"It names {', '.join(foreign)}, which the paper never mentions." if foreign else "Compare its wording with the paper's.")
                 self.find("incomplete_requirement", severity,
-                          f"The draft only partly reflects {label}: {item['text'][:240]}{lacking}",
+                          f"The draft only partly reflects {label}: {_clipped(item['text'], 240)} {lacking}",
                           line=match["lines"][0] if match["lines"] else None, evidence=evidence, requirement=label,
                           subject=item["id"])
 
@@ -975,7 +976,7 @@ class _Audit:
             passage = [entry for entry in self.plan_lines if entry.number in numbers]     # Whole bullets, not fragments.
             problems += self.reversals(item, anchors, passage, line)
         for severity, message, line in problems:
-            self.find("reversed_meaning", severity if critical else "warning", f"{message} {label}: {item['text'][:200]}",
+            self.find("reversed_meaning", severity if critical else "warning", f"{message} {label}: {_clipped(item['text'], 200)}",
                       line=line, evidence=evidence, requirement=label, subject=item["id"] + message)
         return critical and any(severity == "error" for severity, _, _ in problems)
 
@@ -1047,7 +1048,7 @@ class _Audit:
             found.append(("error" if widened else "warning", "The paper limits this with \"only\"; the draft does not.", closest))
         lost = None if found else self.lost_clause(item, anchors, passage)
         if lost:
-            found.append(("warning", f"Nothing nearby reflects \"{lost}\".", closest))
+            found.append(("warning", f"This part of the plan does not cover \"{lost}\".", closest))
         dropped = None if found or lost else self.dropped_detail(item, closest)
         if dropped:
             found.append(("error", f"The draft leaves out \"{dropped}\".", closest))
@@ -1117,7 +1118,7 @@ class _Audit:
                 block = self.plan_lines[max(0, position - 2):position + 4]
                 shared = any(other.terms & wanted.terms or other.functions & wanted.functions for other in block)
                 if not shared and not any(_present(number.token, other.tokens) for number in wanted.numbers for other in block):
-                    self.find("mislabelled_citation", "error", f"This line cites {tag} but says nothing about it: {item['text'][:200]}",
+                    self.find("mislabelled_citation", "error", f"This line cites {tag} but says nothing about it: {_clipped(item['text'], 200)}",
                               line=line, evidence=[_citation(entry) for entry in item["evidence"]], requirement=tag,
                               subject=item["id"])
 
@@ -1153,7 +1154,7 @@ class _Audit:
                 if ((hits and shared) or told) and key not in reported:
                     reported.add(key)
                     self.find("result_leak", "error" if hits and shared else "warning",
-                              f"Text the tested agent can read gives away a result: {item['text'][:200]}", line=line,
+                              f"Text the tested agent can read gives away a result: {_clipped(item['text'], 200)}", line=line,
                               evidence=[_citation(entry) for entry in item["evidence"]],
                               requirement=self.labels[item["id"]], subject=item["id"])
 
@@ -1181,6 +1182,13 @@ class _Audit:
             for entry in self.view.occurrences:
                 self._by_sentence.setdefault(entry.sentence, []).append(entry)
         return self._by_sentence.get(position, [])
+
+
+def _clipped(text, limit):
+    """Requirement text inside a message: cut visibly, and closed so that a sentence can follow."""
+    text = text.strip()
+    text = text if len(text) <= limit else text[:limit].rstrip() + "..."
+    return text if text.endswith((".", "!", "?")) else text + "."
 
 
 def _citation(entry):

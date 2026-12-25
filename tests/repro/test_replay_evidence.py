@@ -143,7 +143,9 @@ def test_model_predictions_must_match_the_retained_replies(tmp_path, monkeypatch
         replay_bundle(with_perfect_predictions(path, tmp_path / "changed.zip"))
 
 
-@pytest.mark.parametrize("drop,message", [((), "differ"), (("remote_completion_sha256",), "worker")])
+@pytest.mark.parametrize(
+    "drop,message", [((), "differ"), (("remote_completion_sha256",), "worker")]
+)
 def test_remote_predictions_need_the_matching_worker_receipt(tmp_path, drop, message):
     engine = Engine(tmp_path / "state")
     run = remote_run(engine)

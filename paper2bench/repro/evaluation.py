@@ -23,7 +23,6 @@ from .models import (
     parse_predictions,
 )
 
-
 # Accuracies and optimality ratios are ratios of whole numbers. A gap this small
 # is float rounding, far below the step that one more solved case can make.
 ROUNDING_GAP = 1e-12

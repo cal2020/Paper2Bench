@@ -10,10 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from paper2bench.repro import evaluation
 from paper2bench.repro.comparisons import ComparisonSpec, freeze_comparison, run_comparison
 from paper2bench.repro.demo import OPTIMIZATION_PAPER
 from paper2bench.repro.engine import Engine
-from paper2bench.repro import evaluation
 from paper2bench.repro.models import (
     ClaimSpec,
     Dataset,

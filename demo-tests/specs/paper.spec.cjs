@@ -236,6 +236,7 @@ test('the replay gives setup, image comparison and both checks before the run', 
     const copy = block.getByRole('button');
     await copy.click();
     await expect(copy).toHaveText('✓ copied');
+    await expect(block.locator('[aria-live="polite"]')).toHaveText('Copied to the clipboard.');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shown);
   }
   // The recorded image and protocol are on the page to compare with, and a different image is a new run.

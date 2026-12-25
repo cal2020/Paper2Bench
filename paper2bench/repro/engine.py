@@ -33,7 +33,7 @@ from .runtime import (
     ResourceExhausted,
     RuntimeUnavailable,
 )
-from .storage import ArtifactStore, RunStore
+from .storage import ArtifactStore, RunStore, StorageError
 
 
 class InvalidExperiment(ValueError):
@@ -173,8 +173,11 @@ class Engine:
         before = self.runs.get_run(run_id)
         if before["state"] not in {"queued", "running"}:
             return before
-        if self.load_spec(before["spec_hash"]).policy.placement == "remote":
-            return before
+        try:
+            if self.load_spec(before["spec_hash"]).policy.placement == "remote":
+                return before
+        except (ValueError, StorageError):
+            pass  # The attempt below records why, so one bad run cannot stop a worker.
         claim = self.runs.claim(run_id, worker or uuid.uuid4().hex, lease_seconds)
         if claim is None:
             return self.runs.get_run(run_id)

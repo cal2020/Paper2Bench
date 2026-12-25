@@ -38,7 +38,8 @@ _GREEK_ALIASES = {"varepsilon": "epsilon", "vartheta": "theta", "varphi": "phi"}
 FUNCTIONS = {"√": "sqrt", "sqrt": "sqrt", "squareroot": "sqrt", "log": "log", "ln": "log", "logarithm": "log",
              "logarithmic": "log", "exp": "exp", "exponential": "exp", "max": "max", "maximum": "max",
              "min": "min", "minimum": "min", "argmax": "argmax", "argmin": "argmin", "mod": "mod", "modulo": "mod",
-             "median": "median", "mean": "mean", "average": "mean", "averages": "mean", "averaged": "mean",
+             "negative": "negative", "reciprocal": "inverse", "inverse": "inverse",
+             "cumulative": "cumulative", "median": "median", "mean": "mean", "average": "mean", "averages": "mean", "averaged": "mean",
              "averaging": "mean", "avg": "mean", "sum": "sum", "sums": "sum", "summed": "sum", "summing": "sum",
              "summation": "sum"}
 # Everyday metric abbreviations, used when the paper itself never defines one.
@@ -252,7 +253,7 @@ def lex(text):
             _word(tokens, text, start, end)
         elif kind == "punct":
             tokens.append(Token("punct", start, end, text[start:end], norm=clean[start:end]))
-    return Reading(text, _join_subscripts(_join_square_root(tokens), clean))
+    return Reading(text, _join_subscripts(_join_number_words(_join_square_root(tokens)), clean))
 
 
 def _word(tokens, text, start, end):
@@ -282,6 +283,30 @@ def _join_square_root(tokens):
         else:
             joined.append(left)
     return joined
+
+
+def _join_number_words(tokens):
+    """Read "thirty-five" as 35 and "two hundred" as 200."""
+    result = []
+    for token in tokens:
+        previous = result[-1] if result else None
+        hyphen = previous is not None and previous.norm == "-" and len(result) > 1
+        anchor = result[-2] if hyphen else previous
+        if token.spelled and anchor is not None and anchor.spelled and token.start - anchor.end <= 2:
+            left, right = int(anchor.readings[0]), int(token.readings[0])
+            if 20 <= left <= 90 and left % 10 == 0 and 1 <= right <= 9:
+                value = left + right
+            elif right in {100, 1000} and 1 <= left <= 99:
+                value = left * right
+            else:
+                result.append(token)
+                continue
+            del result[-2 if hyphen else -1:]
+            result.append(Token("number", anchor.start, token.end, "", norm=str(value), spelled=True,
+                                readings=(Decimal(value).normalize() + 0,)))
+        else:
+            result.append(token)
+    return result
 
 
 def _join_subscripts(tokens, clean):
@@ -361,7 +386,8 @@ include skip omit ignore avoid join connect link combine merge split divide sepa
 compare check verify look find see know ask answer question help need want try work go come move change turn set fix
 throughout overall main primary final initial original common general usual standard simple basic additional extra
 available possible important necessary equal similar close far near high low big wide deep fast slow early late
-sort order rank arrange current rest outcome metric measure score people person year time condition
+sort order rank arrange current rest outcome metric measure score people person year time condition anyone someone
+minor major exceed text loss slight clear certain particular respective whenever wherever enough level amount degree
 """.split())
 
 
@@ -453,6 +479,27 @@ _UNITS = {name: unit for unit, names in {
     "pa": "pa", "kpa": "kpa", "mpa": "mpa", "gpa": "gpa", "kelvin": "k kelvin", "celsius": "°c celsius",
     "gram": "g gram grams", "kg": "kg kilogram kilograms", "mg": "mg milligram milligrams"}.items() for name in names.split()}
 _SHORT_UNITS = frozenset({"s", "h", "g", "k", "us", "pa"})
+_MOLAR = {"M": "molar", "mM": "millimolar", "µM": "micromolar", "μM": "micromolar", "uM": "micromolar", "nM": "nanomolar",
+          "pM": "picomolar"}      # Case matters: mM is a concentration, mm a length.
+_DIMENSIONS = [frozenset(names.split()) for names in (
+    "ns us ms second minute hour day week month year", "angstrom nm um mm cm km", "kb mb gb tb", "ev mev kj kcal",
+    "hz khz mhz ghz", "pa kpa mpa gpa", "kelvin celsius", "gram kg mg", "molar millimolar micromolar nanomolar picomolar")]
+
+
+def spelled_units(text):
+    """Units a measure is reported in, as in "latency in microseconds"."""
+    return {_UNITS[word] for word in re.findall(r"(?:\bin |\()([a-zμ]{4,})\b", text.casefold()) if word in _UNITS}
+
+
+def rival_unit(required, written):
+    """A different unit of the same dimension where the required one is gone."""
+    needed, used = spelled_units(required), spelled_units(written)
+    for unit in needed - used:
+        for dimension in _DIMENSIONS:
+            others = used & dimension - {unit}
+            if unit in dimension and others and not needed & others:
+                return unit, sorted(others)[0]
+    return None
 
 
 def unit_of(tokens, index):
@@ -461,10 +508,15 @@ def unit_of(tokens, index):
     if token.percent:
         return "percent"
     if token.suffix:
-        return _UNITS.get(token.suffix.casefold())
+        return _MOLAR.get(token.suffix) if token.suffix in _MOLAR and token.suffix != "M" else _UNITS.get(token.suffix.casefold())
     following = tokens[index + 1] if index + 1 < len(tokens) else None
     if following is None or following.start - token.end > 2:
         return None
+    if following.norm == "mu" and index + 2 < len(tokens) and tokens[index + 2].start == following.end:
+        joined = "µ" + tokens[index + 2].text                        # "µM" is lexed as two tokens.
+        return _MOLAR.get(joined) or _UNITS.get(joined.casefold())
+    if following.text in _MOLAR:
+        return _MOLAR[following.text]
     name = following.text.casefold().rstrip(".")
     if name in _SHORT_UNITS and (following.kind != "word" or following.text not in {"s", "h", "g", "K", "us", "Pa"}):
         return None
@@ -527,12 +579,13 @@ _OPPOSITES = [tuple(re.compile(side, re.I) for side in pair) for pair in (
     (r"\b(?:keep\w*|kept|retain\w*|includ\w*|count(?:s|ed)? (?:as|toward))\b", rf"\b(?:{_REMOVES})\b"),
     (r"\b(?:at random|randomly|shuffl\w*|random (?:split|order|subset))\b",
      r"\b(?:by time|by date|time[- ]order\w*|in time order|ordered in time|chronolog\w*|temporal\w*|in order)\b"),
-    (r"\bvalidation\b", r"\btest\b"), (r"\btraining (?:sets?|data|split|portion)\b", r"\btest (?:sets?|data|split|portion)\b"),
+    (r"\bbetween[- ](?:participants?|subjects?|groups?)\b", r"\bwithin[- ](?:participants?|subjects?|groups?)\b"),
+    (r"\b(?:validation|development set|dev set)\b", r"\btest (?:sets?|data|split)\b"), (r"\btraining (?:sets?|data|split|portion)\b", r"\btest (?:sets?|data|split|portion)\b"),
     (r"\blocal\b", r"\bglobal\b"), (r"\bonline\b", r"\boffline\b"), (r"\bupper\b", r"\blower\b"),
     (r"\bencoder\b", r"\bdecoder\b"), (r"\blinear\w*", r"\b(?:non-?linear|quadratic|logarithmic|cubic)\w*"),
     (r"\buniform\w*", r"\b(?:proportional|weighted by|importance)\b"),
     (r"\blonger than\b", r"\bshorter than\b"), (r"\bolder than\b", r"\byounger than\b"),
-    (r"\b(?:more|greater|larger|higher) than\b", r"\b(?:fewer|less|smaller|lower) than\b"))]
+    (r"\b(?:(?:more|greater|larger|higher) than|exceeds?|above)\b", r"\b(?:(?:fewer|less|smaller|lower) than|below)\b"))]
 _FLIPPED = re.compile(r"\b(?:not|never|no|without|n['’]t|cannot|neither|nor)\s+(?:\w+\s+){0,2}$", re.I)
 _PREFIXES = ("un", "non", "non-", "in", "im", "ir", "dis", "a", "anti", "anti-", "de")
 
@@ -635,6 +688,17 @@ def clauses(text):
     """Split a compound requirement into the separate things it asks for."""
     parts = re.split(r"\s*;\s*|,?\s+(?:and|but|then)\s+(?=[a-z]+\s)", text)
     return [part for part in parts if part.strip()]
+
+
+def function_calls(text):
+    """Explicit applications such as ln(c) or sqrt(t), as (function, argument)."""
+    found = set()
+    for match in re.finditer(r"\b([A-Za-z]{2,8})\s?\(\s?([A-Za-z]{1,12})(?:_?[A-Za-z0-9]{1,2})?\s?\)", same_length_text(text)):
+        name = FUNCTIONS.get(match.group(1).casefold())
+        if name:
+            found.add((name, match.group(2).casefold()))
+    found.update(("sqrt", match.group(1).casefold()) for match in re.finditer(r"√\s?\(?([A-Za-z])\b", text))
+    return found
 
 
 def rounds_to(draft, source):

@@ -3,59 +3,59 @@
   "protocol": "draft-grounding/v1",
   "corpus": "development",
   "synthetic": true,
-  "papers": 8,
+  "papers": 12,
   "faithful_drafts": {
-    "drafts": 18,
+    "drafts": 26,
     "errors": 0,
-    "warnings": 2,
-    "statements_supported": 291,
-    "critical_requirements": 176,
-    "critical_requirements_reflected": 175
+    "warnings": 1,
+    "statements_supported": 420,
+    "critical_requirements": 258,
+    "critical_requirements_reflected": 257
   },
   "planted_mistakes": {
-    "planted": 98,
-    "detected": 88,
+    "planted": 149,
+    "detected": 132,
     "outcomes": {
-      "error": 87,
-      "missed": 4,
-      "warning": 7
+      "error": 131,
+      "missed": 7,
+      "warning": 11
     },
     "by_type": {
       "altered_method": {
-        "planted": 15,
-        "detected": 9
+        "planted": 23,
+        "detected": 15
       },
       "omitted": {
-        "planted": 9,
-        "detected": 8
+        "planted": 11,
+        "detected": 10
       },
       "altered_metric": {
-        "planted": 9,
-        "detected": 8
+        "planted": 14,
+        "detected": 11
       },
       "fabricated_value": {
-        "planted": 4,
-        "detected": 4
-      },
-      "conflicting_value": {
-        "planted": 23,
-        "detected": 23
-      },
-      "wrong_reference": {
-        "planted": 4,
-        "detected": 4
-      },
-      "leaked_result": {
         "planted": 6,
         "detected": 6
       },
+      "conflicting_value": {
+        "planted": 35,
+        "detected": 35
+      },
+      "wrong_reference": {
+        "planted": 5,
+        "detected": 5
+      },
+      "leaked_result": {
+        "planted": 10,
+        "detected": 10
+      },
       "reversed_meaning": {
-        "planted": 21,
-        "detected": 21
+        "planted": 36,
+        "detected": 33
       },
       "fabricated_name": {
-        "planted": 7,
-        "detected": 5
+        "planted": 9,
+        "detected": 7
       }
     }
   },
@@ -88,6 +88,46 @@
       "statements_supported": 24,
       "critical_requirements": 10,
       "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "cache-policy",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 13,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "cache-policy",
+      "draft": "faithful-dense",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 15,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "dye-kinetics",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 17,
+      "critical_requirements": 9,
+      "critical_requirements_reflected": 9,
+      "alarms": []
+    },
+    {
+      "case": "dye-kinetics",
+      "draft": "faithful-paragraph",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 16,
+      "critical_requirements": 9,
+      "critical_requirements_reflected": 9,
       "alarms": []
     },
     {
@@ -136,13 +176,11 @@
       "case": "key-position",
       "draft": "faithful",
       "errors": 0,
-      "warnings": 1,
-      "statements_supported": 20,
+      "warnings": 0,
+      "statements_supported": 21,
       "critical_requirements": 7,
       "critical_requirements_reflected": 7,
-      "alarms": [
-        "warning value_out_of_context line 5: 30 appears in the paper, but not about this."
-      ]
+      "alarms": []
     },
     {
       "case": "key-position",
@@ -202,6 +240,46 @@
       "statements_supported": 17,
       "critical_requirements": 11,
       "critical_requirements_reflected": 11,
+      "alarms": []
+    },
+    {
+      "case": "recall-spacing",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 10,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "recall-spacing",
+      "draft": "faithful-freeform",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 9,
+      "critical_requirements": 10,
+      "critical_requirements_reflected": 10,
+      "alarms": []
+    },
+    {
+      "case": "speech-noise",
+      "draft": "faithful",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 24,
+      "critical_requirements": 12,
+      "critical_requirements_reflected": 12,
+      "alarms": []
+    },
+    {
+      "case": "speech-noise",
+      "draft": "faithful-summary",
+      "errors": 0,
+      "warnings": 0,
+      "statements_supported": 24,
+      "critical_requirements": 12,
+      "critical_requirements_reflected": 12,
       "alarms": []
     },
     {
@@ -277,7 +355,8 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R10: Average regret is the mean incurred loss minus the mean loss of the best fixed decision in hindsight It is missing mean."
+        "error reversed_meaning: The paper measures regret; the draft's evaluation uses l2 distance. R10: Average regret is the mean incurred loss minus the mean loss of the best fixed decision in hindsight",
+        "warning reversed_meaning: The paper measures regret; the draft's evaluation uses l2 distance. R11: Report average regret at rounds 3, 30, 300, 3,000 and 30,000"
       ]
     },
     {
@@ -310,7 +389,8 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error conflicting_value: The paper gives three, 30,000 for this setting, not 50,000."
+        "error conflicting_value: The paper gives three, 30,000 for this setting, not 50,000.",
+        "error incomplete_requirement: The draft only partly reflects R9: Run both optimizers for 30,000 rounds It is missing 30,000."
       ]
     },
     {
@@ -390,6 +470,299 @@
       "outcome": "error",
       "findings": [
         "error incomplete_requirement: The draft only partly reflects R10: Average regret is the mean incurred loss minus the mean loss of the best fixed decision in hindsight It is missing mean."
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "always-admit",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning reversed_meaning: The paper limits this with \"only\"; the draft does not. R1: Admit a new object only if its estimated count exceeds that of the object it would evict"
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "inverted-admission",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"exceeds\"; the draft says \"lower than\". R1: Admit a new object only if its estimated count exceeds that of the object it would evict"
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "wrong-hashes",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 4 for this setting, not 8.",
+        "error incomplete_requirement: The draft only partly reflects R2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests It is missing 4."
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "wrong-halving",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 1. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R2: The count-min sketch uses 4 hash functions and is halved after every 10 million requests It is missing 10."
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "lfu-eviction",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "cache-policy",
+      "defect": "measure-warmup",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R6: Use the first 20% of each trace to warm the cache and do not measure it"
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "large-cache",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R7: The cache holds 1% of the distinct objects It is missing 1.",
+        "warning value_out_of_context: 10 appears in the paper, but not about this."
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "mean-of-runs",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R9: Run every configuration 5 times and report the median It is missing median.",
+        "warning value_out_of_context: 5 appears in the paper, but not about this."
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "missing-baseline",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R8: Compare against plain LRU, FIFO and ARC It is missing ARC, FIFO."
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "byte-hit-rate",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "cache-policy",
+      "defect": "latency-unit",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning reversed_meaning: The paper uses us; the draft uses ms. R11: Measure 99th percentile latency in microseconds"
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "invented-figure",
+      "type": "wrong_reference",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unknown_reference: The paper has no figure 9. It has 1, 4."
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "invented-baseline",
+      "type": "fabricated_name",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_name: The paper does not mention TinyLFU."
+      ]
+    },
+    {
+      "case": "cache-policy",
+      "defect": "leaked-hit-rate",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: FilterCache raises the hit rate on W1 from 41.7% to 49.3%"
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "wrong-ph",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 7.4. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R3: Hold the pH at 9.2 with borate buffer It is missing 9.2."
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "dye-unit",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error wrong_unit: The paper gives 5.0 in micromolar, not millimolar."
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "wrong-wavelength",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 530. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R4: Record absorbance at 630 nm every 2 s for 10 min It is missing 630."
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "celsius",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 15. Use a stated value or mark it as an assumption.",
+        "error unsupported_value: The paper never states 25. Use a stated value or mark it as an assumption.",
+        "error unsupported_value: The paper never states 35. Use a stated value or mark it as an assumption.",
+        "error unsupported_value: The paper never states 45. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R5: Run at 288, 298, 308 and 318 K with three replicates at each temperature It is missing 288, 298, 308, 318."
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "keep-mixing",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"Discard\"; the draft says \"Keep\". R6: Discard the first 10 s of each run because of mixing"
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "lost-negative",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R7: The rate constant k is the negative slope of ln(c) against time It is missing negative."
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "raw-concentration",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper applies log to c; the draft applies it to k. R7: The rate constant k is the negative slope of ln(c) against time"
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "full-range",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R8: Fit by linear least squares to the data up to 80% conversion It is missing 80."
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "swapped-axes",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper applies log to k; the draft applies it to c. R9: Get the activation energy from the slope of ln(k) against 1/T"
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "single-run",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R5: Run at 288, 298, 308 and 318 K with three replicates at each temperature It is missing three."
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "invented-catalyst",
+      "type": "fabricated_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 0.15. Use a stated value or mark it as an assumption."
+      ]
+    },
+    {
+      "case": "dye-kinetics",
+      "defect": "leaked-energy",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: The activation energy was 54.8 kJ/mol",
+        "error result_leak: Text the tested agent can read gives away a result: The activation energy was 54.8 kJ/mol"
       ]
     },
     {
@@ -479,7 +852,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"validation\"; the draft says \"test\". R10: Choose the decision threshold on the validation set"
+        "error reversed_meaning: The paper says \"validation\"; the draft says \"test set\". R10: Choose the decision threshold on the validation set"
       ]
     },
     {
@@ -490,7 +863,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R2: Log-transform the amount It is missing log."
+        "error omitted_requirement: The draft does not reflect R2: Log-transform the amount"
       ]
     },
     {
@@ -879,7 +1252,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R10: Report mean absolute error in eV per atom averaged over five random splits It is missing mean absolute error, MAE."
+        "error reversed_meaning: The paper measures mean absolute error; the draft's evaluation uses r squared. R10: Report mean absolute error in eV per atom averaged over five random splits"
       ]
     },
     {
@@ -936,7 +1309,9 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error conflicting_value: The paper gives 128 for this setting, not 64."
+        "error conflicting_value: The paper gives 128 for this setting, not 64.",
+        "error incomplete_requirement: The draft only partly reflects R2: Update 64-entry node vectors with three gated convolution layers It is missing 64.",
+        "error incomplete_requirement: The draft only partly reflects R4: Use one hidden layer with 128 units and a softplus activation It is missing 128."
       ]
     },
     {
@@ -1067,7 +1442,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error reversed_meaning: The paper says \"new contact\"; the draft says \"same contact\". R9: Repeat every condition 100 times with a new contact graph each time"
+        "error reversed_meaning: The paper says \"new graph\"; the draft says \"same graph\". R9: Repeat every condition 100 times with a new contact graph each time"
       ]
     },
     {
@@ -1089,7 +1464,7 @@
       "expected": "error",
       "outcome": "error",
       "findings": [
-        "error incomplete_requirement: The draft only partly reflects R8: Start each run with 20 infected residents and run it for 180 days It is missing 180."
+        "error incomplete_requirement: The draft only partly reflects R8: Start each run with 20 infected residents and run it for 180 days It is missing 20, 180."
       ]
     },
     {
@@ -1101,6 +1476,285 @@
       "outcome": "error",
       "findings": [
         "error unsupported_value: The paper never states 35. Use a stated value or mark it as an assumption."
+      ]
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "wrong-gaps",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_value: The paper never states 5. Use a stated value or mark it as an assumption.",
+        "error unsupported_value: The paper never states 14. Use a stated value or mark it as an assumption.",
+        "error incomplete_requirement: The draft only partly reflects R3: Manipulate the gap between the two practice sessions between participants: 0, 1, 7 or 21 days It is missing 7, 21."
+      ]
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "within-subjects",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"between participants\"; the draft says \"within participants\". R3: Manipulate the gap between the two practice sessions between participants: 0, 1, 7 or 21 days"
+      ]
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "short-delay",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R4: Give the final test 35 days after the second session It is missing 35."
+      ]
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "feedback-at-test",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R7: Give no feedback in the final test"
+      ]
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "reversed-cue",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "missed",
+      "findings": []
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "fixed-order",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning incomplete_requirement: The draft only partly reflects R8: Show pairs in a new random order in every round Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "strict-scoring",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "warning",
+      "findings": [
+        "warning reversed_meaning: Nothing nearby reflects \"minor spelling errors\". R9: Score an answer as correct if it matches the target or a listed synonym, ignoring case and minor spelling errors",
+        "warning incomplete_requirement: The draft only partly reflects R9: Score an answer as correct if it matches the target or a listed synonym, ignoring case and minor spelling errors Check the wording against the quote."
+      ]
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "anova",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"fixed random\"; the draft says \"new random\". R10: Fit a logistic mixed-effects model with gap as a fixed effect and random intercepts for participants and items",
+        "warning unsupported_name: The paper does not mention ANOVA."
+      ]
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "include-speakers",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"Exclude\"; the draft says \"Include\". R1: Exclude anyone who reports knowing Swahili"
+      ]
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "long-exposure",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error wrong_unit: The paper gives 8 in second, not minute."
+      ]
+    },
+    {
+      "case": "recall-spacing",
+      "defect": "leaked-recall",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: Final recall was 38% with no gap and 63% after 7 days",
+        "error result_leak: Text the tested agent can read gives away a result: Final recall was 38% with no gap and 63% after 7 days"
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "fewer-blocks",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R1: Use eight conformer blocks with 256 units and 4 attention heads It is missing eight."
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "window-shift-swap",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R2: Use 80 mel filterbank features with a 25 ms window and a 10 ms shift It is missing 25, 10."
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "attention-loss",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error omitted_requirement: The draft does not reflect R3: Train with the CTC loss"
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "shared-clips",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R5: Split RoomTone into 700 training clips and 230 test clips so that no clip is used for both"
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "always-noise",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R6: Add noise with probability 0.5 at a signal-to-noise ratio drawn uniformly between 5 and 20 dB It is missing 0.5."
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "wrong-snr",
+      "type": "conflicting_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R6: Add noise with probability 0.5 at a signal-to-noise ratio drawn uniformly between 5 and 20 dB It is missing 20."
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "test-selection",
+      "type": "altered_method",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper says \"development set\"; the draft says \"test set\". R8: Test the checkpoint with the lowest word error rate on the clean development set"
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "with-lm",
+      "type": "reversed_meaning",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper rules this out; the draft does not. R9: Apply no language model"
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "accuracy-metric",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error reversed_meaning: The paper measures word error rate; the draft's evaluation uses accuracy. R10: Measure word error rate (WER) on clean speech and at 0, 5 and 10 dB"
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "raw-text",
+      "type": "omitted",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error omitted_requirement: The draft does not reflect R11: Lowercase the text and remove punctuation before scoring"
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "best-seed",
+      "type": "altered_metric",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error incomplete_requirement: The draft only partly reflects R12: Report the average over three training seeds It is missing mean."
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "invented-corpus",
+      "type": "fabricated_name",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error unsupported_name: The paper does not mention MUSAN."
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "invented-decay",
+      "type": "fabricated_value",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error conflicting_value: The paper gives 120 for this setting, not 0.05."
+      ]
+    },
+    {
+      "case": "speech-noise",
+      "defect": "leaked-wer",
+      "type": "leaked_result",
+      "recorded": false,
+      "expected": "error",
+      "outcome": "error",
+      "findings": [
+        "error result_leak: Text the tested agent can read gives away a result: At 5 dB the noise-trained model reaches a WER of 14.6% against 27.9%",
+        "error result_leak: Text the tested agent can read gives away a result: At 5 dB the noise-trained model reaches a WER of 14.6% against 27.9%"
       ]
     },
     {

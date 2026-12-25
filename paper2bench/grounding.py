@@ -21,10 +21,10 @@ import yaml
 
 from .bundles import canonical_json, public_config
 from .evidence import EvidenceError, sha256, validate_index
-from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, denies, drops_only,
-                           expand_acronyms, functions, intervals, is_negated, is_parameter, lex, limit_of, locator_labels,
-                           locators, metric_names, opposite_wording, proper_names, rounds_to, same_length_text, same_value,
-                           swapped_order, term, unit_of)
+from .source_facts import (EVERYDAY, acronyms, adds_only, attachments, bindings, clauses, compact, content_terms, denies,
+                           drops_only, expand_acronyms, function_calls, functions, intervals, is_negated, is_parameter, lex,
+                           limit_of, locator_labels, locators, metric_names, opposite_wording, proper_names, rival_unit,
+                           rounds_to, same_length_text, same_value, swapped_order, term, unit_of)
 
 GROUNDING_PROTOCOL = "draft-grounding/v1"
 MAX_DRAFT_CHARS = 512 * 1024
@@ -94,6 +94,7 @@ class _Line:
     intervals: set = field(default_factory=set)
     pointers: list = field(default_factory=list)
     proper: set = field(default_factory=set)
+    evaluation: bool = False        # under a heading about metrics or evaluation
     _names: dict = field(default_factory=dict)
 
     def attached(self, position):
@@ -276,19 +277,18 @@ class SourceView:
 
     def listed_together(self, tokens):
         """Draft numbers that one source sentence also gives as a group."""
-        numbers = [token for token in tokens if token.kind == "number"]
+        numbers = [token for token in tokens if token.kind == "number" and not (token.spelled and token.readings[0] <= 2)]
         if len(numbers) < 3:
             return {}
-        groups = Counter()
         members = {}
         for token in numbers:
             for entry in {item.sentence: item for item in self.matching(token)}.values():
-                groups[entry.sentence] += 1
                 members.setdefault(entry.sentence, {})[id(token)] = entry
-        if not groups:
-            return {}
-        sentence, count = groups.most_common(1)[0]
-        return members[sentence] if count >= 3 and count >= 0.6 * len(numbers) else {}
+        found = {}
+        for group in members.values():
+            if len(group) >= 3 and len(group) >= 0.6 * len(numbers):
+                found.update(group)
+        return found
 
 
 def _config_lines(config):
@@ -355,7 +355,7 @@ def _plan_lines(plan):
 
 
 def _prepare(lines, defined):
-    heading, parent = set(), (0, set())
+    heading, parent, evaluation = set(), (0, set()), False
     for line in lines:
         line.cited = [tag for match in _TAG.finditer(line.text) for tag in re.findall(r"R[0-9]+", match.group(1))]
         blanked = _blank_tags(line.text)
@@ -366,12 +366,15 @@ def _prepare(lines, defined):
         spelled_out = line.tokens + expand_acronyms(line.tokens, defined)
         line.terms = content_terms(spelled_out)
         line.functions = functions(spelled_out) | metric_names(line.tokens) | _defined(line.tokens, line.terms, defined)
+        line.functions |= {"negative"} if any(token.norm == "minus" for token in line.tokens) else set()
         line.proper = set(proper_names(line.tokens, familiar=_FAMILIAR))
         line.intervals = intervals(blanked)
         line.declared = bool(_DECLARED.search(line.text))
         indent = len(line.text) - len(line.text.lstrip())
         if line.artifact == "plan" and re.match(r"\s*#", line.text):
             heading, parent = line.terms, (0, set())
+            evaluation = bool(re.search(r"\b(?:evaluat|metric|measure|scor|outcome)", line.text, re.I))
+        line.evaluation = evaluation
         # A nested "- 0.01" gets its meaning from the bullet above it.
         line.context = set(line.terms)
         if len(line.terms) < 3:
@@ -440,8 +443,11 @@ def _anchors(requirement, view, *, confirmed=True):
         if token.kind != "number" or (token.spelled and token.readings[0] <= 2):
             continue
         names, explicit = attachments(tokens, position)
-        names = {name for name in names if not name.startswith("#")}
-        if token.readings[0] in {0, 1} and not names and not token.negative:
+        # A counted technical noun ("25 ms window") pins a value as firmly as "=".
+        explicit = explicit | {name for name in names if name.startswith("#") and " " not in name and name[1:] not in EVERYDAY
+                               and name[1:] in view.vocabulary}
+        names = {name for name in names if not name.startswith("#")} | explicit
+        if token.readings[0] in {0, 1} and not any(not name.startswith("#") for name in names) and not token.negative:
             continue  # An unattached 0 or 1 is everywhere; "beta1 = 0" is not.
         if confirmed and not any(same_value(token, other) for other in quoted_numbers):
             continue
@@ -465,7 +471,7 @@ def _anchors(requirement, view, *, confirmed=True):
     technical = [item for item in ranked if item not in EVERYDAY] or ranked
     rarest = min((view.frequency.get(item, 0) for item in technical), default=0)
     signature = {item for item in technical if view.frequency.get(item, 0) <= rarest}
-    return _Anchors(numbers, needed, set(ranked), words, set(sorted(signature)[:4]), intervals(requirement["text"]), proper)
+    return _Anchors(numbers, needed, set(ranked), words, signature, intervals(requirement["text"]), proper)
 
 
 def _present(token, line_tokens):
@@ -478,20 +484,22 @@ def _states(wanted, line):
     "attached": given for the same symbol or setting. "present": given, but not
     tied to anything. "rival": the same symbol or setting has another value.
     """
-    found, rival = None, False
+    found, rival, same_unit = None, False, False
     for position, token in enumerate(line.tokens):
         if token.kind != "number":
             continue
         agrees = same_value(token, wanted.token) and (token.negative or not wanted.token.negative)
         names, explicit = line.attached(position)
-        if agrees and (wanted.names & names or wanted.unit and wanted.unit == unit_of(line.tokens, position)):
+        if agrees and wanted.names & names:
             return "attached"
         if agrees:
             found = "present"
+            same_unit = same_unit or bool(wanted.unit) and wanted.unit == unit_of(line.tokens, position)
+        explicit = explicit | {name for name in names if name.startswith("#")}
         rival = rival or (bool(wanted.explicit & explicit) and not agrees)
     if wanted.token.readings[0] == 0 and wanted.names and _switched_off(wanted.names, line):
         return "attached"
-    return "rival" if rival else found
+    return "rival" if rival else "attached" if same_unit else found
 
 
 def _switched_off(names, line):
@@ -515,8 +523,12 @@ def _reflect(anchors, lines, view, label):
     total = sum(view.weight(item) for item in terms) or 1.0
     hard = len(numbers) + len(needed)
     reach = 7 if hard else 3
-    beside = [bool(line.context & anchors.words) or label in line.cited or bool(line.intervals & anchors.intervals) or not anchors.words
-              for line in lines]
+    # A requirement made only of everyday words ("run 5 times, report the median")
+    # has nothing to sit beside, so its operators and numbers stand on their own.
+    plain = not any(word not in EVERYDAY for word in anchors.words)
+    beside = [bool(line.context & anchors.words) or label in line.cited or bool(line.intervals & anchors.intervals)
+              or plain and bool(line.functions & needed or any(_present(wanted.token, line.tokens) for wanted in numbers))
+              or bool(line.proper & set(anchors.proper)) for line in lines]
     given = [[_states(wanted, line) for wanted in numbers] if near else [None] * len(numbers) for line, near in zip(lines, beside)]
     # A different value for the same setting is not excused by the right digits
     # turning up somewhere else in the draft.
@@ -543,8 +555,9 @@ def _reflect(anchors, lines, view, label):
             met = (len(found_numbers) + len(found_functions)) / hard if hard else share
             score = round(0.5 * share + 0.5 * met + (0.15 if tagged else 0) + (0.5 if literal else 0), 6)
             if best is None or (score, start - stop) > best[0]:
+                named = bool(anchors.proper) and set(anchors.proper) <= set().union(*(entry.proper for entry in lines[start:stop + 1]))
                 best = ((score, start - stop), start, stop, found_terms.copy(), found_functions.copy(), found_numbers.copy(),
-                        share, literal, tagged or bool(numbers) and len(attached & found_numbers) == len(numbers))
+                        share, literal, tagged or named or bool(numbers) and len(attached & found_numbers) == len(numbers))
     if best is None:
         return {"verdict": "omitted", "share": 0.0, "lines": [], "missing_numbers": numbers, "missing_functions": sorted(needed),
                 "missing_terms": sorted(anchors.signature)}
@@ -557,7 +570,7 @@ def _reflect(anchors, lines, view, label):
     pinned = tagged or literal or len(found_numbers) >= 2
     found_signature = len(found_terms & anchors.signature)
     signed = 2 * found_signature > len(anchors.signature) or not anchors.signature
-    if complete and (literal or pinned or hard and (share >= 0.25 or not terms) or share >= REWORDING_FLOOR and signed):
+    if complete and (literal or pinned or hard and (share >= 0.25 or not terms or plain) or share >= REWORDING_FLOOR and signed):
         verdict = "covered"
     elif share >= 0.3 or (hard and len(missing_numbers) + len(missing_functions) < hard):
         verdict = "partial"
@@ -881,7 +894,26 @@ class _Audit:
         source = " ".join(self.view.sentences_around(item["evidence"])) or item["text"]
         errors, warnings = [], []
         if denies(item["text"]) and denies(source) and not is_negated(written):
-            errors.append("The paper rules this out; the draft does not.")
+            about = anchors.signature or anchors.terms
+            elsewhere = any(entry.terms & about and is_negated(entry.text) for entry in self.plan_lines)
+            if not elsewhere:
+                errors.append("The paper rules this out; the draft does not.")
+        unit = rival_unit(item["text"], written)
+        if unit:
+            errors.append(f"The paper uses {unit[0]}; the draft uses {unit[1]}.")
+        calls = function_calls(item["text"])
+        for name, argument in sorted(calls):
+            used = {other for function, other in function_calls(written) if function == name}
+            if used and argument not in used and not any(name in entry.functions and not function_calls(entry.text) for entry in passage):
+                errors.append(f"The paper applies {name} to {argument}; the draft applies it to {', '.join(sorted(used))}.")
+        if item["kind"] == "metric":
+            wanted_metrics = metric_names(lex(item["text"]).tokens)
+            section = [entry for entry in self.plan_lines if entry.evaluation]
+            used_metrics = set().union(*(metric_names(entry.tokens) for entry in section)) if section else set()
+            defined = {"term:" + short for short, long in self.view.acronyms.items() if metric_names(lex(long).tokens) & wanted_metrics}
+            if wanted_metrics and used_metrics and not wanted_metrics & used_metrics and not any(
+                    entry.functions & (wanted_metrics | defined) for entry in section):
+                errors.append(f"The paper measures {', '.join(sorted(wanted_metrics))}; the draft's evaluation uses {', '.join(sorted(used_metrics))}.")
         for wanted in anchors.numbers:
             same = [(entry, token) for entry in passage for token in entry.tokens if token.kind == "number" and same_value(token, wanted.token)]
             limits = {limit_of(_blank_tags(entry.text), token) for entry, token in same}

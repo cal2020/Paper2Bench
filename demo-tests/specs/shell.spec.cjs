@@ -130,6 +130,24 @@ test('the page never scrolls sideways and keeps a margin beside its text', async
   }
 });
 
+// A phone zooms out when a page is too wide, even for one moment, and then loses its place.
+test('the page is never wider than the screen, from its first drawing on', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.widest = 0;
+    const look = () => { window.widest = Math.max(window.widest, document.documentElement.scrollWidth); };
+    new MutationObserver(look).observe(document, { childList: true, subtree: true, attributes: true });
+  });
+  for (const motion of ['no-preference', 'reduce']) {
+    await page.emulateMedia({ reducedMotion: motion });
+    for (const width of [320, 390, 620]) {
+      await atWidth(page, width);
+      await openHome(page);
+      await expect(page.locator('.paper-trace-chart')).toBeAttached();
+      expect(await page.evaluate(() => window.widest), `Widest moment at ${width} px`).toBeLessThanOrEqual(width);
+    }
+  }
+});
+
 test('the small-screen menu reaches every section from the keyboard', async ({ page }) => {
   await atWidth(page, 390);
   await openHome(page);
@@ -352,7 +370,8 @@ test('reduced motion and print show the whole page at once', async ({ page }) =>
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.reload();
   await expect(page.locator('#install')).toBeAttached();
-  await pause(page, 400);
+  // Something has to be held back on the screen, or the next check would prove nothing.
+  await expect.poll(async () => (await unseen(page, 'page')).length, { message: 'Held back below the window' }).toBeGreaterThan(5);
   await page.emulateMedia({ media: 'print' });
   expect(await unseen(page, 'page'), 'Hidden in print').toEqual([]);
 });

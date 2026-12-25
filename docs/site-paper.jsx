@@ -190,7 +190,9 @@ function PaperKey({ series }) {
 function RecordedPaperChart({ checkpoints }) {
   const [metric, setMetric] = React.useState('position');
   const [chosen, setChosen] = React.useState(Math.max(0, checkpoints.length - 1));
-  const [width, setWidth] = React.useState(640);
+  // A guess that fits the screen. A wider first drawing would widen the page just when the browser looks for the
+  // section in the address, and a phone would then stop well short of it.
+  const [width, setWidth] = React.useState(() => Math.max(200, Math.min(640, document.documentElement.clientWidth - 70)));
   const frame = React.useRef(null);
   const plottable = name => checkpoints.length > 1 && checkpoints.every(point => PAPER_VIEWS[name].keys.every(key => Number.isFinite(point[key])));
   const drawn = plottable(metric);

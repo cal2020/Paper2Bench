@@ -361,13 +361,25 @@ class BudgetStore:
             return [{**dict(row), "data": json.loads(row["data"])} for row in rows]
 
 
+def failed_outcome(error: BaseException) -> Literal["rejected", "unknown"]:
+    """Only a request this side refused to send is known to have used nothing.
+
+    The exact type matters: UnsupportedCapability is a subclass, and it also
+    covers an answer that arrived and could not be used.
+    """
+    from .providers import ProviderConfigurationError
+
+    return "rejected" if type(error) is ProviderConfigurationError else "unknown"
+
+
 class BudgetedProviderClient:
     """Synchronous provider wrapper with conservative, cross-run reservations.
 
     Every generation uses a fresh reservation and forwards to the underlying
     client exactly once. Errors, interruptions, and unknown usage never produce
-    an implicit refund. This controls requested calls/output tokens, not money
-    or a provider's actual compliance with its requested generation limit.
+    an implicit refund; only a request refused before it was sent is released.
+    This controls requested calls/output tokens, not money or a provider's
+    actual compliance with its requested generation limit.
     """
 
     def __init__(
@@ -411,7 +423,7 @@ class BudgetedProviderClient:
                     self.budget_id,
                     reservation_id,
                     actual_output_tokens=None,
-                    outcome="unknown",
+                    outcome=failed_outcome(error),
                 )
             except BaseException:
                 error.add_note(

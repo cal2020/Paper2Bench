@@ -17,7 +17,7 @@ from .bundles import export_bundle, replay_bundle
 from .demo import create_demo, create_optimization_demo
 from .engine import Engine
 from .models import ExperimentSpec
-from .providers import ProviderClient, ProviderProfile
+from .providers import ProviderClient, ProviderConfigurationError, ProviderProfile
 from .runtime import DockerRunner
 from .storage import StorageError
 
@@ -214,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
                     raise ValueError("--source-manifest does not belong to --source")
             profile = ProviderProfile.model_validate(engine.artifacts.get_json(args.profile))
             client = ProviderClient(profile)
+            client.validate(local_only=not args.allow_cloud)  # Before any quota is reserved.
             if args.budget:
                 from .budgets import BudgetedProviderClient
 
@@ -355,6 +356,7 @@ def main(argv: list[str] | None = None) -> int:
         BudgetNotFound,
         BudgetConflict,
         BudgetExceeded,
+        ProviderConfigurationError,
     ) as exc:
         _print_error(type(exc).__name__, str(exc))
     except Exception as exc:  # noqa: BLE001 - keep remote diagnostics out of CLI output

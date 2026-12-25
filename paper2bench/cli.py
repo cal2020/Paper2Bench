@@ -411,6 +411,13 @@ def cmd_run(args):
         from .api import run as generate
         from .runtime_config import get_context
         context = get_context()
+        grounding = None
+        if args.ground:
+            grounding = {"max_repairs": args.max_repairs}
+            if args.requirements:
+                grounding["requirements"] = args.requirements
+        elif args.requirements:
+            raise ValueError("--requirements is only used together with --ground")
         result = generate(pdf=pdf_path, research_question=args.research_question,
                           paper_type=args.paper_type, output_dir=out, task_id=task_id,
                           model=args.model, template=args.template,
@@ -418,10 +425,13 @@ def cmd_run(args):
                           eval_mode=args.eval_mode, runtime_config=context.config if context else None,
                           executor=_executor(args) if args.verify else None,
                           execution_options={"timeout_seconds": args.code_timeout},
-                          model_runs_dir=args.model_runs_dir)
+                          model_runs_dir=args.model_runs_dir, grounding=grounding)
         print(json.dumps({"task_id": result.task_id, "instruction": str(result.instruction_path),
                           "reference_plan": str(result.instruction_gt_path), "extras": result.extras}, indent=2))
         return
+
+    if args.ground:
+        raise ValueError("--ground works on one research question at a time; run it without --split-rqs")
 
     # Step 2: Parse tree
     print(f"\n{'='*50}\nStep 2: Parsing problem tree\n{'='*50}")
@@ -642,6 +652,12 @@ def main(argv=None):
                      help="Skip HuggingFace loader verification in the extract step")
     rp.add_argument("--split-rqs", action="store_true",
                      help="Generate a separate task per research question instead of one combined task")
+    rp.add_argument("--ground", action="store_true",
+                     help="Tie the draft to exact quotes from the paper, check it, and repair flagged lines")
+    rp.add_argument("--max-repairs", type=int, default=2, choices=range(0, 4),
+                     help="Repair rounds allowed with --ground (default: 2)")
+    rp.add_argument("--requirements", default=None,
+                     help="Reviewed requirements JSON to use with --ground instead of a new extraction")
     rp.add_argument("--verify", action="store_true", help="Run verification step (requires computer-executable experiments)")
     rp.add_argument("--eval-mode", default="claim_f1",
                      choices=["claim_f1", "llm_judge"],

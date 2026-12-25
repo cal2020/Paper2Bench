@@ -428,3 +428,44 @@ def test_edit_text_is_bounded_and_control_characters_are_refused():
     for text in ("x" * 2001, "a\x00b", "", "   ", "\n" * 12, None, 5):
         groups, refused = parse_edits(json.dumps({"edits": [{"finding": "F1", "action": "replace", "line": 1, "text": text}]}), draft, findings)
         assert not groups and refused
+
+
+def cli(*arguments):
+    from paper2bench.cli import main
+    try:
+        main([str(argument) for argument in arguments])
+    except SystemExit as error:
+        return error.code or 0
+    return 0
+
+
+def test_command_line_grounds_a_run_and_rechecks_a_hand_edited_draft(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("paper2bench.pdf_utils._parse_in_worker", lambda data, limits: {"text": CASE["source"], "pages": 3})
+    (tmp_path / "paper.pdf").write_bytes(b"%PDF-1.4 synthetic; text extraction is simulated")
+    script = Script(flawed(*RECORDED), [fix_recorded_faults])
+    with model_server(script) as endpoint:
+        (tmp_path / "runtime.json").write_text(json.dumps(profile(endpoint)))
+        assert cli("run", "--pdf", tmp_path / "paper.pdf", "--research-question", CASE["research_question"], "--task-id", "study",
+                   "--runtime-config", tmp_path / "runtime.json", "--output-dir", tmp_path / "output", "--model-runs-dir",
+                   tmp_path / "runs", "--skip-hf-validation", "--ground") == 0
+    calls = len(script.calls)
+    task, report = tmp_path / "output/tasks/study", tmp_path / "check.json"
+    capsys.readouterr()
+    assert cli("check-draft", "--task", task, "-o", report, "--markdown", tmp_path / "check.md") == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "clean"
+
+    plan = task / "instruction_gt.txt"
+    plan.write_text(plan.read_text().replace("Run for 30,000 rounds", "Run for 50,000 rounds"))
+    assert cli("check-draft", "--task", task, "-o", report, "--markdown", tmp_path / "check.md") == 1
+    shown = json.loads(capsys.readouterr().out)
+    assert any("not 50,000" in item["message"] for item in shown["findings"])
+    assert "30,000" in (tmp_path / "check.md").read_text()
+    assert len(script.calls) == calls  # Checking never calls a model.
+
+
+def test_command_line_rejects_ambiguous_grounding_options(tmp_path):
+    (tmp_path / "paper.pdf").write_bytes(b"%PDF-1.4")
+    base = ["run", "--pdf", tmp_path / "paper.pdf", "--task-id", "x", "--output-dir", tmp_path / "o"]
+    assert cli(*base, "--research-question", "q", "--requirements", "r.json") == 2
+    assert cli(*base, "--ground", "--split-rqs") == 2
+    assert cli(*base, "--research-question", "q", "--ground", "--max-repairs", "9") == 2

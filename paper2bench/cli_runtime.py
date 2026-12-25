@@ -120,6 +120,42 @@ def extract_evidence(args):
     _print({"requirements": args.output, "scientific_readiness": "needs_review"})
 
 
+def check_draft(args):
+    """Audit an existing draft, including one edited by hand. Never calls a model."""
+    import yaml
+    from .bundles import _read_regular_file, atomic_bytes, atomic_json, read_json
+    from .evidence import index_paper as index_pdf, load_index
+    from .grounded_authoring import reviewed_requirements
+    from .grounding import audit_draft, report_markdown
+    task = Path(args.task)
+    saved = task / "grounding"
+    if args.pdf and args.index:
+        raise ValueError("Choose --pdf or --index, not both")
+    index = index_pdf(args.pdf) if args.pdf else load_index(args.index or saved / "evidence_index.json")
+    source = args.requirements or saved / "requirements.json"
+    extraction = reviewed_requirements(source)
+    recorded = read_json(source, limit=32 * 1024 * 1024)
+    if isinstance(recorded, dict) and recorded.get("status") not in {None, "complete"}:
+        extraction["status"] = recorded["status"]         # A partial extraction stays partial.
+    config = yaml.safe_load(_read_regular_file(task / "task_config.yaml", 8 * 1024 * 1024).decode("utf-8"))
+    if not isinstance(config, dict):
+        raise ValueError("task_config.yaml must contain a mapping")
+    instruction = _read_regular_file(task / "instruction.txt", 8 * 1024 * 1024).decode("utf-8")
+    combined = _read_regular_file(task / "instruction_gt.txt", 8 * 1024 * 1024).decode("utf-8")
+    plan = combined[len(instruction.rstrip()):] if combined.startswith(instruction.rstrip()) else combined
+    plan = plan.lstrip("\n").removeprefix("---").lstrip("\n")
+    report = audit_draft(index, extraction["requirements"], config=config, plan=plan, instruction=instruction,
+                         research_question=str(config.get("research_question", "")), extraction=extraction)
+    atomic_json(args.output, report)
+    if args.markdown:
+        atomic_bytes(args.markdown, report_markdown(report).encode("utf-8"))
+    _print({"report": str(args.output), "status": report["status"], "inconclusive_because": report["inconclusive_because"],
+            **report["summary"], "findings": [
+                {"id": item["id"], "severity": item["severity"], "where": f"{item['artifact']} {item['location']}", "message": item["message"]}
+                for item in report["findings"] if item["severity"] != "info"][:50], "scientific_verdict": "not_assessed"})
+    return 0 if report["status"] == "clean" else 1
+
+
 def validate_protocol(args):
     from .bundles import read_json, validate_task
     from .evaluation.science import freeze_protocol
@@ -195,6 +231,14 @@ def register(subparsers):
     extraction.add_argument("--retry-failed", action="store_true")
     extraction.add_argument("-o", "--output", required=True)
     extraction.set_defaults(func=extract_evidence)
+    draft = subparsers.add_parser("check-draft", help="Check a draft task against its paper without calling a model")
+    draft.add_argument("--task", required=True, help="Task directory with task_config.yaml, instruction.txt and instruction_gt.txt")
+    draft.add_argument("--pdf", default=None, help="Paper PDF (default: the index saved by run --ground)")
+    draft.add_argument("--index", default=None, help="Evidence index from the index command")
+    draft.add_argument("--requirements", default=None, help="Requirements JSON (default: the file saved by run --ground)")
+    draft.add_argument("--markdown", default=None, help="Also write a short report for a reviewer")
+    draft.add_argument("-o", "--output", required=True)
+    draft.set_defaults(func=check_draft)
     protocol = subparsers.add_parser("validate-protocol", help="Validate a source-bound frozen scientific contract")
     protocol.add_argument("--task", required=True)
     protocol.add_argument("--protocol", required=True)

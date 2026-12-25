@@ -6,6 +6,7 @@ historical default model arguments cannot silently override a local profile.
 from __future__ import annotations
 import os
 import math
+import re
 from dataclasses import replace
 from typing import Optional
 from .providers import ChatResponse, ProviderError, get_adapter
@@ -15,6 +16,21 @@ from .runtime_config import ModelRef, get_context, get_role
 def detect_provider(model: str) -> str:
     name = (model or "").lower()
     return "anthropic" if name.startswith("claude-") or name.startswith("anthropic/") else "openai"
+
+
+# OpenAI refuses a request that sets a temperature for these reasoning models.
+_NO_TEMPERATURE = re.compile(r"o\d|gpt-5(?!\.|-chat)", re.I)
+# A long answer arrives only when it is finished, and an answer that comes too
+# late is billed and lost. The providers' own clients wait this long as well.
+_NAMED_MODEL_TIMEOUT_SECONDS = 600
+
+
+def _named_model(provider: str, model: str) -> ModelRef:
+    """Binding for a model given by name alone. A runtime profile sets all of this itself."""
+    binding = {"provider": provider, "model": model, "timeout_seconds": _NAMED_MODEL_TIMEOUT_SECONDS}
+    if provider == "openai" and _NO_TEMPERATURE.match(model or ""):
+        binding["parameters"] = {"temperature": None}
+    return ModelRef.from_dict(binding)
 
 
 def chat(model: str, messages: list[dict], *, max_tokens: int = 4096, temperature: float = 0.0,
@@ -27,7 +43,7 @@ def chat(model: str, messages: list[dict], *, max_tokens: int = 4096, temperatur
         key = context.credential(ref, api_key)
     else:
         provider = detect_provider(model)
-        ref = ModelRef.from_dict({"provider": provider, "model": model})
+        ref = _named_model(provider, model)
         key = api_key or os.getenv("ANTHROPIC_API_KEY" if provider == "anthropic" else "OPENAI_API_KEY")
     if timeout_seconds is not None:
         if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (float, int)) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
@@ -51,10 +67,11 @@ def chat(model: str, messages: list[dict], *, max_tokens: int = 4096, temperatur
     reservation = context.ledger.reserve(selected_role, input_estimate, max_tokens) if context else None
     try:
         response = adapter.generate(ref, messages, max_tokens=max_tokens, temperature=temperature, api_key=key)
-    except Exception:
+    except Exception as error:
         if reservation:
             # Possibly dispatched/billed calls retain conservative reservations.
-            context.ledger.settle(reservation, None, None)
+            used = 0 if isinstance(error, ProviderError) and error.not_sent else None
+            context.ledger.settle(reservation, used, used)
         raise
     if reservation:
         context.ledger.settle(reservation, response.metadata.get("input_tokens_measured"), response.metadata.get("output_tokens_measured"))
@@ -65,13 +82,13 @@ def chat(model: str, messages: list[dict], *, max_tokens: int = 4096, temperatur
 
 
 def _chat_openai(model, messages, max_tokens, temperature, api_key):
-    ref = ModelRef.from_dict({"provider": "openai", "model": model})
+    ref = _named_model("openai", model)
     return get_adapter("openai").generate(ref, messages, max_tokens=max_tokens, temperature=temperature,
                                           api_key=api_key or os.getenv("OPENAI_API_KEY"))
 
 
 def _chat_anthropic(model, messages, max_tokens, temperature, api_key):
-    ref = ModelRef.from_dict({"provider": "anthropic", "model": model})
+    ref = _named_model("anthropic", model)
     return get_adapter("anthropic").generate(ref, messages, max_tokens=max_tokens, temperature=temperature,
                                              api_key=api_key or os.getenv("ANTHROPIC_API_KEY"))
 

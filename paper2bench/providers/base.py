@@ -6,9 +6,11 @@ from typing import Any, Optional
 
 class ProviderError(RuntimeError):
     """Stable error code without provider bodies or credentials."""
-    def __init__(self, code: str, message: str, *, retryable: bool = False, outcome_unknown: bool = False):
+    def __init__(self, code: str, message: str, *, retryable: bool = False, outcome_unknown: bool = False,
+                 not_sent: bool = False):
         super().__init__(message)
         self.code, self.retryable, self.outcome_unknown = code, retryable, outcome_unknown
+        self.not_sent = not_sent  # The request never left, so it cannot have cost anything.
 
 
 @dataclass

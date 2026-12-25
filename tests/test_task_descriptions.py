@@ -1,4 +1,6 @@
 """A task description means what its author reads, and an error names the place to repair."""
+import json
+
 import pytest
 
 from paper2bench.bundles import BundleError
@@ -49,3 +51,33 @@ def test_shared_yaml_blocks_still_work(tmp_path):
                                         "    b: &wide {<<: *shape, min: -1}\n    c: {<<: *wide, max: 5}\n", encoding="utf-8")
     assert load_description(tmp_path / "task.yaml")["scoring"]["outputs"] == {
         "a": {"length": 4, "min": 0}, "b": {"length": 4, "min": -1}, "c": {"length": 4, "min": -1, "max": 5}}
+
+
+@pytest.mark.parametrize(("old", "new", "message"), [
+    ("[3, 1, 4, 1]", "[yes, no, no, yes]", "Reference value labels: YAML reads yes, no, on and off as true or false; put them in quotes"),
+    ("{length: labels}", "{length: labels, type: text, choices: [yes, no]}", "Output answer: YAML reads yes, no, on and off as true or false; put them in quotes"),
+    ("[3, 1, 4, 1]", "[2020-01-01, 2020-01-02]", "put dates in quotes(.|\n)*line 9"),
+    ("[3, 1, 4, 1]", '["3", "1", "4", "1"]', r"Text is compared with numbers.*\(formula right\)"),
+    ("mean(answer == labels)", "'mean(answer - [1, 2, 3])'", r"Lists of different lengths: 4 and 3 \(formula right\)"),
+    ("right >= 0.9", "right / (right - 1) < 0", r"Division by zero in a scoring formula \(pass_when 1\)"),
+    ("length: labels", "length: size", "Output answer: length must name an input or reference list")])
+def test_errors_name_the_place_to_repair(tmp_path, old, new, message):
+    scoring = SCORING.replace(old, new)
+    if "size" in new:
+        scoring = scoring.replace("labels: [", "size: 4, labels: [")
+    with pytest.raises(BundleError, match=message):
+        build(tmp_path, scoring)
+
+
+@pytest.mark.parametrize(("good", "message"), [("[3, 1, NaN, 1]", "good.json: Invalid bounded JSON input: Nonfinite"), ("[3, 1", "good.json: Invalid bounded JSON input: Expecting"),
+                                               ('1, "answer": 2', "good.json: Invalid bounded JSON input: Duplicate JSON key: answer")])
+def test_a_broken_example_file_is_named(tmp_path, good, message):
+    with pytest.raises(BundleError, match=message):
+        build(tmp_path, SCORING, good=good)
+
+
+def test_an_example_that_is_not_an_object_is_named(tmp_path):
+    build(tmp_path, SCORING)
+    (tmp_path / "bad.json").write_text(json.dumps([1, 2]))
+    with pytest.raises(BundleError, match="bad.json must hold one JSON object"):
+        build_task(tmp_path / "task.yaml", tmp_path / "other")

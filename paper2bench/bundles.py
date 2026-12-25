@@ -82,7 +82,7 @@ def read_json(path, limit=MAX_JSON_BYTES):
         return json.loads(raw, object_pairs_hook=_pairs, parse_float=_finite_float,
                           parse_constant=lambda x: (_ for _ in ()).throw(BundleError("Nonfinite JSON value")))
     except (ValueError, UnicodeDecodeError, RecursionError) as error:
-        raise BundleError("Invalid bounded JSON input") from error
+        raise BundleError(f"Invalid bounded JSON input: {str(error)[:200]}") from error
 
 
 def atomic_json(path, data):

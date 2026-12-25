@@ -59,6 +59,7 @@ def load_description(path):
     if not isinstance(data.get("task"), dict) or set(data["task"]) - _TASK_FIELDS or not isinstance(data["task"].get("source", {}), dict):
         raise BundleError(f"task may only contain: {', '.join(sorted(_TASK_FIELDS))}")
     _refuse_text_numbers(data.get("scoring"))
+    _refuse_truth_values(data.get("scoring"))
     return data
 
 
@@ -73,6 +74,18 @@ def _refuse_text_numbers(value):
             _refuse_text_numbers(item)
     elif isinstance(value, str) and re.fullmatch(r"[-+]?[0-9]+(?:\.[0-9]*)?[eE][-+]?[0-9]+", value):
         raise BundleError(f"YAML reads {value} as text; write it with a decimal point and a signed exponent, such as 1.0e-10")
+
+
+def _refuse_truth_values(scoring):
+    """YAML reads an unquoted yes, no, on or off as true or false, which is neither a number nor a text."""
+    if not isinstance(scoring, dict):
+        return
+    data, outputs = (value if isinstance(value, dict) else {} for value in (scoring.get("data"), scoring.get("outputs")))
+    places = {**{f"Reference value {name}": value for name, value in data.items()},
+              **{f"Output {name}": rule.get("choices") for name, rule in outputs.items() if isinstance(rule, dict)}}
+    for place, value in places.items():
+        if any(type(item) is bool for item in (value if isinstance(value, list) else [value])):
+            raise BundleError(f"{place}: YAML reads yes, no, on and off as true or false; put them in quotes")
 
 
 # -- answers that ignore the question --------------------------------------------------
@@ -256,6 +269,16 @@ def _named_files(data):
     return submission, inputs, list(dict.fromkeys([submission, inputs, *extra])), examples["good"], examples["bad"]
 
 
+def _read_object(root, name):
+    try:
+        value = read_json(safe_file(root, name))
+    except BundleError as error:
+        raise BundleError(f"{name}: {error}") from error
+    if not isinstance(value, dict):
+        raise BundleError(f"{name} must hold one JSON object")
+    return value
+
+
 def build_task(description, output, *, index=None):
     """Check everything, then write the public task and its protected scoring file."""
     output = Path(output)
@@ -265,9 +288,7 @@ def build_task(description, output, *, index=None):
     submission, input_name, public_names, good, bad = _named_files(data)
     declaration = read_declaration(data.get("scoring"))
     public = {name: read_artifact(root, name) for name in public_names}
-    inputs, answers = read_json(safe_file(root, input_name)), {name: read_json(safe_file(root, name)) for name in dict.fromkeys([good, *bad])}
-    if any(not isinstance(value, dict) for value in [inputs, *answers.values()]):
-        raise BundleError("Inputs and example answers must be JSON objects")
+    inputs, answers = _read_object(root, input_name), {name: _read_object(root, name) for name in dict.fromkeys([good, *bad])}
     exposed = {digest(raw) for raw in public.values()}
     for name in answers:
         if digest(read_artifact(root, name)) in exposed:

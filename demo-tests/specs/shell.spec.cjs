@@ -217,6 +217,14 @@ test('wide screens show the links and the detail page leads back to the sections
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByRole('button', { name: 'Menu', exact: true })).toBeHidden();
   await expect(nav.getByRole('link', { name: 'Install', exact: true })).toHaveAttribute('href', '#install');
+  await expect(nav.getByRole('link', { name: 'Draft check', exact: true })).toHaveAttribute('href', '#draft-check');
+  // The narrowest bar that has room for every link, and one pixel less.
+  await atWidth(page, 1080);
+  const edge = () => nav.evaluate(bar => Math.max(...[...bar.querySelectorAll('a, button')].filter(node => node.offsetWidth).map(node => node.getBoundingClientRect().right)));
+  await expect.poll(edge).toBeLessThanOrEqual(1080 - 40);
+  await atWidth(page, 1079);
+  await expect(nav.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
+  await atWidth(page, 1280);
   await page.goto('/example.html?paper=cgcnn');
   await expect(nav.getByRole('link', { name: 'Install', exact: true })).toHaveAttribute('href', 'index.html#install');
   await atWidth(page, 390);

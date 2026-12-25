@@ -175,11 +175,11 @@ code, pre { font-family: var(--mono); }
 .site-menu li + li { border-top: 1px solid var(--rule); }
 .site-menu a { display: flex; align-items: center; min-height: 48px; font-size: 17px; }
 .site-menu a:hover { color: var(--accent); }
-@media (max-width: 959.98px) {
+@media (max-width: 1079.98px) {
   .nav-main { display: none; }
   .menu-toggle { display: inline-flex; }
 }
-@media (min-width: 960px) {
+@media (min-width: 1080px) {
   .site-menu { display: none; }
 }
 /* The narrowest phones: the menu has the same link. */

@@ -69,7 +69,7 @@ const SITE_SECTIONS = [
   ['walkthrough', 'How a paper becomes a draft', 'How it works'],
   ['diff', 'The agent brief and the reference plan'],
   ['examples', 'Five example drafts', 'Examples'],
-  ['draft-check', 'Checking a draft against its paper'],
+  ['draft-check', 'Checking a draft against its paper', 'Draft check'],
   ['real-paper', 'A recorded run on a real paper', 'Real paper'],
   ['demo', 'Try the demo', 'Try the demo'],
   ['repro-runtime', 'The reproducibility runtime'],

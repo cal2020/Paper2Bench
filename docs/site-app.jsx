@@ -275,6 +275,7 @@ function App() {
       <Hero />
       <RealPaperStudy />
       <ExecutionDemo />
+      {window.CheckerDemo && <window.CheckerDemo />}
       <ReproWorkbench />
       <ReleaseCapabilities />
       <WalkthroughSection />

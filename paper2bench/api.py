@@ -191,16 +191,16 @@ def _run(
             data = yaml.safe_load(value)
             if not isinstance(data, dict):
                 raise ValueError("it is not a mapping")
+            # The model copies these three from the prompt. The run decides them, so a copy
+            # that is missing or changed must not send the agent after another question.
+            kept = {**_dates_as_text(data), "task_id": task_id, "paper_type": paper_type,
+                    "research_question": research_question}
             # Rendering is the next step; a section of the wrong shape must fail here, where a resume asks again.
-            instruction_generator.render_instruction({"research_question": research_question, **data})
+            instruction_generator.render_instruction(kept)
         except (yaml.YAMLError, ValueError, TypeError, AttributeError, KeyError) as error:
             config_path.write_text(value, encoding="utf-8")
             raise ValueError(f"The model's task_config.yaml cannot be used ({type(error).__name__}: {error}). "
                              f"Its text is saved in {config_path}") from error
-        # The model copies these from the prompt. The run decides them, so a copy
-        # that is missing or changed must not send the agent after another question.
-        fixed = {"task_id": task_id, "paper_type": paper_type, "research_question": research_question}
-        kept = {**_dates_as_text(data), **fixed}
         return value if kept == data else yaml.safe_dump(kept, sort_keys=False, allow_unicode=True)
 
     yaml_content = stage("extract", validated_extraction)

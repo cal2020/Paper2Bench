@@ -86,7 +86,8 @@ def test_a_setting_that_cannot_work_is_refused_before_any_model_call(author, opt
 
 
 @pytest.mark.parametrize("change", [{"research_question": "Is another thing true?"}, {"research_question": None},
-                                    {"paper_type": "llm_evaluation"}, {"paper_type": None}, {"task_id": "other"}])
+                                    {"paper_type": "llm_evaluation"}, {"paper_type": None}, {"paper_type": ["survey"]},
+                                    {"task_id": "other"}])
 def test_the_draft_keeps_the_question_type_and_id_of_the_run(author, change):
     config = {key: value for key, value in {**CONFIG, **change}.items() if value is not None}
     author.replies["extract"] = [yaml.safe_dump(config, sort_keys=False)]

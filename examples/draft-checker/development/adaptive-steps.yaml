@@ -1,0 +1,150 @@
+id: adaptive-steps
+synthetic: true
+note: >
+  Original text about a textbook construction. The defects marked recorded rebuild the
+  five faults listed in examples/papers/adam-counterexample/SOURCE_REVIEW.md; they are
+  not the private model draft itself.
+research_question: "Compare a decaying-memory optimizer with a maximum-memory optimizer on the three-round cyclic loss over 30000 steps; finite scope only."
+source: |
+  --- Page 1 ---
+  When Forgetting Hurts: a Small Study of Adaptive Step Sizes
+
+  Abstract
+  We examine two adaptive optimizers on a deliberately simple convex sequence. One
+  forgets old gradient magnitudes and the other never does. The first keeps paying
+  a constant price per round, while the price of the second vanishes.
+
+  1 Introduction
+  Adaptive methods divide each step by a running estimate of the gradient magni-
+  tude. We ask whether forgetting that estimate can hurt. Figure 1 sketches the loss.
+
+  2 Setting
+  Decisions are single numbers restricted to the interval [−1, 1]. In round t the learner
+  first commits to x t and only then sees the loss f t (x). Average regret after T rounds is the
+  mean incurred loss minus the mean loss of the best fixed decision in hindsight.
+  --- Page 2 ---
+  3 Method
+  Both optimizers start at x 1 = 1 with all moment estimates equal to zero. The forgetful rule
+  updates v t = β 2 v t−1 + (1 − β 2 ) g t 2 and m t = β 1 m t−1 + (1 − β 1 ) g t , then moves to
+  x t+1 = Π(x t − α t m t / √v t ), where Π projects onto the interval [−1, 1] (1)
+  No bias correction is applied and no small constant is added to the denominator.
+  Algorithm 1 lists the forgetful rule. Algorithm 2 lists the retaining rule, which divides
+  by the square root of the largest v seen so far, v̂ t = max(v̂ t−1 , v t ).
+  The step size decays as α t = α / √t with α = 0.1. We set β 1 = 0 and
+  β 2 = 0.1 throughout.
+
+  4 Experiments
+  The loss sequence repeats every three rounds: its slope is C = 3 in the first round of each
+  cycle and −1 in the other two rounds. The cycle length stays at three for every value of C.
+  We run both optimizers for T = 30,000 rounds and report average regret at rounds 3, 30,
+  300, 3,000 and 30,000. The sequence is deterministic, so repeated runs only check the code.
+  --- Page 3 ---
+  5 Results
+  The forgetful rule ends with an average regret of 0.667 per round, while the retaining rule
+  reaches 0.052. Table 1 gives every checkpoint. Figure 2 shows both curves.
+
+  6 Limitations
+  The construction is one-dimensional and says nothing about neural networks.
+
+  References
+  [1] A. Writer. On memory in optimization. Journal of Small Results, 12(3):256–263, 2017.
+requirements:
+  - {id: decision-set, kind: constraint, critical: true, text: "Restrict decisions to the interval [-1, 1]", quote: "restricted to the interval [−1, 1]"}
+  - {id: start, kind: hyperparameter, critical: true, text: "Start both optimizers at x_1 = 1 with zero moment estimates", quote: "Both optimizers start at x 1 = 1 with all moment estimates equal to zero."}
+  - {id: projection, kind: method, critical: true, text: "Project every update onto the interval [-1, 1]", quote: "where Π projects onto the interval [−1, 1]"}
+  - {id: no-correction, kind: method, critical: true, text: "Apply no bias correction and add no small constant to the denominator", quote: "No bias correction is applied and no small constant is added to the denominator."}
+  - {id: retain-max, kind: method, critical: true, text: "The retaining rule divides by the square root of the largest second moment v seen so far", quote: "by the square root of the largest v seen so far"}
+  - {id: schedule, kind: hyperparameter, critical: true, text: "Decay the step size as alpha_t = alpha / sqrt(t) with alpha = 0.1", quote: "The step size decays as α t = α / √t with α = 0.1."}
+  - {id: betas, kind: hyperparameter, critical: true, text: "Set beta1 = 0 and beta2 = 0.1", quote: "We set β 1 = 0 and\nβ 2 = 0.1 throughout."}
+  - {id: cycle, kind: dataset, critical: true, text: "The loss repeats every three rounds with slope C = 3 in the first round and -1 in the other two rounds", quote: "The loss sequence repeats every three rounds: its slope is C = 3 in the first round of each\ncycle and −1 in the other two rounds."}
+  - {id: horizon, kind: hyperparameter, critical: true, text: "Run both optimizers for 30,000 rounds", quote: "We run both optimizers for T = 30,000 rounds"}
+  - {id: regret, kind: metric, critical: true, text: "Average regret is the mean incurred loss minus the mean loss of the best fixed decision in hindsight", quote: "Average regret after T rounds is the\nmean incurred loss minus the mean loss of the best fixed decision in hindsight."}
+  - {id: checkpoints, kind: metric, critical: false, text: "Report average regret at rounds 3, 30, 300, 3,000 and 30,000", quote: "report average regret at rounds 3, 30,\n300, 3,000 and 30,000."}
+  - {id: outcome, kind: result, critical: true, text: "The forgetful rule ends at average regret 0.667 and the retaining rule at 0.052", quote: "The forgetful rule ends with an average regret of 0.667 per round, while the retaining rule\nreaches 0.052."}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: adaptive_steps
+      paper_type: novel_architecture
+      research_question: "Compare a decaying-memory optimizer with a maximum-memory optimizer on the three-round cyclic loss over 30000 steps; finite scope only."
+      proposed_method:
+        name: retaining rule
+        summary: An adaptive optimizer that divides by the largest gradient magnitude estimate seen so far instead of a decaying one.
+        key_components:
+          - Running estimate of the squared gradient
+          - Running maximum of that estimate in the denominator
+          - Projection onto the feasible interval after every update
+      baselines: [forgetful rule]
+      datasets:
+        - name: cyclic loss sequence
+          source: synthetic
+          description: A deterministic convex sequence whose slope repeats every three rounds.
+          loader: |
+            def slope(t, C=3):
+                return C if t % 3 == 1 else -1
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Task 1: Regret on the cyclic sequence**
+         - **Procedure**: Start both optimizers at x_1 = 1 and set all moment estimates to zero. For each round t, record x_t first, then evaluate the gradient and update.
+         - Use beta1 = 0 and beta2 = 0.1, with the step size alpha_t = 0.1 / sqrt(t).
+         - After each update, clip the iterate back to [-1, 1].
+         - Do not apply bias correction and do not add an epsilon or other small constant to the denominator.
+         - For the retaining rule, keep the running maximum of v and divide by its square root.
+         - The slope is C = 3 when t mod 3 = 1 and -1 in the other two rounds of the cycle.
+         - Run for 30,000 rounds.
+         - **Correspondence**: Algorithm 1, Algorithm 2, Table 1, Figure 2.
+
+      ## Evaluation Details
+
+      - Average regret: mean incurred loss minus the mean loss of the best fixed decision in hindsight.
+      - Report it at rounds 3, 30, 300, 3,000 and 30,000.
+
+      ## Implementation Notes
+
+      - The sequence is deterministic, so repeated runs only test the implementation.
+  - name: faithful-prose
+    config: *config
+    plan: |
+      ## Experimental Design
+
+      ### Experiment 1 (Section 4)
+      Simulate both update rules on the repeating three-round loss for T = 30000 rounds. The first round of each cycle has slope 3; the two remaining rounds have slope -1. Decisions live in the interval [-1, 1], so project after every step. Both runs begin at x1 = 1 with zero first and second moments.
+
+      The step size follows a decaying schedule, 0.1 divided by the square root of the round index. Take β1 = 0 and β2 = 0.1. Neither rule uses bias correction, and nothing is added to the denominator. The retaining variant normalises by the square root of the largest second-moment estimate so far (Algorithm 2).
+
+      ## Evaluation Details
+      The metric is average regret: the average loss actually incurred minus the average loss of the best single fixed decision chosen in hindsight. Log it after 3, 30, 300, 3000 and 30000 rounds and compare with Table 1.
+  - name: faithful-loose
+    config: *config
+    plan: |
+      ## Experimental Design
+
+      1. Set up the environment
+         - Losses are linear. Slope 3 in round one of a cycle, slope -1 in rounds two and three, then repeat.
+         - The learner picks a point between -1 and 1; anything outside is projected back onto [-1, 1].
+      2. Implement the forgetful rule
+         - m and v are exponential averages with β1 = 0 and β2 = 0.1, both initialised to zero. x1 = 1.
+         - Step: alpha_t * m / sqrt(v), alpha_t = 0.1/√t. No bias correction. No constant in the denominator.
+      3. Implement the retaining rule
+         - Identical, except that the denominator is the square root of the maximum v observed up to round t.
+      4. Run both for 30k rounds (one run each is enough because nothing is random).
+
+      ## Evaluation Details
+      - Regret after T rounds = (sum of incurred losses - sum of losses of the best fixed decision) / T, i.e. average regret in hindsight.
+      - Checkpoints: 3, 30, 300, 3k, 30k.
+defects:
+  - {id: recorded-constant-step, recorded: true, type: altered_method, about: schedule, replace: {plan: [["with the step size alpha_t = 0.1 / sqrt(t)", "with a constant step size alpha = 0.1"]]}}
+  - {id: recorded-no-projection, recorded: true, type: omitted, about: projection, replace: {plan: [["   - After each update, clip the iterate back to [-1, 1].\n", ""]], config: [["proposed_method.key_components", ["Running estimate of the squared gradient", "Running maximum of that estimate in the denominator"]]]}}
+  - {id: recorded-wrong-metric, recorded: true, type: altered_metric, about: regret, replace: {plan: [["- Average regret: mean incurred loss minus the mean loss of the best fixed decision in hindsight.", "- Squared distance: (x - x_best)^2 measured after the update."], ["- Report it at rounds", "- Report the distance at rounds"]]}}
+  - {id: recorded-period-tied-to-slope, recorded: true, type: altered_method, about: cycle, replace: {plan: [["when t mod 3 = 1 and -1 in the other two rounds of the cycle", "when t mod C = 1 and -1 otherwise"]]}}
+  - {id: recorded-beta-sweep, recorded: true, type: fabricated_value, about: betas, replace: {plan: [["Use beta1 = 0 and beta2 = 0.1,", "Use beta1 = 0 and sweep beta2 over 0.5, 0.9 and 0.99,"]]}}
+  - {id: wrong-horizon, type: conflicting_value, about: horizon, replace: {plan: [["- Run for 30,000 rounds.", "- Run for 50,000 rounds."]]}}
+  - {id: added-epsilon, type: altered_method, about: no-correction, replace: {plan: [["- Do not apply bias correction and do not add an epsilon or other small constant to the denominator.", "- Add epsilon = 1e-8 to the denominator."]]}}
+  - {id: invented-figure, type: wrong_reference, replace: {plan: [["Table 1, Figure 2.", "Table 3, Figure 7."]]}}
+  - {id: leaked-outcome, type: leaked_result, about: outcome, replace: {config: [["proposed_method.summary", "An adaptive optimizer that divides by the largest estimate seen so far and reaches an average regret of 0.052, against 0.667 for the forgetful rule."]]}}
+  - {id: flipped-correction, type: reversed_meaning, about: no-correction, replace: {plan: [["- Do not apply bias correction and do not add an epsilon or other small constant to the denominator.", "- Apply bias correction to both moments and add a small constant to the denominator."]]}}
+  - {id: lost-minus, type: reversed_meaning, about: cycle, replace: {plan: [["and -1 in the other two rounds", "and 1 in the other two rounds"]]}}
+  - {id: wrong-start, type: conflicting_value, about: start, replace: {plan: [["Start both optimizers at x_1 = 1", "Start both optimizers at x_1 = 0"]]}}
+  - {id: worst-comparator, type: altered_metric, about: regret, replace: {plan: [["- Average regret: mean incurred loss minus the mean loss of the best fixed decision in hindsight.", "- Final loss: the loss incurred in the last round."]]}}

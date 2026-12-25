@@ -38,7 +38,12 @@ _GREEK_ALIASES = {"varepsilon": "epsilon", "vartheta": "theta", "varphi": "phi"}
 FUNCTIONS = {"√": "sqrt", "sqrt": "sqrt", "squareroot": "sqrt", "log": "log", "ln": "log", "logarithm": "log",
              "logarithmic": "log", "exp": "exp", "exponential": "exp", "max": "max", "maximum": "max",
              "min": "min", "minimum": "min", "argmax": "argmax", "argmin": "argmin", "mod": "mod", "modulo": "mod",
-             "median": "median"}
+             "median": "median", "mean": "mean", "average": "mean", "averages": "mean", "averaged": "mean",
+             "averaging": "mean", "avg": "mean", "sum": "sum", "sums": "sum", "summed": "sum", "summing": "sum",
+             "summation": "sum"}
+# Everyday metric abbreviations, used when the paper itself never defines one.
+_METRIC_NAMES = {"mae": "mean absolute error", "mse": "mean squared error", "rmse": "root mean squared error",
+                 "mape": "mean absolute percentage error", "auc": "area under curve", "iou": "intersection over union"}
 _NUMBER_WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
                  "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
                  "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
@@ -308,29 +313,32 @@ def stem(word):
     word = word.casefold()
     if len(word) <= 3 or not word.isalpha():
         return word
-    for suffix in ("izations", "ization", "izing", "ized", "izes", "ize", "isations", "isation", "ising", "ised", "ises", "ise"):
+    if word.endswith("ies") and len(word) > 4:
+        word = word[:-3] + "y"
+    elif word.endswith(("ches", "shes", "sses", "xes", "zes")) and len(word) > 5:
+        word = word[:-2]
+    elif word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        word = word[:-1]
+    for suffix in ("ization", "izing", "ized", "ize", "isation", "ising", "ised", "ise"):
         if word.endswith(suffix) and len(word) - len(suffix) >= 4:
             return word[:-len(suffix)] + "iz"
-    for suffix, minimum in (("ations", 3), ("ation", 3), ("ating", 3), ("ated", 3), ("ates", 3), ("ators", 3),
-                            ("ator", 3), ("ate", 3), ("ions", 4), ("ion", 4), ("ings", 4), ("ing", 3), ("ies", 3),
-                            ("ed", 3), ("es", 4), ("s", 3), ("ly", 4), ("y", 4), ("e", 3)):
+    for suffix, minimum in (("ment", 5), ("ation", 3), ("ating", 3), ("ated", 3), ("ator", 3), ("ate", 3), ("ion", 4), ("ing", 3),
+                            ("ical", 4), ("ic", 4), ("ed", 3), ("ly", 4), ("y", 3), ("e", 3)):
         if word.endswith(suffix) and len(word) - len(suffix) >= minimum:
-            if suffix == "s" and word.endswith("ss"):
-                return word
             base = word[:-len(suffix)]
-            if suffix in {"ing", "ed", "ings"} and len(base) > 3 and base[-1] == base[-2] and base[-1] not in "sl":
-                base = base[:-1]
-            if suffix in {"ing", "ed", "ings", "es", "s"} and base.endswith("e") and len(base) > 3:
+            if suffix in {"ing", "ed"} and len(base) > 3 and base[-1] == base[-2] and base[-1] not in "sl":
                 base = base[:-1]
             return base
     return word
 
 
 # Pairs that papers and drafts use interchangeably for one operation or quantity.
-_SAME_TERM = {"stepsize": "step size", "lr": "learn rat", "minibatch": "batch", "mean": "averag", "avg": "averag",
-              "clip": "project", "truncat": "project", "initializ": "init", "initialis": "init", "largest": "max",
-              "biggest": "max", "smallest": "min", "hyperparameter": "parameter", "neighbour": "neighbor",
-              "behaviour": "behavior"}
+_SAME_TERM = {"stepsize": "step siz", "lr": "learn rat", "minibatch": "batch", "clip": "project", "truncat": "project",
+              "initializ": "init", "initial": "init", "hyperparameter": "parameter", "neighbour": "neighbor",
+              "behaviour": "behavior", "optimizer": "optimiz", "optimiser": "optimiz", "closest": "nearest",
+              "begin": "start", "convolutional": "convolu", "convolution": "convolu", "largest": "max", "biggest": "max",
+              "highest": "max", "greatest": "max", "smallest": "min", "lowest": "min", "least": "min",
+              "analysis": "analyz", "analys": "analyz", "analyt": "analyz"}
 
 
 def term(word):
@@ -339,6 +347,17 @@ def term(word):
 
 
 _STOP_TERMS = _STOP | {term(word) for word in _GENERIC} | {stem(word) for word in _GENERIC}
+# Everyday words a faithful draft may freely reword; technical nouns it will not.
+EVERYDAY = frozenset(term(word) for word in """
+contain hold keep place put take draw select choose pick get give make count measure start begin end finish last stay remain
+exactly whole full entire total single small large short long new old many few several part kind type form way case point
+source collection member write create build construct allow restrict limit bring treat consider obtain produce
+yield return store describe state list present appear occur happen arrive enter leave add remove drop exclude
+include skip omit ignore avoid join connect link combine merge split divide separate share repeat continue stop run
+compare check verify look find see know ask answer question help need want try work go come move change turn set fix
+throughout overall main primary final initial original common general usual standard simple basic additional extra
+available possible important necessary equal similar close far near high low big wide deep fast slow early late
+""".split())
 
 
 def content_terms(tokens):
@@ -356,16 +375,54 @@ def content_terms(tokens):
     return found
 
 
+def expand_acronyms(tokens, defined):
+    """Tokens for the long form of any abbreviation present in a passage."""
+    extra = []
+    for token in tokens:
+        if token.kind in {"word", "name"}:
+            long = defined.get(token.norm) or (_METRIC_NAMES.get(token.norm) if token.text.isupper() else None)
+            if long:
+                extra.extend(lex(long).tokens)
+    return extra
+
+
+_METRICS = {phrase: name for name, phrases in {
+    "mean absolute error": ("mean absolute error", "mae"),
+    "root mean squared error": ("root mean squared error", "root mean square error", "rmse"),
+    "mean squared error": ("mean squared error", "mean square error", "mse"),
+    "mean absolute percentage error": ("mean absolute percentage error", "mape"),
+    "r squared": ("r squared", "r2", "coefficient of determination"),
+    "accuracy": ("accuracy",), "f1": ("f1", "f1 score", "f measure"), "bleu": ("bleu",), "rouge": ("rouge",),
+    "auc": ("auc", "auroc", "area under curve", "area under the curve", "roc auc"), "ndcg": ("ndcg",),
+    "mean reciprocal rank": ("mean reciprocal rank", "mrr"), "regret": ("regret",), "makespan": ("makespan",),
+    "perplexity": ("perplexity",), "cross entropy": ("cross entropy", "log loss"),
+    "log likelihood": ("log likelihood",), "pearson correlation": ("pearson",), "spearman correlation": ("spearman",),
+    "kendall correlation": ("kendall",), "word error rate": ("word error rate", "wer"), "error rate": ("error rate",),
+    "exact match": ("exact match",), "win rate": ("win rate",), "hit rate": ("hit rate",),
+    "intersection over union": ("intersection over union", "iou"), "kl divergence": ("kl divergence",),
+    "calibration error": ("calibration error", "ece"), "kappa": ("kappa",), "l2 distance": ("euclidean distance", "squared distance"),
+}.items() for phrase in phrases}
+_LONGEST_METRIC = max(len(phrase.split()) for phrase in _METRICS)
+
+
+def metric_names(tokens):
+    """Named measures a passage uses, whichever spelling it chose."""
+    words = [(token.text.casefold(), index) for index, token in enumerate(tokens) if token.kind != "punct" and token.kind != "number"]
+    found, position = set(), 0
+    while position < len(words):
+        for size in range(_LONGEST_METRIC, 0, -1):
+            chosen = " ".join(word for word, _ in words[position:position + size])
+            if len(words) - position >= size and chosen in _METRICS:
+                found.add(_METRICS[chosen])
+                position += size
+                break
+        else:
+            position += 1
+    return found
+
+
 def functions(tokens):
     return {token.norm for token in tokens if token.kind == "function"}
-
-
-def values(token):
-    """Values that state the same quantity, so 60% and 0.6 agree."""
-    result = set(token.readings)
-    if token.percent:
-        result.update(value / 100 for value in token.readings)
-    return result
 
 
 def same_value(draft, source):
@@ -377,6 +434,89 @@ def same_value(draft, source):
         percent, plain = (draft, source) if draft.percent else (source, draft)
         return any(value / 100 in plain.readings[:1] for value in percent.readings[:1])
     return False
+
+
+_UNITS = {name: unit for unit, names in {
+    "angstrom": "å angstrom angstroms", "nm": "nm nanometer nanometers nanometre nanometres",
+    "um": "um μm micrometer micrometers micron microns", "mm": "mm millimeter millimeters millimetre millimetres",
+    "cm": "cm centimeter centimeters centimetre centimetres", "km": "km kilometer kilometers kilometre kilometres",
+    "ns": "ns nanosecond nanoseconds", "us": "us μs microsecond microseconds", "ms": "ms millisecond milliseconds",
+    "second": "s sec secs second seconds", "minute": "min mins minute minutes", "hour": "h hr hrs hour hours",
+    "day": "day days", "week": "week weeks", "month": "month months", "year": "year years",
+    "kb": "kb kilobyte kilobytes", "mb": "mb megabyte megabytes", "gb": "gb gigabyte gigabytes", "tb": "tb terabyte terabytes",
+    "ev": "ev", "mev": "mev", "kj": "kj", "kcal": "kcal", "hz": "hz hertz", "khz": "khz", "mhz": "mhz", "ghz": "ghz",
+    "pa": "pa", "kpa": "kpa", "mpa": "mpa", "gpa": "gpa", "kelvin": "k kelvin", "celsius": "°c celsius",
+    "gram": "g gram grams", "kg": "kg kilogram kilograms", "mg": "mg milligram milligrams"}.items() for name in names.split()}
+_SHORT_UNITS = frozenset({"s", "h", "g", "k", "us", "pa"})
+
+
+def unit_of(tokens, index):
+    """The physical, time or storage unit written directly after a number."""
+    token = tokens[index]
+    if token.percent:
+        return "percent"
+    if token.suffix:
+        return _UNITS.get(token.suffix.casefold())
+    following = tokens[index + 1] if index + 1 < len(tokens) else None
+    if following is None or following.start - token.end > 2:
+        return None
+    name = following.text.casefold().rstrip(".")
+    if name in _SHORT_UNITS and (following.kind != "word" or following.text not in {"s", "h", "g", "K", "us", "Pa"}):
+        return None
+    return _UNITS.get(name)
+
+
+_UPPER = re.compile(r"(?:\b(?:at most|up to|no (?:more|greater|later|longer|higher|larger) than|(?:fewer|less|lower|smaller|shorter|younger|"
+                    r"closer|earlier) than|below|under|within|(?:capped|limited) (?:at|to)|maximum(?: of)?|max|not exceed(?:ing)?|"
+                    r"never exceed(?:s|ing)?)|≤|<=?)\s*(?:about |approximately |the |a |an )?$", re.I)
+_LOWER = re.compile(r"(?:\b(?:at least|no (?:fewer|less|earlier|smaller|lower|shorter) than|(?:more|greater|higher|larger|longer|older|later|"
+                    r"farther|further) than|above|over|beyond|exceed(?:s|ing)?|minimum(?: of)?|min)|≥|>=?)\s*(?:about |approximately |the |a |an )?$", re.I)
+
+
+def limit_of(text, token):
+    """"upper" for "at most 100", "lower" for "at least 100", else None."""
+    before = same_length_text(text[max(0, token.start - 40):token.start])
+    after = same_length_text(text[token.end:token.end + 32])
+    if _UPPER.search(before) or re.match(r"\s?%?\s*(?:\w+\s+)?or (?:less|fewer|younger|below|lower|under)\b", after, re.I):
+        return "upper"
+    if _LOWER.search(before) or re.match(r"\s?%?\s*(?:\w+\s+)?or (?:more|older|above|greater|higher|over|longer)\b", after, re.I):
+        return "lower"
+    return None
+
+
+_NOT_NEGATION = re.compile(r"\bwhether or not\b|\bor not\b|\bnot only\b|\bnot necessarily\b|\bif not\b|\bno\.\s|"
+                           r"\bno (?:more|less|fewer|later|earlier|longer|shorter|greater|smaller|higher|lower|larger) than\b|"
+                           r"\bwithout replacement\b|\bnot exceed(?:ing)?\b", re.I)
+_NEGATION = re.compile(r"\b(?:no|not|never|none|nothing|neither|nor|without|cannot|(?:do|does|did|is|are|was|were|must|should|can)n['’]t|"
+                       r"exclud\w*|omit\w*|skip\w*|ignor\w*|avoid\w*|disabl\w*|drop(?:s|ped|ping)?|remov\w*|discard\w*|zero)\b", re.I)
+
+
+def is_negated(text):
+    """Whether a passage denies, forbids or leaves out what it mentions."""
+    return bool(_NEGATION.search(_NOT_NEGATION.sub(" ", same_length_text(text))))
+
+
+_OPPOSITES = [tuple(re.compile(side, re.I) for side in pair) for pair in (
+    (r"\bone[- ]?(?:sided|tailed)\b", r"\btwo[- ]?(?:sided|tailed)\b"),
+    (r"\bwith replacement\b", r"\bwithout replacement\b"),
+    (r"\bmaximi[sz]\w*", r"\bminimi[sz]\w*"),
+    (r"\b(?:increas|grow)\w*", r"\b(?:decreas|decay|shrink)\w*"),
+    (r"\bconstant (?:step|learning|rate|schedule)", r"\b(?:decay|decreas|anneal|shrink)\w*"),
+    (r"\bascending\b", r"\bdescending\b"), (r"\bpaired\b", r"\bunpaired\b"),
+    (r"\bsupervised\b", r"\bunsupervised\b"), (r"\bweighted\b", r"\bunweighted\b"),
+    (r"\bsynchronous\w*", r"\basynchronous\w*"), (r"\bbalanced\b", r"\b(?:un|im)balanced\b"),
+    (r"\b(?:frozen|freez\w*)\b", r"\bfine[- ]?tun\w*"), (r"\bnormali[sz]ed\b", r"\bunnormali[sz]ed\b"),
+    (r"\bbefore\b", r"\bafter\b"), (r"\b(?:first|earliest)\b", r"\b(?:last|latest|final)\b"),
+    (r"\b(?:largest|highest|longest|greatest)\b", r"\b(?:smallest|lowest|shortest|least)\b"))]
+
+
+def opposite_wording(required, written):
+    """A pair of opposite terms used where only one of them was required."""
+    for left, right in _OPPOSITES:
+        for wanted, other in ((left, right), (right, left)):
+            if wanted.search(required) and not other.search(required) and other.search(written) and not wanted.search(written):
+                return wanted.search(required).group(0), other.search(written).group(0)
+    return None
 
 
 def rounds_to(draft, source):
@@ -394,7 +534,7 @@ def rounds_to(draft, source):
         return False
 
 
-_CONNECTORS = frozenset({"=", ":", "≈", "≃", "~", "←", "of", "is", "to", "at", "as", "was", "are", "be", "equals",
+_CONNECTORS = frozenset({"=", ":", "|", "≈", "≃", "~", "←", "of", "is", "to", "at", "as", "was", "are", "be", "equals",
                          "equal", "set", "fixed", "about", "approximately", "roughly", "around", "exactly", "only"})
 _SENTENCE_END = frozenset({".", ";", "?", "!"})
 _OPEN = frozenset({"(", "[", "{", '"', "'", "`", "*", "$", "+", "<", ">", "≤", "≥"})
@@ -413,10 +553,13 @@ def bindings(tokens, index):
     """
     names, connected = set(), False
     cursor, skipped = index - 1, 0
-    while cursor >= 0 and skipped < 5:
+    while cursor >= 0 and skipped < 7:
         token = tokens[cursor]
         if token.kind == "punct" and token.norm in _SENTENCE_END | {","}:
             break
+        if token.kind == "word" and token.norm.endswith("ly") and len(token.norm) > 4:
+            cursor, skipped = cursor - 1, skipped + 1       # "is initially 0.1"
+            continue
         if token.norm in _CONNECTORS or (token.kind == "punct" and token.norm in _OPEN | {"-"}):
             connected = connected or token.norm in _CONNECTORS
             cursor, skipped = cursor - 1, skipped + 1
@@ -439,7 +582,7 @@ def bindings(tokens, index):
     # only to reach another number: "lr=0.1, momentum=0.9" is two settings.
     cursor = index + 1
     while cursor < len(tokens) and cursor - index <= 12:
-        if tokens[cursor].norm == "%" or tokens[cursor].kind == "number":
+        if tokens[cursor].norm in {"%", "}", "]", ")", "`"} or tokens[cursor].kind == "number":
             cursor += 1
             continue
         ahead = cursor
@@ -465,17 +608,13 @@ def bindings(tokens, index):
 
 # Left-bound phrases and counted nouns specific enough that two different values
 # in the same paper mean a disagreement rather than two unrelated quantities.
-_PARAMETER_PHRASES = frozenset({
-    "learn rat", "step size", "batch size", "weight decay", "momentum", "dropout", "temperatur", "epoch", "iter",
-    "hidden siz", "hidden dimens", "window siz", "beam siz", "beam width", "kernel siz", "embed siz", "embed dimens",
-    "horizon", "discount factor", "pati", "toleranc", "cutoff", "confidenc level", "significanc level", "sampl siz"})
-_PARAMETER_PHRASES = _PARAMETER_PHRASES | {" ".join(term(part) for part in phrase.split()) for phrase in (
+_PARAMETER_PHRASES = frozenset(" ".join(term(part) for part in phrase.split()) for phrase in (
     "learning rate", "step size", "batch size", "weight decay", "hidden size", "hidden dimension", "window size",
     "beam size", "beam width", "kernel size", "embedding size", "embedding dimension", "discount factor",
     "confidence level", "significance level", "sample size", "warmup steps", "random seed", "population size",
-    "mutation rate", "damping factor", "time step", "grid size", "mesh size", "burn in", "decay rate")} | {
-    term(word) for word in ("momentum", "dropout", "temperature", "epochs", "iterations", "horizon", "patience",
-                            "tolerance", "cutoff", "seed", "capacity", "threshold", "radius")}
+    "mutation rate", "damping factor", "time step", "grid size", "mesh size", "burn in", "decay rate", "momentum",
+    "dropout", "temperature", "epochs", "iterations", "horizon", "patience", "tolerance", "cutoff", "seed",
+    "capacity", "threshold", "radius"))
 _COUNTED = frozenset("#" + term(word) for word in (
     "epochs", "iterations", "rounds", "layers", "heads", "folds", "seeds", "trees", "clusters", "repetitions",
     "replicates", "trials", "restarts", "participants", "subjects", "documents", "machines", "jobs", "nodes"))
@@ -520,7 +659,42 @@ def locators(text):
         if raw.isalpha() and (not raw.isupper() or (kind not in {"appendix"} and raw not in _ROMAN)):
             continue  # "table a", "section of": prose, not a pointer.
         result.append(Locator(kind, _label(kind, raw), match.start(), match.end(), text[match.start():match.end()]))
+        position = match.end()
+        while match.group("kind").lower().endswith("s") or match.group("kind") == "§":
+            more = re.match(r"(?:\([a-z]\))?\s*(?:,\s*(?:and\s+)?|and\s+|&\s*|-\s*)\(?([0-9]{1,3}(?:\.[0-9]{1,3}){0,3})\)?(?![\w%])",
+                            clean[position:position + 24])
+            if not more:
+                break
+            result.append(Locator(kind, _label(kind, more.group(1)), position + more.start(1), position + more.end(1),
+                                  text[position + more.start(1):position + more.end(1)]))
+            position += more.end()
     return result
+
+
+def intervals(text):
+    """Literal intervals such as [-1, 1], as pairs of values."""
+    found = set()
+    for match in re.finditer(r"[\[(]\s*(-?\s?[0-9.]{1,12})\s*,\s*(-?\s?[0-9.]{1,12})\s*[\])]", same_length_text(text)):
+        pair = tuple(_decimal(part.replace(" ", "").rstrip(".")) for part in match.groups())
+        if None not in pair and pair[0] < pair[1]:
+            found.add(pair)
+    return found
+
+
+def acronyms(text):
+    """Long forms a text defines itself, as in "mean absolute error (MAE)"."""
+    found = {}
+    clean = same_length_text(text)
+    for match in re.finditer(r"\(([A-Z][A-Za-z]{1,7}?)s?\)", clean):
+        letters = match.group(1).lower()
+        words = re.findall(r"[A-Za-z]+", clean[max(0, match.start() - 160):match.start()])
+        for size in range(len(letters), len(letters) + 3):
+            chosen = words[-size:]
+            initials = [word[0].lower() for word in chosen if word.lower() not in _STOP or len(chosen) == len(letters)]
+            if len(chosen) == size and "".join(initials) == letters:
+                found.setdefault(letters, " ".join(chosen).lower())
+                break
+    return found
 
 
 def locator_labels(text):

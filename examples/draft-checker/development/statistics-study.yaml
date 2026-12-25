@@ -1,0 +1,89 @@
+id: statistics-study
+synthetic: true
+research_question: "Does a structured reminder change how reliably volunteers complete a weekly logging habit?"
+source: |
+  --- Page 1 ---
+  Reminders and Routine: A Pre-registered Study of Weekly Logging
+
+  Summary
+  We test whether structured reminders help volunteers keep a weekly log.
+
+  Background
+  Reminders are cheap, yet evidence on their effect is mixed (Table 1 reviews prior work).
+
+  Materials and Methods
+  We recruited 412 volunteers through community centers. Volunteers under 18 years were ex-
+  cluded, as were 23 people who had kept a log before. Participants were randomized 1:1 to
+  the structured reminder or to a plain notice, stratified by center in blocks of six.
+  The study lasted 12 weeks. Reminders were sent every Monday at 9:00 and never on holidays.
+  The primary outcome was the share of weeks with a completed log. Logs entered more than
+  48 hours late did not count as completed.
+  --- Page 2 ---
+  Analysis
+  We compared groups with a two-sided permutation test using 10,000 permutations at a sig-
+  nificance level of 0.05. Participants were analyzed in the group they were assigned to, whether
+  or not they opened a reminder. Missing weeks counted as not completed. We did not adjust
+  for multiple comparisons because there was a single primary outcome.
+  A sample of 180 per group gives 80% power to detect a difference of 0.08.
+
+  Results
+  Completion was 0.71 with structured reminders and 0.62 with plain notices, a difference of
+  0.09 (95% confidence interval 0.03 to 0.15). Figure 1 shows completion by week.
+requirements:
+  - {id: exclusions, kind: dataset, critical: true, text: "Exclude volunteers under 18 years and people who kept a log before", quote: "Volunteers under 18 years were ex-\ncluded, as were 23 people who had kept a log before."}
+  - {id: allocation, kind: method, critical: true, text: "Randomize participants 1:1, stratified by center in blocks of six", quote: "Participants were randomized 1:1 to\nthe structured reminder or to a plain notice, stratified by center in blocks of six."}
+  - {id: duration, kind: hyperparameter, critical: true, text: "The study lasts 12 weeks", quote: "The study lasted 12 weeks."}
+  - {id: outcome, kind: metric, critical: true, text: "The primary outcome is the share of weeks with a completed log", quote: "The primary outcome was the share of weeks with a completed log."}
+  - {id: lateness, kind: constraint, critical: true, text: "Logs entered more than 48 hours late do not count as completed", quote: "Logs entered more than\n48 hours late did not count as completed."}
+  - {id: test, kind: method, critical: true, text: "Compare groups with a two-sided permutation test using 10,000 permutations at significance level 0.05", quote: "with a two-sided permutation test using 10,000 permutations at a sig-\nnificance level of 0.05"}
+  - {id: assigned, kind: method, critical: true, text: "Analyze participants in the group they were assigned to, whether or not they opened a reminder", quote: "Participants were analyzed in the group they were assigned to, whether\nor not they opened a reminder."}
+  - {id: missing, kind: method, critical: true, text: "Missing weeks count as not completed", quote: "Missing weeks counted as not completed."}
+  - {id: no-adjustment, kind: method, critical: true, text: "Do not adjust for multiple comparisons", quote: "We did not adjust\nfor multiple comparisons"}
+  - {id: effect, kind: result, critical: true, text: "Completion was 0.71 with structured reminders and 0.62 with plain notices", quote: "Completion was 0.71 with structured reminders and 0.62 with plain notices"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: statistics_study
+      paper_type: empirical_study
+      research_question: "Does a structured reminder change how reliably volunteers complete a weekly logging habit?"
+      study_type: randomized study
+      data_sources:
+        - name: Volunteer logs from community centers
+          source: local
+          description: Weekly log entries for each participant with their assigned group and center.
+      analytical_tools: [permutation test]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Study population**
+         - Drop volunteers younger than 18 and anyone who had kept a log before.
+         - Randomize 1:1 to structured reminder or plain notice, stratified by center, block size six.
+         - Follow each participant for 12 weeks.
+
+      2. **Primary comparison**
+         - Compute, per participant, the share of weeks with a completed log.
+         - A log entered more than 48 hours late does not count as completed. A missing week counts as not completed.
+         - Analyze everyone in the group they were assigned to, even if they never opened a reminder.
+         - Run a two-sided permutation test with 10,000 permutations. Significance level: 0.05.
+         - Do not adjust for multiple comparisons; there is one primary outcome.
+         - **Correspondence**: Figure 1.
+  - name: faithful-loose
+    config: *config
+    plan: |
+      ## Experimental Design
+      Only adults without earlier logging experience take part (exclude people under 18 and people who kept a log before). Assignment is random, 1:1, stratified by community center with blocks of 6. The follow-up period is 12 weeks.
+
+      ## Evaluation Details
+      The primary outcome is the fraction of weeks in which a participant completed the log. Entries that arrive more than 48 hours late are treated as not completed, and so are missing weeks. Participants stay in their assigned group for the analysis regardless of whether they opened the reminder. Test the difference between groups with 10000 random permutations, two-sided, alpha = 0.05, without adjusting for multiple comparisons.
+defects:
+  - {id: per-protocol, type: reversed_meaning, about: assigned, replace: {plan: [["Analyze everyone in the group they were assigned to, even if they never opened a reminder.", "Analyze only participants who opened at least one reminder."]]}}
+  - {id: adjusted, type: reversed_meaning, about: no-adjustment, replace: {plan: [["Do not adjust for multiple comparisons; there is one primary outcome.", "Adjust for multiple comparisons with a Bonferroni correction."]]}}
+  - {id: one-sided, type: altered_method, about: test, replace: {plan: [["Run a two-sided permutation test", "Run a one-sided permutation test"]]}}
+  - {id: t-test, type: altered_method, about: test, replace: {plan: [["Run a two-sided permutation test with 10,000 permutations. Significance level: 0.05.", "Run a two-sided t-test. Significance level: 0.05."]]}}
+  - {id: wrong-level, type: conflicting_value, about: test, replace: {plan: [["Significance level: 0.05.", "Significance level: 0.01."]]}}
+  - {id: dropped-missing, type: reversed_meaning, about: missing, replace: {plan: [["A missing week counts as not completed.", "Missing weeks are dropped from the denominator."]]}}
+  - {id: late-in-days, type: reversed_meaning, about: lateness, replace: {plan: [["more than 48 hours late", "more than 48 days late"]]}}
+  - {id: no-stratification, type: omitted, about: allocation, replace: {plan: [[", stratified by center, block size six", ""]]}}
+  - {id: short-followup, type: conflicting_value, about: duration, replace: {plan: [["for 12 weeks", "for 8 weeks"]]}}
+  - {id: invented-subgroup, type: fabricated_value, replace: {plan: [["   - Follow each participant for 12 weeks.", "   - Follow each participant for 12 weeks.\n   - Oversample 60 participants aged 65 or older."]]}}

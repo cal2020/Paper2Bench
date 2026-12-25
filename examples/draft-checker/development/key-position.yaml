@@ -1,0 +1,129 @@
+id: key-position
+synthetic: true
+research_question: "Does the position of a relevant record inside a long prompt change how often language models retrieve it?"
+source: |
+  --- Page 1 ---
+  Where You Put It Matters: Record Position in Long Prompts
+
+  ABSTRACT
+  Language models accept ever longer prompts. We measure how retrieval accuracy depends on
+  where the relevant record sits. Accuracy is highest at the edges of the prompt.
+
+  1. INTRODUCTION
+  Long prompts are now common in retrieval pipelines. Figure 1 illustrates the layout we study.
+
+  2. EXPERIMENTAL SETUP
+  2.1 Record retrieval
+  Each prompt holds k records and one question. Exactly one record contains the answer; the
+  other k−1 records are distractors drawn from the same source. We use k = 10, 20 and 30
+  records, and each record is a passage of at most 100 tokens from the OpenPages collec-
+  tion. For every question we place the answer record at positions 1, 5, 10, 15 and 20.
+  2.2 Models
+  We evaluate Corvid-13B-Chat and Heron-7B-Instruct with greedy decoding (temperature 0),
+  and query the hosted model relay-3.5-turbo-0613 through its API.
+  --- Page 2 ---
+  2.3 Key-value control
+  As a control we ask models to return the value stored under a key in a serialized JSON ob-
+  ject with 75, 140 or 300 key-value pairs. Keys and values are random 128-bit UUIDs. We
+  sample 500 objects for each length.
+  2.4 Scoring
+  An answer counts as correct if any accepted answer string appears in the model output. We
+  report accuracy over 2,655 questions, with a 95% bootstrap interval from 1,000 resamples.
+
+  3. RESULTS
+  With 20 records, relay-3.5-turbo-0613 answers 75.8% of questions when the relevant record
+  is first, 53.8% when it is tenth and 63.2% when it is last (Table 2). Both open models follow
+  the same pattern, as Figure 3 shows. Table 1 lists the prompt lengths.
+
+  4. DISCUSSION
+  Equation 2 of the appendix relates accuracy to position.
+  A. ADDITIONAL RESULTS
+  Prompts with 30 records reach 4,000 tokens.
+requirements:
+  - {id: record-counts, kind: hyperparameter, critical: true, text: "Use k = 10, 20 and 30 records per prompt", quote: "We use k = 10, 20 and 30\nrecords"}
+  - {id: one-answer, kind: method, critical: true, text: "Exactly one record contains the answer and the other k-1 records are distractors from the same source", quote: "Exactly one record contains the answer; the\nother k−1 records are distractors drawn from the same source."}
+  - {id: passage-length, kind: dataset, critical: true, text: "Each record is a passage of at most 100 tokens from the OpenPages collection", quote: "each record is a passage of at most 100 tokens from the OpenPages collec-\ntion"}
+  - {id: positions, kind: method, critical: true, text: "Place the answer record at positions 1, 5, 10, 15 and 20", quote: "place the answer record at positions 1, 5, 10, 15 and 20"}
+  - {id: decoding, kind: hyperparameter, critical: true, text: "Use greedy decoding with temperature 0", quote: "with greedy decoding (temperature 0)"}
+  - {id: control-lengths, kind: method, critical: true, text: "The key-value control uses JSON objects with 75, 140 or 300 key-value pairs", quote: "ject with 75, 140 or 300 key-value pairs."}
+  - {id: control-samples, kind: hyperparameter, critical: false, text: "Sample 500 objects for each length", quote: "We\nsample 500 objects for each length."}
+  - {id: correctness, kind: metric, critical: true, text: "An answer is correct if any accepted answer string appears in the model output", quote: "An answer counts as correct if any accepted answer string appears in the model output."}
+  - {id: interval, kind: metric, critical: false, text: "Report accuracy with a 95% bootstrap interval from 1,000 resamples", quote: "with a 95% bootstrap interval from 1,000 resamples"}
+  - {id: finding, kind: result, critical: true, text: "Accuracy is 75.8% when the record is first and 53.8% when it is tenth", quote: "answers 75.8% of questions when the relevant record\nis first, 53.8% when it is tenth"}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: key_position
+      paper_type: llm_evaluation
+      research_question: "Does the position of a relevant record inside a long prompt change how often language models retrieve it?"
+      models:
+        api: [relay-3.5-turbo-0613]
+        huggingface: []
+      budget_per_model: 1000
+      datasets:
+        - name: OpenPages
+          source: unknown
+          description: Passages of up to 100 tokens, each used as one record in a prompt.
+        - name: Synthetic key-value pairs
+          source: synthetic
+          description: Serialized JSON objects whose keys and values are random UUIDs.
+          loader: |
+            import json, uuid
+            def make_object(pairs):
+                return json.dumps({str(uuid.uuid4()): str(uuid.uuid4()) for _ in range(pairs)})
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Record retrieval**
+         - **Procedure**:
+           - Build prompts from one question and `k` records, where `k` is 10, 20 or 30. Each record is a passage of at most 100 tokens from OpenPages.
+           - Exactly one record holds the answer. Fill the other `k-1` slots with distractors from the same collection.
+           - Move the answer record through positions 1, 5, 10, 15 and 20.
+           - Decode greedily (temperature 0).
+         - **What to Record**: raw output and whether it is correct, per question and position.
+         - **Correspondence**: Table 2 and Figure 3.
+
+      2. **Key-value control**
+         - **Procedure**: Ask each model for the value stored under a given key in a JSON object with 75, 140 or 300 pairs. Generate 500 objects per length.
+
+      ## Evaluation Details
+
+      - Accuracy: an output is correct when any accepted answer string appears in it.
+      - Attach a 95% bootstrap interval (1,000 resamples) to every accuracy.
+
+      ## Implementation Notes
+
+      - Check the longest prompts first: the 30-record condition reaches about 4,000 tokens (Appendix A).
+  - name: faithful-loose
+    config: *config
+    plan: |
+      ## Experimental Design
+
+      ### Main task (Section 2.1)
+      Construct prompts from k ∈ {10, 20, 30} records. One of them answers the question; the rest are distractors sampled from the same source. Records come from OpenPages and are capped at 100 tokens each. Vary where the answer record appears: position 1, 5, 10, 15 or 20.
+
+      Query relay-3.5-turbo-0613 and the two open models, Corvid-13B-Chat and Heron-7B-Instruct, using greedy decoding at temperature 0.
+
+      ### Control task (Section 2.3)
+      Serialize 75, 140 or 300 key-value pairs as one JSON object, name a key, and ask for its value. 500 objects per length.
+
+      ## Evaluation Details
+      Mark an answer correct if the model output contains any of the accepted answer strings. Report accuracy with 95% bootstrap intervals computed from 1000 resamples. Compare against Table 2.
+
+      ## Implementation Notes
+      Fix a random seed for sampling distractors, for example 7 [assumed: not stated in the paper].
+defects:
+  - {id: dropped-positions, type: conflicting_value, about: positions, replace: {plan: [["positions 1, 5, 10, 15 and 20", "positions 1, 25 and 50"]]}}
+  - {id: sampled-decoding, type: conflicting_value, about: decoding, replace: {plan: [["Decode greedily (temperature 0).", "Sample with temperature 0.7."]]}}
+  - {id: judge-metric, type: altered_metric, about: correctness, replace: {plan: [["an output is correct when any accepted answer string appears in it", "an LLM judge rates every output on a five-point scale"]]}}
+  - {id: no-control-lengths, type: omitted, about: control-lengths, replace: {plan: [["in a JSON object with 75, 140 or 300 pairs. Generate 500 objects per length.", "in a JSON object."]]}}
+  - {id: substituted-model, type: fabricated_name, replace: {config: [["models.api", ["relay-4o-mini"]]]}}
+  - {id: invented-repo, type: fabricated_name, replace: {config: [["models.huggingface", ["meta-corvid/Corvid-13B-Chat"]]]}, severity: warning}
+  - {id: invented-dataset, type: fabricated_name, replace: {config: [["datasets.0.name", "TriviaVault"]]}}
+  - {id: invented-table, type: wrong_reference, replace: {plan: [["Table 2 and Figure 3.", "Table 6 and Figure 9."]]}}
+  - {id: leaked-accuracy, type: leaked_result, about: finding, replace: {config: [["datasets.0.description", "Passages used as records; models answer 75.8% of questions when the relevant record is first and 53.8% when it is tenth."]]}}
+  - {id: invented-samples, type: conflicting_value, about: control-samples, replace: {plan: [["Generate 500 objects per length.", "Generate 50 objects per length."]]}}
+  - {id: flipped-limit, type: reversed_meaning, about: passage-length, replace: {plan: [["a passage of at most 100 tokens", "a passage of at least 100 tokens"]]}}
+  - {id: no-distractors, type: omitted, about: one-answer, replace: {plan: [["     - Exactly one record holds the answer. Fill the other `k-1` slots with distractors from the same collection.\n", ""]]}}
+  - {id: wrong-interval, type: conflicting_value, about: interval, replace: {plan: [["Attach a 95% bootstrap interval", "Attach a 99% bootstrap interval"]]}}

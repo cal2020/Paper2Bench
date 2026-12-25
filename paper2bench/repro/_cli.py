@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import socket
+import sqlite3
 import sys
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError
 
 from .authoring import draft_experiment, ingest_source
+from .budgets import BudgetConflict, BudgetExceeded, BudgetNotFound
 from .bundles import export_bundle, replay_bundle
 from .demo import create_demo, create_optimization_demo
 from .engine import Engine
 from .models import ExperimentSpec
-from .providers import ProviderClient, ProviderProfile
+from .providers import ProviderClient, ProviderConfigurationError, ProviderProfile
 from .runtime import DockerRunner
+from .storage import StorageError
 
 
 def parser() -> argparse.ArgumentParser:
@@ -127,10 +132,46 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
+# Every other command needs what an earlier one stored. Creating an empty state for
+# it would hide a mistyped --state: "runs" would list nothing, "worker" wait forever.
+_STARTS_STATE = {"ingest", "dataset", "profile", "budget-create", "demo", "serve"}
+
+
 def _read_json(path: Path) -> dict:
     if path.stat().st_size > 16 * 1024 * 1024:
         raise ValueError("JSON input exceeds 16 MiB")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _local_service(engine: Engine, run: dict) -> str | None:
+    """Name the service on this machine that a waiting run needs: Docker or a model URL."""
+    if run["state"] == "running" and run["lease_expires_at"] > time.time():
+        return None  # Another worker holds it.
+    try:
+        spec = engine.load_spec(run["spec_hash"])
+        if spec.workload.kind == "python" and spec.policy.placement == "local":
+            return "Docker"
+        # An interrupted model run is closed without asking its server again.
+        if spec.workload.kind == "model_classification" and run["state"] == "queued":
+            profile = ProviderProfile.model_validate(
+                engine.artifacts.get_json(spec.workload.provider_profile)
+            )
+            return profile.base_url if profile.location == "local" else None
+    except (ValueError, StorageError):
+        pass  # The attempt records why it cannot start.
+    return None
+
+
+def _answers(service: str) -> bool:
+    if service == "Docker":
+        return DockerRunner().available()
+    url = urlsplit(service)
+    try:
+        address = (url.hostname, url.port or (443 if url.scheme == "https" else 80))
+        socket.create_connection(address, timeout=2).close()
+    except OSError:
+        return False
+    return True
 
 
 def _print(value) -> None:
@@ -162,9 +203,12 @@ def main(argv: list[str] | None = None) -> int:
             client = WorkerClient(
                 args.url, args.worker_id, args.token_env, args.spool, images, args.memory_mb
             )
+            previous = None
             while True:
-                outcome = client.run_once()
-                _print(outcome)
+                outcome = client.run_once(ready=DockerRunner().available)
+                if outcome != previous:  # An idle worker looks again every second.
+                    _print(outcome)
+                previous = outcome
                 if args.once:
                     return 2 if outcome["state"] in {"error", "fenced", "pending_submission"} else 0
                 time.sleep(args.poll)
@@ -175,6 +219,13 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 _print(schema)
             return 0
+        if args.command not in _STARTS_STATE and not (args.state / "runs.sqlite3").is_file():
+            if args.command == "freeze":
+                ExperimentSpec.model_validate(_read_json(args.path))  # Name a bad file first.
+            raise FileNotFoundError(
+                f"no experiment state in {args.state}; check --state, which goes before the "
+                "command, or start one with ingest, dataset, profile, budget-create, demo or serve"
+            )
         engine = Engine(args.state)
         if args.command == "ingest":
             receipt = ingest_source(args.path, engine.artifacts, parser_image=args.parser_image)
@@ -191,29 +242,43 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "draft":
             if args.out.exists():
                 raise FileExistsError("draft output already exists")
+            if args.source_manifest:
+                manifest = engine.artifacts.get_json(args.source_manifest)
+                if not isinstance(manifest, dict) or manifest.get("source_sha256") != args.source:
+                    raise ValueError("--source-manifest does not belong to --source")
             profile = ProviderProfile.model_validate(engine.artifacts.get_json(args.profile))
             client = ProviderClient(profile)
+            client.validate(local_only=not args.allow_cloud)  # Before any quota is reserved.
             if args.budget:
                 from .budgets import BudgetedProviderClient
 
                 client = BudgetedProviderClient(client, engine.budgets, args.budget)
-            spec = draft_experiment(
-                args.source,
-                args.dataset,
-                engine.artifacts,
-                client,
-                args.model,
-                not args.allow_cloud,
-                DockerRunner().resolve_image(args.image),
-                args.max_output_tokens,
-            )
-            if args.source_manifest:
-                spec = ExperimentSpec.model_validate(
-                    {**spec.model_dump(mode="json"), "source_manifest_sha256": args.source_manifest}
-                )
             # Exclusive creation keeps an existing reviewed draft from being overwritten.
+            # Create the file first: a missing or read-only folder must be found before
+            # the model request, which cannot be taken back, and not after it.
             with args.out.open("x", encoding="utf-8") as handle:
-                handle.write(json.dumps(spec.model_dump(mode="json"), indent=2) + "\n")
+                try:
+                    spec = draft_experiment(
+                        args.source,
+                        args.dataset,
+                        engine.artifacts,
+                        client,
+                        args.model,
+                        not args.allow_cloud,
+                        DockerRunner().resolve_image(args.image),
+                        args.max_output_tokens,
+                    )
+                    if args.source_manifest:
+                        spec = ExperimentSpec.model_validate(
+                            {
+                                **spec.model_dump(mode="json"),
+                                "source_manifest_sha256": args.source_manifest,
+                            }
+                        )
+                    handle.write(json.dumps(spec.model_dump(mode="json"), indent=2) + "\n")
+                except BaseException:
+                    args.out.unlink()
+                    raise
             _print({"draft": str(args.out), "unresolved": list(spec.unresolved), "frozen": False})
         elif args.command == "freeze":
             _print({"spec_hash": engine.freeze(_read_json(args.path))})
@@ -240,24 +305,54 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "worker":
             if not 0.1 <= args.poll <= 5:
                 raise ValueError("worker polling interval must be between 0.1 and 5 seconds")
+            name = uuid.uuid4().hex
+            reported: set[str] = set()
             try:
                 while True:
+                    stopped: set[str] = set()
                     for run in engine.runs.list_runs():
                         if run["state"] in {"queued", "running"}:
-                            _print(engine.execute(run["run_id"]))
+                            # Without its service each waiting run would fail for good
+                            # within seconds. Leave them queued until it is back.
+                            service = _local_service(engine, run)
+                            if service and (service in stopped or not _answers(service)):
+                                stopped.add(service)
+                                continue
+                            outcome = engine.execute(run["run_id"], worker=name)
+                            # Runs held by a remote or another worker come by on every
+                            # look at the queue. Print only the attempts made here.
+                            if outcome["worker"] == name and outcome["attempt"] > run["attempt"]:
+                                _print(outcome)
+                    for service in sorted(stopped - reported):
+                        _print_error(
+                            "service_unavailable",
+                            f"{service} does not answer; runs that need it stay queued",
+                        )
+                    reported = stopped
                     if args.once:
-                        break
+                        return 2 if stopped else 0
                     time.sleep(args.poll)
             except KeyboardInterrupt:
                 return 130
         elif args.command == "serve":
             if not 1 <= args.port <= 65535:
                 raise ValueError("port must be between 1 and 65535")
-            import uvicorn
+            try:
+                import uvicorn
 
-            from .api import create_app
-
-            uvicorn.run(create_app(args.state), host="127.0.0.1", port=args.port)
+                from .api import ServerConfigurationError, create_app
+            except ModuleNotFoundError:
+                _print_error(
+                    "missing_dependency",
+                    'the API needs more packages: python -m pip install -e ".[repro-api]"',
+                )
+                return 2
+            try:
+                app = create_app(args.state)
+            except ServerConfigurationError as exc:
+                _print_error("configuration_error", str(exc))
+                return 2
+            uvicorn.run(app, host="127.0.0.1", port=args.port)
         elif args.command == "comparison-freeze":
             from .comparisons import freeze_comparison
 
@@ -301,7 +396,17 @@ def main(argv: list[str] | None = None) -> int:
             "validation_error",
             exc.errors(include_input=False, include_url=False, include_context=False),
         )
-    except (ValueError, OSError, KeyError) as exc:
+    except (
+        ValueError,
+        OSError,
+        KeyError,
+        StorageError,
+        BudgetNotFound,
+        BudgetConflict,
+        BudgetExceeded,
+        ProviderConfigurationError,
+        sqlite3.Error,
+    ) as exc:
         _print_error(type(exc).__name__, str(exc))
     except Exception as exc:  # noqa: BLE001 - keep remote diagnostics out of CLI output
         # Provider/runtime exceptions are intentionally not echoed with remote text.

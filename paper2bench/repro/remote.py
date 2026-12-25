@@ -29,7 +29,8 @@ from .models import (
     parse_dataset,
     parse_predictions,
 )
-from .runtime import sanitized_input
+from .runtime import ExecutionFailure, ResourceExhausted, sanitized_input
+from .storage import StorageError
 
 
 class RemoteConflict(ValueError):
@@ -177,6 +178,46 @@ class RemoteCoordinator:
         )
         return assignment.model_dump(mode="json")
 
+    def _assignment_or_close(self, run: dict, worker_id: str, lease_seconds: float) -> dict | None:
+        """Close a leased run that can never be assigned, as a local worker would.
+
+        A run frozen before a software update, for example, fails validation on
+        every claim. Left open it keeps its lease and holds up all later runs.
+        Other storage or database trouble is not the run's fault and propagates.
+        """
+        try:
+            return self._assignment(run, worker_id, lease_seconds)
+        except ResourceExhausted:
+            state, error = "resource_exhausted", "execution_resource_limit_reached"
+        except (ValueError, ExecutionFailure, StorageError):
+            state, error = "invalid", "experiment_or_output_validation_failed"
+        result_hash = self.engine.artifacts.put_json(
+            {
+                "schema_version": "1",
+                "run_id": run["run_id"],
+                "spec_hash": run["spec_hash"],
+                "execution_state": state,
+                "assessment": {"verdict": "not_tested", "reason": error},
+                "provider_calls": [],
+            }
+        )
+        self.engine.runs.attach_diagnostic(run["run_id"], run["token"], result_hash)
+        self.engine.runs.finish(run["run_id"], run["token"], state, result_hash, error)
+        return None
+
+    def _suits(self, run: dict, images: tuple[str, ...], max_memory_mb: int) -> bool:
+        try:
+            spec = self.engine.load_spec(run["spec_hash"])
+        except (ValueError, StorageError):
+            return False  # A local worker or resume records why this run cannot start.
+        return (
+            spec.workload.kind == "python"
+            and spec.policy.placement == "remote"
+            and not spec.policy.local_only
+            and spec.workload.image in images
+            and spec.limits.memory_mb <= max_memory_mb
+        )
+
     def claim(
         self, worker_id: str, images: tuple[str, ...], max_memory_mb: int, lease_seconds: float = 30
     ) -> dict | None:
@@ -201,24 +242,24 @@ class RemoteCoordinator:
                     run["worker"] == owner
                     and run["state"] == "running"
                     and self.engine.runs.is_active(run["run_id"], run["token"])
+                    # A worker restarted with other images or less memory cannot
+                    # run its old work. Renewing would keep it from everyone.
+                    and self._suits(run, images, max_memory_mb)
                 ):
                     if self.engine.runs.heartbeat(run["run_id"], run["token"], duration):
-                        return self._assignment(run, worker_id, duration)
+                        assignment = self._assignment_or_close(run, worker_id, duration)
+                        if assignment is not None:
+                            return assignment
             for run in runs:
                 if run["state"] not in {"queued", "running"}:
                     continue
-                spec = self.engine.load_spec(run["spec_hash"])
-                if (
-                    spec.workload.kind != "python"
-                    or spec.policy.placement != "remote"
-                    or spec.policy.local_only
-                    or spec.workload.image not in images
-                    or spec.limits.memory_mb > max_memory_mb
-                ):
+                if not self._suits(run, images, max_memory_mb):
                     continue
                 lease = self.engine.runs.claim(run["run_id"], owner, duration)
                 if lease is not None:
-                    return self._assignment(lease, worker_id, duration)
+                    assignment = self._assignment_or_close(lease, worker_id, duration)
+                    if assignment is not None:
+                        return assignment
         return None
 
     def heartbeat(self, worker_id: str, run_id: str, token: int, lease_seconds: float = 30) -> bool:

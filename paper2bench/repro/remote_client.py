@@ -19,6 +19,8 @@ import re
 import stat
 import tempfile
 import threading
+import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -28,7 +30,7 @@ import httpx
 from pydantic import Field, StrictFloat, StrictInt, model_validator
 
 from .models import SHA256, FrozenModel, Limits, WorkloadSpec, canonical_bytes, parse_predictions
-from .providers import ProviderClient, ProviderProfile
+from .providers import ProviderClient, ProviderConfigurationError, ProviderProfile
 from .remote import WorkerMeasurements
 from .runtime import (
     DockerRunner,
@@ -42,6 +44,10 @@ from .runtime import (
 
 MAX_BODY_BYTES = 20 * 1024 * 1024
 MAX_CODE_BYTES = 1024 * 1024
+# Assignments and completions can hold many megabytes. The lease starts when the
+# server answers a claim, so a claim must finish well before those 30 seconds.
+_CLAIM_SECONDS = 20
+_COMPLETE_SECONDS = 60
 _RUN_ID = re.compile(r"[0-9a-f]{32}\Z")
 _WORKER_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 _CONTAINER_NAME = re.compile(r"paper2bench-[0-9a-f]{32}\Z")
@@ -83,6 +89,20 @@ class _RemoteHTTPError(WorkerClientError):
         super().__init__(code)
         self.code = code
         self.status = status
+
+
+def _http_status(error: Exception) -> dict:
+    """A number tells a wrong token (401) from a wrong worker ID (403) or a failure (500)."""
+    status = getattr(error, "status", None)
+    return {} if status is None else {"http_status": status}
+
+
+def _temporary(error: Exception) -> bool:
+    return isinstance(error, _RemoteHTTPError) and (
+        error.code == "remote_outcome_unknown"
+        or error.status == 429
+        or (error.status is not None and error.status >= 500)
+    )
 
 
 class _Assignment(FrozenModel):
@@ -217,6 +237,7 @@ class WorkerClient:
         self.images = tuple(sorted(set(images)))
         self.max_memory_mb = max_memory_mb
         self._transport = transport
+        self._runtime_stopped = False
         self._coordinator_hash = hashlib.sha256(self.base_url.encode()).hexdigest()
 
     @contextmanager
@@ -427,7 +448,9 @@ class WorkerClient:
         interval = max(0.01, min(assignment.lease_seconds / 3, 5))
 
         def maintain_lease():
+            expires = time.monotonic() + assignment.lease_seconds
             while not stop.wait(interval):
+                sent = time.monotonic()
                 try:
                     response = self._request(
                         "/worker/heartbeat",
@@ -445,7 +468,13 @@ class WorkerClient:
                     ):
                         lost.set()
                         return
-                except Exception:
+                    expires = sent + assignment.lease_seconds
+                except Exception as exc:
+                    # A dropped connection or a restarting server says nothing about
+                    # the lease. Stop only once the lease must have run out; the
+                    # server still refuses a completion that arrives too late.
+                    if _temporary(exc) and time.monotonic() < expires:
+                        continue
                     lost.set()
                     return
 
@@ -545,6 +574,7 @@ class WorkerClient:
                     "token": pending.token,
                     "completion": pending.completion.model_dump(mode="json"),
                 },
+                timeout=_COMPLETE_SECONDS,
             )
         except _RemoteHTTPError as exc:
             if exc.status in {409, 410}:
@@ -552,7 +582,12 @@ class WorkerClient:
                 os.replace(self.spool / "pending.json", archive)
                 self._sync_directory()
                 return {"state": "fenced", "run_id": pending.run_id, "error": "submission_fenced"}
-            return {"state": "pending_submission", "run_id": pending.run_id, "error": exc.code}
+            return {
+                "state": "pending_submission",
+                "run_id": pending.run_id,
+                "error": exc.code,
+                **_http_status(exc),
+            }
         except Exception:
             return {
                 "state": "pending_submission",
@@ -578,14 +613,22 @@ class WorkerClient:
         self._sync_directory()
         return {"state": "completed", "run_id": pending.run_id, "run_state": response["state"]}
 
-    def run_once(self) -> dict:
-        """Replay a pending completion first, otherwise execute at most one assignment."""
+    def run_once(self, *, ready: Callable[[], bool] = lambda: True) -> dict:
+        """Replay a pending completion first, otherwise execute at most one assignment.
+
+        ``ready`` tells whether containers can start now. While they cannot, an
+        assignment is left alone until its lease runs out, and no other is claimed:
+        reporting each one as unsupported would use up the whole queue.
+        """
         try:
             ProviderClient(self._profile).validate(local_only=self._profile.location == "local")
             with self._locked_spool():
                 pending = self._read_pending()
                 if pending is not None:
                     return self._submit_pending(pending)
+                if self._runtime_stopped and not ready():
+                    raise WorkerClientError("runtime_unavailable")
+                self._runtime_stopped = False
                 response = self._request(
                     "/worker/claim",
                     {
@@ -593,14 +636,21 @@ class WorkerClient:
                         "images": list(self.images),
                         "max_memory_mb": self.max_memory_mb,
                     },
+                    timeout=_CLAIM_SECONDS,
                 )
                 if set(response) != {"assignment"}:
                     raise WorkerClientError("invalid_claim_response")
                 if response["assignment"] is None:
                     return {"state": "idle"}
                 assignment, spec = self._validate_assignment(response["assignment"])
+                if not ready():
+                    self._runtime_stopped = True
+                    raise WorkerClientError("runtime_unavailable")
                 return self._execute(assignment, spec)
         except WorkerClientError as exc:
-            return {"state": "error", "error": str(exc)}
+            return {"state": "error", "error": str(exc), **_http_status(exc)}
+        except ProviderConfigurationError:
+            # The URL was checked at startup, so only the token can be wrong here.
+            return {"state": "error", "error": "worker_token_missing_or_invalid"}
         except Exception:
             return {"state": "error", "error": "worker_operation_failed"}

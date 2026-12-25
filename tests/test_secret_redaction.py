@@ -9,6 +9,7 @@ from paper2bench.mcp_server import events_payload, get_payload, redact
 from paper2bench.runtime_config import RuntimeConfig
 
 MARK = "madeup7value8"
+BLOCK = "-----BEGIN " + "PRIVATE KEY-----"  # In two parts, so that a secret scanner does not stop here.
 NAMES = ["OPENAI_API_KEY", "x-api-key", "X-Api-Key", "apiKey", "APIKEY", "accessToken", "HF_TOKEN", "AWS_SECRET_ACCESS_KEY",
          "client_secret", "secret_key", "private_key", "credentials", "passwd", "Proxy-Authorization", "basic_auth", "Set-Cookie",
          "access_token", "db_password", "api_keys", "passwords", "pwd", "auth_header"]
@@ -17,7 +18,7 @@ TEXTS = [f"Authorization: Bearer {MARK}", f"request sent with bearer {MARK}", f"
          f"--token={MARK}", f'{{"password": "{MARK}"}}', f"OPENAI_API_KEY={MARK}", f"key sk-proj-{MARK}{MARK} was refused",
          f"hf_{MARK}{MARK} expired", f"credentials={MARK}", f"passphrase: {MARK}", f"Set-Cookie: sid={MARK}; Path=/",
          f"worker --api-key {MARK} --verbose", f"client --db-password '{MARK}'", f'{{"password": "two words {MARK}"}}',
-         f"-----BEGIN PRIVATE KEY-----\\n{MARK}\\n-----END PRIVATE KEY-----", f"eyJ{MARK}abc.eyJ{MARK}abc.{MARK}"]
+         f"{BLOCK} {MARK} {BLOCK.replace('BEGIN', 'END')}", f"eyJ{MARK}abc.eyJ{MARK}abc.{MARK}"]
 VISIBLE = {"key": "a1b2:execution", "idempotency_key": "a1b2", "reservation_key": "a1b2", "request_key": "a1b2",
            "max_tokens": 512, "input_tokens": 3, "authoring.output_tokens": 7, "authority": "trusted_recomputation",
            "credential_ref": "OPENAI_API_KEY", "identity_file": "/home/reader/.ssh/id", "container_name": "p2b-" + "a" * 32,

@@ -606,7 +606,7 @@ _GROUPS = (
     ("Make a family of new problems from a paper", ("specextract", "generate")),
     ("Find evidence in a paper", ("index", "select-context", "evidence-extract")),
     ("Package, check and run a finished task", ("validate", "export", "execute", "validate-protocol", "calibrate")),
-    ("Follow a recorded run", ("status", "resume", "reproduce", "cancel", "reconcile")),
+    ("Follow a recorded run", ("runs", "status", "resume", "reproduce", "cancel", "reconcile")),
 )
 _EPILOG = """\
 New here? Check the setup, then draft a task from a paper:

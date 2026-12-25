@@ -570,6 +570,8 @@ def register(subparsers):
     calibration.add_argument("--min-labeled", type=number(1), default=30)
     calibration.add_argument("-o", "--output", required=True)
     calibration.set_defaults(func=calibrate)
+    from .runs_page import add_runs_parser
+    add_runs_parser(subparsers)
     for name, p in subparsers.choices.items():
         p.add_argument("--runtime-config", default=None, help="Explicit role/provider/policy configuration")
         p.add_argument("--model-runs-dir", default="./runs", help="Durable model budget journal directory")

@@ -1,8 +1,11 @@
 """Durable execution of pinned candidate bundles and protected deterministic scoring."""
 from __future__ import annotations
 
+import os
+import sqlite3
 import threading
 import time
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 
@@ -38,6 +41,51 @@ def _check_scorer_protocol(spec):
         raise JournalError("Installed scorer protocol changed or was not pinned; start an explicit fresh run")
 
 
+@contextmanager
+def _controller_lock(run_dir):
+    """Held while a controller works on a run. The system releases it if the process dies."""
+    import fcntl
+    run_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor = os.open(run_dir / "controller.lock", os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        # The journal admits one attempt at a time, so this waits at most for the
+        # controller of the previous attempt to finish writing its files.
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def _controller_active(run_dir):
+    import fcntl
+    try:
+        descriptor = os.open(run_dir / "controller.lock", os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    except FileNotFoundError:
+        return False
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(descriptor)
+
+
+def _records_jobs_first(spec):
+    """Docker and SSH workers create a job only after its name is in the journal.
+
+    Without a recorded name such an attempt started nothing. Any other executor may
+    have started a job that it did not report.
+    """
+    return (spec.get("executor_config") or {}).get("backend") in {"docker", "ssh"}
+
+
+def _close_unstarted(journal, run_id, attempt_id, details):
+    with suppress(JournalError):  # The attempt may not have reached its reservation.
+        journal.settle(run_id, attempt_id + ":execution", {"wall_seconds": 0, "cpu_seconds": 0})
+    return journal.finish(run_id, attempt_id, "blocked", details)
+
+
 def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
             evaluation_profile="execution/v1", image=None, _run_id=None, parent_run=None,
             seed=None, executor_config=None):
@@ -46,6 +94,13 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
     execution/v1 checks job completion only. method_output/v1 uses an installed
     scorer or a declared scoring file. Scientific reproduction is not inferred.
     """
+    with ExitStack() as controller:
+        return _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation_profile, image,
+                        _run_id, parent_run, seed, executor_config)
+
+
+def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation_profile, image,
+             _run_id, parent_run, seed, executor_config):
     from .executors import DockerExecutor, ExecutionRequest
 
     if evaluation_profile in {"reproduction/v1", "transfer/v1"}:
@@ -82,12 +137,15 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
     if hasattr(executor, "image") and image:
         executor.image = image  # Subsequent preflight and execution resolve this exact immutable image.
     frozen_executor = executor_selection(executor, image=image)
-    max_attempts = context.config.retry.get("max_attempts_per_step", 3) if context else 3
+    retry = context.config.retry if context else {}
+    max_attempts = min(retry.get("max_attempts_per_step", 3), retry.get("max_total_attempts", float("inf")))
     total_wall = (context.config.budgets.get("experiments", {}).get("wall_seconds", limits["timeout_seconds"] * max_attempts)
                   if context else limits["timeout_seconds"] * max_attempts)
     total_cpu = (context.config.budgets.get("experiments", {}).get("cpu_seconds", total_wall * limits["cpus"])
                  if context else total_wall * limits["cpus"])
     journal = RunJournal(runs_dir)
+    # An unknown parent fails here, before a run or a reservation is recorded for it.
+    owned_by_scientific_parent = bool(parent_run and journal.get(parent_run)["spec"].get("kind") == "scientific")
     spec = {"task": str(path), "task_sha256": task_hash,
             "kind": "execution", "seed": seed, "executor_config": frozen_executor,
             "evaluation_bundle": str(Path(evaluation_bundle).resolve()) if curator else None,
@@ -116,6 +174,7 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
     attempt_dir = run_dir / "attempts" / attempt
     workspace = attempt_dir / "workspace"
     try:
+        controller.enter_context(_controller_lock(run_dir))
         workspace.mkdir(parents=True, mode=0o700)
         for name in manifest["files"]:
             source = safe_file(path.parent, name)
@@ -149,19 +208,21 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
         journal.reserve(run_id, reservation, {"wall_seconds": attempt_limits["timeout_seconds"],
                                               "cpu_seconds": attempt_limits["timeout_seconds"] * limits["cpus"]})
     except JournalError as error:
-        journal.finish(run_id, attempt, "blocked", {"reason": "budget_exhausted"})
+        journal.finish(run_id, attempt, "blocked", lambda state: {
+            "reason": "cancelled" if state == "cancelled" else "budget_exhausted"})
         raise error
     stop = threading.Event()
-    owned_by_scientific_parent = bool(parent_run and journal.get(parent_run)["spec"].get("kind") == "scientific")
 
     def monitor_cancel():
         while not stop.wait(0.2):
-            if owned_by_scientific_parent and journal.get(parent_run)["state"] in {"cancellation_requested", "cancelled"}:
-                journal.request_cancel(run_id)
-            if journal.get(run_id)["state"] == "cancellation_requested":
-                executor.cancel()
-                # Keep observing until execute returns: an early cancel may occur
-                # before the backend has created its container.
+            # Keep observing until execute returns: an early cancel may occur
+            # before the backend has created its container, and a busy journal
+            # or backend can fail once.
+            with suppress(Exception):
+                if owned_by_scientific_parent and journal.get(parent_run)["state"] in {"cancellation_requested", "cancelled"}:
+                    journal.request_cancel(run_id)
+                if journal.get(run_id)["state"] == "cancellation_requested":
+                    executor.cancel()
 
     monitor = threading.Thread(target=monitor_cancel, daemon=True)
     if hasattr(executor, "lifecycle_callback"):
@@ -183,6 +244,9 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
     try:
         outcome = executor.execute(request)
     except BaseException as error:
+        if _records_jobs_first(spec) and not _recorded_jobs(journal, run_id, attempt):
+            _close_unstarted(journal, run_id, attempt, {"reason": "backend_failed_before_job", "error_type": type(error).__name__})
+            raise
         # A crash or ambiguous dispatch never automatically releases its reservation.
         journal.finish(run_id, attempt, "reconciling", {"reason": type(error).__name__})
         raise
@@ -191,6 +255,21 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
         monitor.join(timeout=2)
         if hasattr(executor, "lifecycle_callback"):
             executor.lifecycle_callback = previous_callback
+    cleanup_known = outcome.evidence.get("cleanup_confirmed") is True
+
+    @controller.push
+    def record_interruption(kind, error, trace):
+        """The job is over: an error while scoring or recording it must not leave the run active."""
+        if error is None:
+            return
+        elapsed = time.monotonic() - started
+        if cleanup_known:
+            with suppress(JournalError, sqlite3.Error):  # It may be settled already.
+                journal.settle(run_id, reservation, {"wall_seconds": elapsed, "cpu_seconds": elapsed * limits["cpus"]})
+        with suppress(JournalError, sqlite3.Error):  # The attempt may have its final state already.
+            journal.finish(run_id, attempt, "failed" if cleanup_known else "reconciling",
+                           {"reason": "controller_error", "error_type": kind.__name__})
+
     result = asdict(outcome) if is_dataclass(outcome) else dict(outcome)
     atomic_json(attempt_dir / "execution_result.json", result)
     report = {"schema_version": 1, "evaluation_protocol": evaluation_profile,
@@ -217,7 +296,6 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
     # A failed experiment is a completed evaluation, not a successful scientific result.
     report["evaluation_status"] = "error" if "evaluation_error" in report else "complete"
     report["pass"] = successful and (evaluation_profile == "execution/v1" or report["method_output"] == "pass")
-    cleanup_known = outcome.evidence.get("cleanup_confirmed") is True
     if cleanup_known:
         elapsed = time.monotonic() - started
         journal.settle(run_id, reservation, {"wall_seconds": elapsed, "cpu_seconds": elapsed * limits["cpus"]})
@@ -227,21 +305,19 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
         state = "reconciling"
         report["pass"] = False
         report["evaluation_status"] = "inconclusive"
-    report["run_state"] = state
-    # Final evidence is durable before the terminal database commit. The committed
-    # report copy also makes missing convenience files recoverable after a crash.
-    atomic_json(attempt_dir / "evaluation_report.json", report)
 
     def committed_result(final_state):
         if final_state == "cancelled":
             report.update({"pass": False, "execution": "inconclusive", "evaluation_status": "cancelled"})
         report["run_state"] = final_state
+        # Final evidence is durable before the terminal database commit, and says what that
+        # commit says. The committed copy makes missing files recoverable after a crash.
+        atomic_json(attempt_dir / "evaluation_report.json", report)
         return {"report": str(attempt_dir / "evaluation_report.json"),
                 "report_data": report, "report_data_sha256": digest(canonical_json(report)),
                 "cleanup_confirmed": cleanup_known}
 
     state = journal.finish(run_id, attempt, state, committed_result)
-    atomic_json(attempt_dir / "evaluation_report.json", report)
     atomic_json(run_dir / "evaluation_report.json", report)
     atomic_json(run_dir / "run_manifest.json", {"schema_version": 1, "run_id": run_id,
                 "attempt_id": attempt, "submission_sha256": task_hash, "state": state, **spec})
@@ -256,7 +332,7 @@ def execute(task, *, evaluation_bundle=None, runs_dir="./runs", executor=None,
 
 
 def resume(run_id, *, runs_dir="./runs", executor=None):
-    journal = RunJournal(runs_dir)
+    journal = RunJournal(runs_dir, read_only=True)
     run = journal.get(run_id)
     spec = run["spec"]
     if spec.get("kind") == "authoring":
@@ -293,7 +369,9 @@ def resume(run_id, *, runs_dir="./runs", executor=None):
             return report
         # Compatibility with alpha records created before committed report copies.
         return read_json(journal.root / run_id / "evaluation_report.json")
-    if run["state"] not in {"failed", "blocked"}:
+    if run["state"] == "cancelled":
+        raise JournalError("Run was cancelled and cannot be resumed; use reproduce to start a new linked run")
+    if run["state"] not in {"pending", "failed", "blocked"}:  # Nothing was started for a pending run.
         raise JournalError("Run cannot be resumed until execution/termination is reconciled")
     return execute(spec["task"], evaluation_bundle=spec["evaluation_bundle"], runs_dir=runs_dir,
                    executor=executor, evaluation_profile=spec["evaluation_profile"], image=spec["image"], _run_id=run_id,
@@ -301,7 +379,7 @@ def resume(run_id, *, runs_dir="./runs", executor=None):
 
 
 def reproduce(run_id, *, runs_dir="./runs", executor=None):
-    run = RunJournal(runs_dir).get(run_id)
+    run = RunJournal(runs_dir, read_only=True).get(run_id)
     spec = run["spec"]
     if spec.get("kind") == "authoring":
         raise JournalError("Use the original authoring command for a new explicit run")
@@ -321,16 +399,27 @@ def reproduce(run_id, *, runs_dir="./runs", executor=None):
                    seed=spec.get("seed"), executor_config=spec.get("executor_config"))
 
 
+def _recorded_jobs(journal, run_id, attempt_id):
+    names = {e["payload"].get("container_name") for e in journal.events(run_id)
+             if e["kind"] in {"job_intent", "job_created"} and e["payload"].get("attempt_id") == attempt_id}
+    names.discard(None)
+    return names
+
+
 def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     """Inspect only controller-recorded job names; explicit termination is opt-in."""
     from .executors import DockerExecutor
+    run = RunJournal(runs_dir, read_only=True).get(run_id)
     journal = RunJournal(runs_dir)
-    run = journal.get(run_id)
     if run["spec"].get("kind") == "scientific":
         if terminate:
             journal.request_cancel(run_id)
         children = []
         for child in journal.children(run_id):
+            if not child["attempts"]:  # Recorded but never started: there is no job to look for.
+                if terminate:
+                    journal.request_cancel(child["id"])
+                continue
             if child["spec"].get("kind") == "execution" and child["state"] in {"pending", "running", "reconciling", "cancellation_requested"}:
                 children.append(reconcile(child["id"], runs_dir=runs_dir, terminate=terminate, executor=executor))
         return {"run_id": run_id, "kind": "scientific", "children": children,
@@ -339,9 +428,16 @@ def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     if run["spec"].get("kind") != "execution" or not run["attempts"]:
         raise JournalError("This run has no reconcilable Docker execution")
     attempt = run["attempts"][-1]
-    names = {e["payload"].get("container_name") for e in journal.events(run_id)
-             if e["kind"] in {"job_intent", "job_created"} and e["payload"].get("attempt_id") == attempt["id"]}
-    names.discard(None)
+    # Look for a live controller first: one that is gone cannot record a job afterwards.
+    unstarted = (_records_jobs_first(run["spec"]) and attempt["state"] in {"submission_intent", "running"}
+                 and not _controller_active(journal.root / run_id))
+    names = _recorded_jobs(journal, run_id, attempt["id"])
+    if not names and unstarted:
+        if terminate:
+            journal.request_cancel(run_id)
+        state = _close_unstarted(journal, run_id, attempt["id"], {"reason": "interrupted_before_job"})
+        return {"run_id": run_id, "termination_confirmed": True, "controller_active": False, "backend_jobs": [],
+                "state": state, "budget": journal.get(run_id)["budget"]}
     if not names:
         raise JournalError("No recorded backend job identity; automatic reconciliation is unsafe")
     if terminate:
@@ -349,9 +445,11 @@ def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     from .executor_factory import build_executor
     backend = executor or build_executor(selection=run["spec"].get("executor_config"))
     evidence = [backend.reconcile(name, terminate=terminate) for name in sorted(names)]
-    confirmed = all(item.get("cleanup_confirmed") is True for item in evidence)
+    # A live controller has not created its job yet, or is scoring it. It records the end itself.
+    active = _controller_active(journal.root / run_id)
+    confirmed = not active and all(item.get("cleanup_confirmed") is True for item in evidence)
     if confirmed and attempt["state"] in {"submission_intent", "running", "reconciling"}:
         journal.confirm_orphan_termination(run_id, attempt["id"], {"backend_jobs": evidence,
                     "usage_status": "unknown_reservations_retained"})
-    return {"run_id": run_id, "termination_confirmed": confirmed, "backend_jobs": evidence,
+    return {"run_id": run_id, "termination_confirmed": confirmed, "controller_active": active, "backend_jobs": evidence,
             "state": journal.get(run_id)["state"], "budget": journal.get(run_id)["budget"]}

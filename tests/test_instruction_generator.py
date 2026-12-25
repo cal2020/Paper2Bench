@@ -427,3 +427,23 @@ def test_a_corrected_second_version_replaces_the_first(extract):
 def test_an_impossible_date_is_text(extract):
     config = yaml.safe_load(extract(REPLY.replace("Small molecules", "2020-13-45")))
     assert config["datasets"][0]["description"] == "2020-13-45"
+
+
+def test_a_loader_no_check_covers_is_labelled_too(hub):
+    entry = {"name": "Logs", "source": "local", "description": "Server logs", "loader": 'open("logs.csv")'}
+    assert "- Logs: Server logs  [loader not checked]" in render_instruction(yaml.safe_load(checked(entry)))
+
+
+def test_loaders_are_labelled_when_a_local_only_profile_skips_the_check(hub):
+    from paper2bench.runtime_config import runtime_scope
+    profile = {"models": {"local": {"provider": "ollama", "model": "test", "hosting": "local_server", "locality_assurance": "operator_trusted"}},
+               "roles": {"author": "local"}, "policy": {"data_egress": "local_only"}}
+    with runtime_scope(profile):
+        config = yaml.safe_load(checked({"name": "QM9", "source": "huggingface", "description": "Molecules", "loader": 'load_dataset("made/up")'}))
+    assert "- QM9: Molecules  [loader not checked]" in render_instruction(config).splitlines()
+    assert hub.asked == []
+
+
+@pytest.mark.parametrize("mark", ["not_run", ["not_run"], None, {"status": None}])
+def test_an_odd_validation_record_does_not_stop_rendering(mark):
+    assert "- QM9: QM9" in lines("paper_type: llm_evaluation\ndatasets: [{name: QM9, loader: load()}]", resource_validation=mark)

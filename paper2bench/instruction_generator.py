@@ -441,7 +441,10 @@ def _validate_hf_loaders(yaml_text: str) -> str:
         for item in items if isinstance(items, list) else [items]:
             if not isinstance(item, dict):
                 continue
-            if _text(item.get("source")).lower() not in {"huggingface", "hugging face", "hf"}:
+            source = _text(item.get("source")).lower()
+            if source not in {"huggingface", "hugging face", "hf"}:
+                if item.get("loader") and source not in {"synthetic", "unknown", "external"}:
+                    item["loader_checked"] = False  # Nothing here can check it.
                 continue
             loader = str(item.get("loader") or "")
             named = re.findall(r'load_dataset\(\s*(?:path\s*=\s*)?["\']([^"\']+)["\']', loader)
@@ -862,6 +865,8 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
     dataset_list = config.get("datasets") or config.get("data_sources")
     if isinstance(dataset_list, dict) and all(isinstance(entry, dict) for entry in dataset_list.values()):
         dataset_list = [{"name": key, **entry} for key, entry in dataset_list.items()]
+    validation = config.get("resource_validation")
+    skipped = isinstance(validation, dict) and validation.get("status") == "not_run"
     datasets_lines = []
     for ds in _items(dataset_list):
         if not isinstance(ds, dict):
@@ -892,7 +897,7 @@ def render_instruction(config: dict, template_path: Optional[str] = None) -> str
                 for line in loader.split("\n"):
                     datasets_lines.append(f"    {line}")
         elif loader:
-            unchecked = "  [loader not checked]" if ds.get("loader_checked") is False else ""
+            unchecked = "  [loader not checked]" if skipped or ds.get("loader_checked") is False else ""
             datasets_lines.append(f"- {name}: {desc}{unchecked}")
             datasets_lines.append("  Loading code:")
             for line in loader.split("\n"):

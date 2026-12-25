@@ -259,6 +259,7 @@ Useful `run` flags:
 | Flag | Effect |
 |------|--------|
 | `--pdf PATH` | Use a local PDF instead of searching arXiv |
+| `--query TEXT` | Title and authors to search for, or an arXiv ID or address such as `2309.12288` |
 | `--paper-type TYPE` | Skip auto-classification and force `llm_evaluation` / `novel_architecture` / `empirical_study` |
 | `--skip-hf-validation` | Skip the HuggingFace-Hub existence check on dataset loaders |
 | `--split-rqs` | Emit a separate benchmark task per research question in the parsed tree (`--research-question` becomes optional) |
@@ -274,7 +275,7 @@ Useful `run` flags:
 Run any stage on its own — each writes a self-contained artifact.
 
 ```bash
-# 1. Download from arXiv
+# 1. Download from arXiv. A title followed by an author works best; an arXiv ID or address names one exact paper.
 paper2bench download "Paper title and authors" --task-id my_task -o ./papers/
 
 # 2. Parse into problem tree

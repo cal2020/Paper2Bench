@@ -734,7 +734,7 @@ def build_parser():
 
     # --- download ---
     dl = subparsers.add_parser("download", help="Search arXiv and download a paper PDF")
-    dl.add_argument("query", help="Search query (title and/or authors)")
+    dl.add_argument("query", help="Paper title and/or author names, or an arXiv ID or address")
     dl.add_argument("--task-id", required=True, help="Task ID for naming the PDF")
     dl.add_argument("-o", "--output-dir", default="./papers", help="Output directory")
     dl.add_argument("--auto", action="store_true", help="Auto-select first result")
@@ -839,7 +839,7 @@ def build_parser():
     rp.add_argument("--task-id", required=True)
     paper = rp.add_mutually_exclusive_group(required=True)
     paper.add_argument("--pdf", default=None, help="Path to a local PDF (skips download)")
-    paper.add_argument("--query", default=None, help="arXiv search query (downloads PDF)")
+    paper.add_argument("--query", default=None, help="Paper title and/or author names, or an arXiv ID or address (downloads the PDF)")
     rp.add_argument("--research-question", default=None,
                      help="Research question (required unless --split-rqs is used)")
     rp.add_argument("--output-dir", default="./output", help="Base output directory")

@@ -148,6 +148,12 @@ def test_a_command_without_a_group_is_still_listed(monkeypatch, run):
     assert re.search(r"(?m)^Other:\n(?:  .*\n)*  status ", run("--help")[1])
 
 
+@pytest.mark.parametrize("command", ["download", "run"])
+def test_the_help_says_that_an_arxiv_id_or_address_will_do(run, command):
+    assert "an arXiv ID or address" in " ".join(run(command, "--help")[1].split())
+    assert "arXiv ID or address" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
 def test_version_and_module_entry_point():
     shown = subprocess.run([sys.executable, "-m", "paper2bench", "--version"], cwd=ROOT, capture_output=True, text=True)
     assert (shown.returncode, shown.stdout) == (0, f"paper2bench {__version__}\n")

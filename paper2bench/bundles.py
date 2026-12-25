@@ -82,7 +82,7 @@ def read_json(path, limit=MAX_JSON_BYTES):
         return json.loads(raw, object_pairs_hook=_pairs, parse_float=_finite_float,
                           parse_constant=lambda x: (_ for _ in ()).throw(BundleError("Nonfinite JSON value")))
     except (ValueError, UnicodeDecodeError, RecursionError) as error:
-        raise BundleError("Invalid bounded JSON input") from error
+        raise BundleError(f"Invalid bounded JSON input: {str(error)[:200]}") from error
 
 
 def atomic_json(path, data):
@@ -184,6 +184,10 @@ def validate_task(manifest_path, *, require_executable=False):
     files = data.get("files")
     if not isinstance(files, dict) or not 1 <= len(files) <= 128:
         raise BundleError("Task must enumerate 1 to 128 public files")
+    folded = {}
+    for name in files:
+        if folded.setdefault(name.casefold(), name) != name:
+            raise BundleError(f"Public file names differ only by letter case: {name}")
     total = 0
     for name, expected in files.items():
         if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
@@ -191,7 +195,7 @@ def validate_task(manifest_path, *, require_executable=False):
         raw = read_artifact(manifest_path.parent, name)
         total += len(raw)
         if total > MAX_BUNDLE_BYTES or digest(raw) != expected:
-            raise BundleError("Bundle exceeds bounds or file digest mismatch")
+            raise BundleError(f"Bundle exceeds bounds or file digest mismatch: {name}")
         if any(x.lower() in {"curator", "evaluator", "curator_manifest.json", "metadata.json", "instances.json", "instruction_gt.txt"}
                for x in PurePosixPath(name).parts):
             raise BundleError("Curator artifact cannot be a candidate file")
@@ -223,7 +227,7 @@ def validate_task(manifest_path, *, require_executable=False):
             raise BundleError("Entrypoint must be a pinned Python source file")
         if data["inputs"] not in files:
             raise BundleError("Inputs must be pinned in the task file map")
-        if (data["predictions"] in files or not data["predictions"].endswith(".json")):
+        if (data["predictions"].casefold() in folded or not data["predictions"].endswith(".json")):
             raise BundleError("Predictions must be a new relative JSON artifact")
     return data
 
@@ -312,10 +316,12 @@ def _candidate_projection(task):
     manifest = validate_task(manifest_path)
     projected = {k: v for k, v in manifest.items() if k in PUBLIC_FIELDS}
     projected["files"] = dict(manifest["files"])
-    if isinstance(projected.get("source"), dict):
-        projected["source"] = {k: v for k, v in projected["source"].items()
+    if "source" in projected:
+        source = projected["source"] if isinstance(projected["source"], dict) else {}
+        projected["source"] = {k: v for k, v in source.items()
                                if k in {"paper_sha256", "paper_id", "version", "url", "fixture"}
-                               and isinstance(v, str)}
+                               and isinstance(v, str)
+                               and (k != "url" or v.lower().startswith(("https://", "http://")))}
     payloads = {}
     total_bytes = 0
     for name in projected["files"]:
@@ -324,7 +330,7 @@ def _candidate_projection(task):
         # between validation and deriving the projection's new public identity.
         if digest(raw) != manifest["files"][name]:
             raise BundleError("Source artifact changed during export")
-        if name.endswith((".yaml", ".yml")):
+        if name.lower().endswith((".yaml", ".yml")):
             import yaml
             try:
                 data = public_config(yaml.safe_load(raw.decode("utf-8")))

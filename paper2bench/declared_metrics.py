@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ast
 import decimal
+import keyword
 import math
 import operator
 import re
@@ -93,7 +94,8 @@ def _load(value, label):
 def to_number(value):
     """Report an exact result as the nearest JSON number."""
     item, scale = value.items[0], value.scale
-    if item % scale == 0 and abs(item // scale) < 1 << 53:
+    whole = item % scale == 0
+    if whole and abs(item // scale) < 1 << 53:
         return item // scale
     try:
         result = item / scale
@@ -101,6 +103,8 @@ def to_number(value):
         raise BundleError("Metric overflow") from error
     if result == 0:
         raise BundleError("Metric underflow")
+    if whole and decimal.Decimal(repr(result)) != item // scale:
+        return item // scale  # A float would change the last digits of this whole number.
     return result
 
 
@@ -287,6 +291,8 @@ class _Calculator:
         left, combined = self.read(node.left), None
         for op, right_node in zip(node.ops, node.comparators):
             right, function = self.read(right_node), _COMPARE[type(op)]
+            if left.text != right.text:
+                raise BundleError("Text is compared with numbers; write both sides as text or both as numbers")
             if left.text and right.text and type(op) in {ast.Eq, ast.NotEq}:
                 self.room(self.count(left, right), 1)
                 pairs = self.pairs(left, right)
@@ -487,6 +493,9 @@ def read_declaration(reference):
         raise BundleError("Every output, input, reference value and formula needs its own name")
 
     def read(text, label):
+        reserved = [name for name in names if keyword.iskeyword(name) and isinstance(text, str) and re.search(rf"\b{name}\b", text)]
+        if reserved:
+            raise BundleError(f"{label} uses {reserved[0]}, a word formulas cannot use as a name; rename it")
         tree, used = parse(text, label)
         if used - set(names):
             raise BundleError(f"{label} uses an undeclared name: {', '.join(sorted(used - set(names)))[:200]}")
@@ -522,7 +531,7 @@ def read_declaration(reference):
     if ignored:
         raise BundleError(f"No condition depends on output {', '.join(sorted(ignored))}; check it or stop asking for it")
     for name, rule in outputs.items():
-        if isinstance(rule.get("length"), str) and rule["length"] not in {*inputs, *data}:
+        if isinstance(rule.get("length"), str) and (rule["length"] not in {*inputs, *data} or rule["length"] in data and data[rule["length"]].single):
             raise BundleError(f"Output {name}: length must name an input or reference list")
     metric = reference.get("metric")
     if (not isinstance(metric, dict) or set(metric) - {"name", "id", "units", "samples"}
@@ -549,7 +558,7 @@ def _length(rule, lists):
     length = rule["length"]
     if isinstance(length, str):
         if lists[length].single:
-            raise BundleError("A length must name a list")
+            raise BundleError(f"length must name a list; {length} is one value")
         length = len(lists[length].items)
     return length, length
 
@@ -615,15 +624,21 @@ def score_declared(inputs, predictions, reference):
     calculator = _Calculator({**lists, **outputs}, {*lists, *outputs})
     checks = []
 
+    def compute(tree, place):
+        try:
+            return calculator.read(tree)
+        except BundleError as error:
+            raise BundleError(f"{error} ({place})") from error
+
     def prepare(needed):
         for name, tree in declaration.formulas.items():
             if name in needed and name not in calculator.known:
-                calculator.keep(name, calculator.read(tree))
+                calculator.keep(name, compute(tree, f"formula {name}"))
 
     def judge(key):
         for position, (tree, needed) in enumerate(declaration.rules[key], 1):
             prepare(needed)
-            result = calculator.read(tree)
+            result = compute(tree, f"{key} {position}")
             if not result.single:
                 raise BundleError(f"{key} {position} compares a whole list; use max(), min() or mean()")
             checks.append({"condition": f"{key} {position}", "holds": bool(result.items[0])})

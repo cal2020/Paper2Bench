@@ -6,11 +6,14 @@ rules cannot tell a right answer from a wrong one.
 """
 from __future__ import annotations
 
+import csv
+import json
 import os
 import re
 import shutil
 import tempfile
 from collections import Counter
+from itertools import islice, product
 from pathlib import Path
 
 from .bundles import (MAX_JSON_BYTES, BundleError, _read_regular_file, atomic_bytes, atomic_json, canonical_json, digest,
@@ -21,13 +24,35 @@ _FIELDS = {"schema_version", "task", "submission", "inputs", "files", "scoring",
 _TASK_FIELDS = {"task_id", "revision", "research_question", "paper_type", "method_kind", "task_mode", "readiness", "source", "limits"}
 DEFAULT_LIMITS = {"timeout_seconds": 60, "memory_bytes": 268435456, "cpus": 1, "pids_limit": 64,
                   "workspace_bytes": 16777216, "output_limit_bytes": 16384}
+MAX_MIXED, MAX_MIXED_ITEMS = 256, 2_000_000  # Combined constant answers to try, and the values they may hold together.
+
+
+def _read_yaml(text):
+    """Safe YAML, except that a field given twice is refused; YAML would silently keep only the last one."""
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        def compose_mapping_node(self, anchor):
+            node, seen = super().compose_mapping_node(anchor), set()
+            for key, _ in node.value:
+                if isinstance(key, yaml.ScalarNode) and key.value != "<<":
+                    if key.value in seen:
+                        raise yaml.composer.ComposerError(None, None, f"{key.value!r} is given twice", key.start_mark)
+                    seen.add(key.value)
+            return node
+
+    def refuse_date(loader, node):
+        raise yaml.constructor.ConstructorError(None, None, "put dates in quotes", node.start_mark)
+
+    Loader.add_constructor("tag:yaml.org,2002:timestamp", refuse_date)
+    return yaml.load(text, Loader=Loader)
 
 
 def load_description(path):
     """Read a bounded YAML description; JSON is accepted because it is YAML."""
     import yaml
     try:
-        data = yaml.safe_load(_read_regular_file(path, MAX_JSON_BYTES).decode("utf-8"))
+        data = _read_yaml(_read_regular_file(path, MAX_JSON_BYTES).decode("utf-8"))
         canonical_json(data)  # Refuses dates, sets and other values JSON cannot carry.
     except (yaml.YAMLError, UnicodeDecodeError, TypeError, ValueError, RecursionError) as error:
         raise BundleError(f"Task description is not readable: {str(error)[:300]}") from error
@@ -36,6 +61,7 @@ def load_description(path):
     if not isinstance(data.get("task"), dict) or set(data["task"]) - _TASK_FIELDS or not isinstance(data["task"].get("source", {}), dict):
         raise BundleError(f"task may only contain: {', '.join(sorted(_TASK_FIELDS))}")
     _refuse_text_numbers(data.get("scoring"))
+    _refuse_truth_values(data.get("scoring"))
     return data
 
 
@@ -52,15 +78,30 @@ def _refuse_text_numbers(value):
         raise BundleError(f"YAML reads {value} as text; write it with a decimal point and a signed exponent, such as 1.0e-10")
 
 
+def _refuse_truth_values(scoring):
+    """YAML reads an unquoted yes, no, on or off as true or false, which is neither a number nor a text."""
+    if not isinstance(scoring, dict):
+        return
+    data, outputs = (value if isinstance(value, dict) else {} for value in (scoring.get("data"), scoring.get("outputs")))
+    places = {**{f"Reference value {name}": value for name, value in data.items()},
+              **{f"Output {name}": rule.get("choices") for name, rule in outputs.items() if isinstance(rule, dict)}}
+    for place, value in places.items():
+        if any(type(item) is bool for item in (value if isinstance(value, list) else [value])):
+            raise BundleError(f"{place}: YAML reads yes, no, on and off as true or false; put them in quotes")
+
+
 # -- answers that ignore the question --------------------------------------------------
 
 def _trivial_items(rule, good):
     """Values an answer could repeat everywhere without looking at the question."""
+    if len(good) == 1:
+        good = []  # A single right value is the answer itself; repeating it does not ignore the question.
     if rule["type"] == "text":
         common = Counter(good).most_common(1)
         choices = rule.get("choices", [item for item, _ in common] or [""])
         return {"first choice": choices[0], "last choice": choices[-1], "most common right value": common[0][0] if common else choices[0]}
-    low, high = rule.get("min", min([0, *good])), rule.get("max", max([1, *good]))
+    low = rule.get("min", min([0, rule.get("max", 0), *good]))
+    high = rule.get("max", max([1, low, *good]))
     try:
         average = sum(good) / len(good) if good else 0
     except OverflowError:
@@ -70,12 +111,13 @@ def _trivial_items(rule, good):
     return {kind: min(max(round(item) if rule.get("whole") else item, low), high) for kind, item in items.items()}
 
 
-def _trivial_answers(declaration, lists, good):
-    """Whole submissions made of one repeated value, in the declared shape."""
-    answers = {}
+def _constants(declaration, lists, good):
+    """For each output, what it looks like when one value is repeated, in the declared shape."""
+    constants = {}
     for name, rule in declaration.outputs.items():
         shape = _length(rule, lists)
         values = good[name] if shape else [good[name]]
+        constants[name] = {}
         for kind, item in _trivial_items(rule, values).items():
             for size, count in (("", len(values)), (", shortest allowed list", shape[0] if shape else 1)):
                 if rule.get("unique"):  # A list without repeats: just count upwards.
@@ -83,9 +125,36 @@ def _trivial_answers(declaration, lists, good):
                     repeated = [start + n for n in range(count)] if rule["type"] == "number" else rule.get("choices", list(map(str, range(count))))[:count]
                 else:
                     repeated = [item] * count
-                answers.setdefault(kind + size, {})[name] = repeated if shape else item
-    first = {name: next(answer[name] for answer in answers.values() if name in answer) for name in declaration.outputs}
-    return {kind: {**first, **answer} for kind, answer in answers.items()}
+                constants[name][kind + size] = repeated if shape else item
+    return constants
+
+
+def _trivial_answers(constants):
+    """Whole submissions made of one kind of repeated value."""
+    kinds = dict.fromkeys(kind for options in constants.values() for kind in options)
+    return {kind: {name: options.get(kind, next(iter(options.values()))) for name, options in constants.items()} for kind in kinds}
+
+
+def _mixed_answers(declaration, constants, good):
+    """A different constant for each output, such as a band from the lowest to the highest value.
+
+    Single choices and single whole numbers stay fixed: trying all of their
+    combinations would be guessing the answer, not ignoring the question.
+    """
+    options = []
+    if len(declaration.outputs) < 2:
+        return
+    for name, rule in declaration.outputs.items():
+        listed = isinstance(good[name], list)
+        free = len(good[name]) > 1 if listed else rule["type"] == "number" and not rule.get("whole")
+        distinct = {}
+        for kind, value in constants[name].items():
+            if "shortest" not in kind:
+                distinct.setdefault(canonical_json(value), (f"{name} is always the {kind}", name, value))
+        options.append(list(distinct.values())[:None if free else 1])
+    size = sum(len(value) if isinstance(value, list) else 1 for value in good.values())
+    for chosen in islice(product(*options), min(MAX_MIXED, MAX_MIXED_ITEMS // max(size, 1))):
+        yield ", ".join(text for text, _, _ in chosen), {name: value for _, name, value in chosen}
 
 
 def _judge(inputs, answer, declaration):
@@ -115,7 +184,8 @@ def calibrate(inputs, declaration, good, bad):
         report["known_bad"].append({"name": name, "outcome": verdict, "sha256": digest(canonical_json(answer))})
     if not any(item["outcome"] == "fail" for item in report["known_bad"]):
         raise BundleError("Supply a known-bad answer in the right format; a malformed one says nothing about the rules")
-    trivial = _trivial_answers(declaration, _lists(declaration, inputs), good)
+    constants = _constants(declaration, _lists(declaration, inputs), good)
+    trivial = _trivial_answers(constants)
     tried = set()
     for kind, answer in trivial.items():
         identity = digest(canonical_json(answer))
@@ -129,6 +199,9 @@ def calibrate(inputs, declaration, good, bad):
             raise BundleError(f"An answer that ignores the question cannot be scored: {detail} (every value is the {kind}). "
                               "Add a valid_when condition that fails it, or it would count as inconclusive instead of wrong")
         report["ignoring_the_question"].append({"every_value": kind, "outcome": verdict})
+    # The widest band contains every truth. How loose a rule may be is the curator's call, so this is reported, not refused.
+    report["different_constants_that_pass"] = next(
+        ([description] for description, answer in _mixed_answers(declaration, constants, good) if _judge(inputs, answer, declaration)[0] == "pass"), [])
     # An output can take part in a condition and still never change the verdict.
     report["outputs_that_never_change_the_verdict"] = [] if len(declaration.outputs) == 1 else sorted(
         name for name in declaration.outputs
@@ -139,13 +212,70 @@ def calibrate(inputs, declaration, good, bad):
 # -- building ----------------------------------------------------------------------------
 
 def _hidden_in(value, hidden):
-    """The name of a hidden list that a public JSON value contains, if any."""
-    if isinstance(value, list):
-        for name, items in hidden.items():
-            if value == items:
-                return name
-    children = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
-    return next((found for item in children if isinstance(item, (dict, list)) and (found := _hidden_in(item, hidden))), None)
+    """The name of a hidden list that public data contains, as a list or as one column of its rows."""
+    rows = list(value.values()) if isinstance(value, dict) else value
+    columns = [rows]
+    if rows and any(len(items) == len(rows) for items in hidden.values()):  # Only then can a column be a hidden list.
+        if all(isinstance(row, dict) for row in rows):
+            columns += [[row.get(key) for row in rows] for key in rows[0]]
+        elif all(isinstance(row, list) for row in rows):
+            columns += map(list, zip(*rows))
+    for name, items in hidden.items():
+        if items in columns:
+            return name
+    return next((found for item in rows if isinstance(item, (dict, list)) and (found := _hidden_in(item, hidden))), None)
+
+
+def _cell(text):
+    """One table cell: the number it spells, otherwise its text."""
+    for kind in (int, float):
+        try:
+            return kind(text)
+        except ValueError:
+            pass
+    return text.strip()
+
+
+def _public_data(name, raw, lengths):
+    """What an agent could read from a public file: JSON, lines of JSON, YAML or a table as long as a hidden list."""
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return
+    lines = [line for line in text.splitlines() if line.strip()]
+    for read in (lambda: json.loads(text), lambda: [json.loads(line) for line in lines]):
+        try:
+            yield read()
+            return
+        except (ValueError, RecursionError):
+            pass
+    if name.lower().endswith((".yaml", ".yml")):
+        import yaml
+        try:
+            yield yaml.safe_load(text)
+        except (yaml.YAMLError, ValueError, RecursionError):
+            pass
+    if {len(lines), len(lines) - 1} & lengths:  # With or without a header line.
+        for split in (csv.reader(lines), csv.reader(lines, delimiter=";"), csv.reader(lines, delimiter="\t"), map(str.split, lines)):
+            try:
+                columns = [list(map(_cell, column)) for column in zip(*split)]
+            except csv.Error:
+                continue
+            yield columns + [column[1:] for column in columns]
+
+
+def _refuse_exposed(name, raw, answers, hidden, place):
+    """Stop when a public file gives away an example answer or a hidden list."""
+    for value in _public_data(name, raw, set(map(len, hidden.values()))):
+        for example, answer in answers.items():
+            if value == answer:
+                raise BundleError(f"Example answer {example} is also a public file")
+        try:
+            leaked = _hidden_in(value, hidden) if isinstance(value, (dict, list)) else None
+        except RecursionError as error:
+            raise BundleError(f"The public {place} is nested too deeply to look for hidden values") from error
+        if leaked:
+            raise BundleError(f"The hidden reference list {leaked} is also in the public {place}")
 
 
 def _located(entries, index):
@@ -177,6 +307,16 @@ def _named_files(data):
     return submission, inputs, list(dict.fromkeys([submission, inputs, *extra])), examples["good"], examples["bad"]
 
 
+def _read_object(root, name):
+    try:
+        value = read_json(safe_file(root, name))
+    except BundleError as error:
+        raise BundleError(f"{name}: {error}") from error
+    if not isinstance(value, dict):
+        raise BundleError(f"{name} must hold one JSON object")
+    return value
+
+
 def build_task(description, output, *, index=None):
     """Check everything, then write the public task and its protected scoring file."""
     output = Path(output)
@@ -186,17 +326,14 @@ def build_task(description, output, *, index=None):
     submission, input_name, public_names, good, bad = _named_files(data)
     declaration = read_declaration(data.get("scoring"))
     public = {name: read_artifact(root, name) for name in public_names}
-    inputs, answers = read_json(safe_file(root, input_name)), {name: read_json(safe_file(root, name)) for name in dict.fromkeys([good, *bad])}
-    if any(not isinstance(value, dict) for value in [inputs, *answers.values()]):
-        raise BundleError("Inputs and example answers must be JSON objects")
+    inputs, answers = _read_object(root, input_name), {name: _read_object(root, name) for name in dict.fromkeys([good, *bad])}
     exposed = {digest(raw) for raw in public.values()}
     for name in answers:
         if digest(read_artifact(root, name)) in exposed:
             raise BundleError(f"Example answer {name} is also a public file")
-    leaked = _hidden_in(inputs, {name: value for name, value in (data["scoring"].get("data") or {}).items()
-                                 if isinstance(value, list) and len(value) > 1})
-    if leaked:
-        raise BundleError(f"The hidden reference list {leaked} is also in the public inputs")
+    hidden = {name: value for name, value in (data["scoring"].get("data") or {}).items() if isinstance(value, list) and len(value) > 1}
+    for name, raw in public.items():
+        _refuse_exposed(name, raw, answers, hidden, "inputs" if name == input_name else f"file {name}")
     evidence = None
     if data.get("evidence") is not None:
         if index is None:

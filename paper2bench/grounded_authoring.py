@@ -347,8 +347,8 @@ def ground_draft(index, extraction, draft, *, research_question, render: Callabl
                                                        {"role": "user", "content": message}],
                                 max_tokens=options.max_tokens, temperature=0.0, api_key=api_key, role="author")
             except ProviderError as error:
-                if error.outcome_unknown:
-                    raise                       # Possibly billed: never repeat it silently.
+                # Possibly billed, so it is never repeated and its budget stays reserved.
+                # Failing the run instead would only strand the finished draft.
                 return {"error": error.code}
             return {"content": response.content, "model": response.model, "resolved_model": response.resolved_model}
 

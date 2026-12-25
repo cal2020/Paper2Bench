@@ -11,7 +11,7 @@ import yaml
 
 from paper2bench import cli
 from paper2bench.bundles import BundleError, atomic_json, canonical_json, digest, export_bundle, read_json, validate_task
-from paper2bench.declared_metrics import SCORER
+from paper2bench.declared_metrics import OPERATIONS, SCORER, score_declared
 from paper2bench.evidence import index_text
 from paper2bench.executors import ExecutionResult
 from paper2bench.scientific_runs import execute_scientific, resume_scientific
@@ -228,3 +228,13 @@ def test_command_line(tmp_path, capsys, monkeypatch):
     printed = json.loads(capsys.readouterr().out)
     assert printed["readiness"] == "ready" and printed["scientific_validity"] == "requires_curator_assessment"
     assert copy.deepcopy(printed["calibration"]) == read_json(tmp_path / "task/curator_manifest.json")["calibration"]
+
+
+def test_the_readme_scoring_example_works():
+    readme = (EXAMPLE.parents[2] / "README.md").read_text(encoding="utf-8")
+    blocks = [block for block in readme.split("```yaml\n")[1:] if block.startswith("scoring:")]
+    scoring = yaml.safe_load(blocks[0].split("```")[0])["scoring"]
+    assert len(blocks) == 1 and score_declared({}, {"predicted": ["cat", "dog", "dog", "dog"]}, scoring)["verdict"] == "pass"
+    assert score_declared({}, {"predicted": ["dog"] * 4}, scoring)["verdict"] == "fail"
+    listed = readme.split("comparisons, `[ ]` to select items, and `", 1)[1].split("`", 1)[0].split()
+    assert sorted(listed) == sorted(OPERATIONS)

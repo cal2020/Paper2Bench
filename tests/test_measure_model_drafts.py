@@ -2,7 +2,6 @@
 import importlib.util
 import json
 import shutil
-from pathlib import Path
 
 import pytest
 from test_grounded_authoring import CORPUS, RECORDED, Script, fix_recorded_faults, flawed, model_server, profile

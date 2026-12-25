@@ -526,8 +526,8 @@ def _switched_off(names, line):
     """"No weight decay" states a weight decay of zero."""
     phrases = {tuple(name.split()) for name in names}
     words = [term(token.norm) if token.kind == "word" else token.norm for token in line.tokens]
-    for index, word in enumerate(words):
-        if line.tokens[index].norm in {"no", "without", "zero", "disable", "disabled", "omit"}:
+    for index, token in enumerate(line.tokens):
+        if token.norm in {"no", "without", "zero", "disable", "disabled", "omit"}:
             if any(tuple(words[index + 1:index + 1 + len(phrase)]) == phrase for phrase in phrases):
                 return True
     return False

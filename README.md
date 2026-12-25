@@ -67,6 +67,8 @@ Both workflows auto-detect the paper's archetype (`llm_evaluation` / `novel_arch
   - [Core pipeline, one command](#core-pipeline-one-command)
   - [Core pipeline, step by step](#core-pipeline-step-by-step)
   - [Paper types and auto-classification](#paper-types-and-auto-classification)
+  - [Checking a draft against its paper](#checking-a-draft-against-its-paper)
+  - [Scoring a new paper without writing code](#scoring-a-new-paper-without-writing-code)
   - [Verification (F1 gate)](#verification-f1-gate)
   - [Splitting papers with multiple research questions](#splitting-papers-with-multiple-research-questions)
   - [Benchmark-variant generator](#benchmark-variant-generator)
@@ -227,6 +229,8 @@ The two workflows are independent — you can use either on its own.
 | `plan` | Build `instruction_gt.txt` from instruction + PDF |
 | `verify` | Run an agent with `instruction_gt` and check F1 ≥ 80 |
 | `run` | Core pipeline end-to-end |
+| `check-draft` | Check a draft against its paper without calling a model |
+| `build-task` | Freeze a scored task from one reviewed file, without scoring code |
 | `specextract` | Extract 7-component paper specification |
 | `generate` | Generate benchmark variant instances from a paper spec |
 
@@ -254,6 +258,9 @@ Useful `run` flags:
 | `--skip-hf-validation` | Skip the HuggingFace-Hub existence check on dataset loaders |
 | `--split-rqs` | Emit a separate benchmark task per research question in the parsed tree (`--research-question` becomes optional) |
 | `--verify` | After generating `instruction_gt.txt`, run an agent with it and check F1 ≥ 80 |
+| `--ground` | Check the draft against exact quotes from the paper and repair it (see [below](#checking-a-draft-against-its-paper)) |
+| `--max-repairs N` | Repair rounds for `--ground`, from 0 to 3 (default 2) |
+| `--requirements FILE` | Use a requirements file you corrected instead of a new extraction |
 | `--template PATH` | Use a custom instruction template |
 | `--model MODEL` | Change the LLM (default `gpt-4o`) |
 
@@ -313,6 +320,73 @@ All three schemas also include:
 
 - **`references`** — author-year citations get their own field so they aren't mis-extracted as fake synthetic datasets.
 - **HuggingFace loader validation** — any `source: huggingface` loader is checked against the Hub; missing repos are demoted to `source: unknown` (bypass with `--skip-hf-validation`).
+
+### Checking a draft against its paper
+
+A model that drafts a plan can change a setting, invent a number or drop a step. Add `--ground` to
+check for that:
+
+```bash
+paper2bench run --pdf paper.pdf --task-id my_task --output-dir ./output/ \
+  --research-question "The question the agent will try to answer" --ground
+```
+
+1. The model lists what the paper requires, with a quote for each point. The program looks up every
+   quote in the paper itself and drops a point whose quote is not there.
+2. Once the draft is written, the program compares its numbers, units, names, table references and
+   steps with the paper. No model takes part in this check.
+3. Errors go back to the model. A fix is kept only if it removes an error and adds none.
+
+Start with `tasks/my_task/grounding/report.md`, which shows each problem next to the paper's own
+words. The draft as first written is kept in `grounding/original/`. A task with errors left is
+marked `blocked`, any other `needs_review`. Nothing is marked ready automatically.
+
+After editing a draft by hand, check it again:
+
+```bash
+paper2bench check-draft --task ./output/tasks/my_task --markdown check.md -o check.json
+```
+
+On four papers written after the checker was frozen, it flagged 42 of 51 planted mistakes and raised
+5 false errors on 8 faithful plans. Those papers are synthetic, and drafts from a real model have not
+been measured yet; `scripts/measure_model_drafts.py` is there to do that.
+[How this was measured](examples/draft-checker/README.md).
+
+It can miss a changed meaning that leaves the paper's words and numbers in place, and it cannot
+notice a requirement that the model never listed. A value you worked out yourself is flagged until
+you mark it, for example `[assumed: 30 min is 0.5 h]`.
+
+### Scoring a new paper without writing code
+
+Describe the task in one file: what a submission must output, how the result is computed from it,
+and which results pass.
+
+```yaml
+scoring:
+  schema_version: 1
+  outputs:
+    predicted: {length: labels, type: text, choices: [cat, dog]}
+  data:
+    labels: [cat, dog, dog, cat]         # hidden from the agent being tested
+  formulas:
+    accuracy: mean(predicted == labels)
+  pass_when: [accuracy >= 0.75]
+  metric: {name: accuracy, units: fraction}
+```
+
+```bash
+paper2bench build-task examples/tasks/cache-admission/task.yaml \
+  --paper examples/tasks/cache-admission/paper.txt -o ./tasks/cache-admission
+```
+
+`build-task` refuses to write the task unless a right answer you supply passes, a wrong one fails,
+answers that ignore the question fail (all zeros, one constant, and so on), no hidden list is in the
+public files, and every quote you cite is in the paper. The
+[complete example](examples/tasks/cache-admission/task.yaml) shows every field.
+
+Formulas can use arithmetic, comparisons, `[ ]` to select items, and `abs count cycle exp larger log
+max mean median min rank running_sum smaller sqrt sum`. They are read, never executed. Numbers mean
+exactly what is written, so 9 right answers out of 10 do reach `0.9`.
 
 ### Verification (F1 gate)
 

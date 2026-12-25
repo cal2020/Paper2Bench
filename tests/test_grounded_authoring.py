@@ -292,6 +292,18 @@ def test_running_out_of_budget_during_repairs_keeps_the_finished_draft(authoring
     assert RunJournal(authoring.root / "runs").get(result.extras["model_run_id"])["state"] == "succeeded"
 
 
+def test_an_uncertain_repair_call_is_not_repeated_and_keeps_the_draft(authoring):
+    script = Script(flawed(*RECORDED), [lambda user: 503, fix_recorded_faults])
+    result = authoring(script)
+    report = result.extras["grounding"]
+    assert script.stages().count("repair") == 1  # The second answer was never asked for.
+    assert report["stopped_because"] == "unavailable" and report["readiness"] == "blocked"
+    assert "Squared distance" in result.instruction_gt
+    # The call may have been billed, so its budget is still held.
+    assert result.extras["model_budget"]["reserved"]["authoring"]["requests"] == 1
+    assert result.extras["model_budget"]["reconciliation_required"] is True
+
+
 def test_a_paper_that_cannot_fit_the_budget_is_refused_before_any_call(authoring):
     script = Script(flawed(*RECORDED))
     with pytest.raises(GroundingError, match="takes 1 model calls and drafting 4 more, but the authoring budget has 4 left"):

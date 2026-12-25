@@ -147,8 +147,10 @@ influence what a model extracts, but it cannot change what the audit does with a
 given requirement list.
 
 A kind of finding raises an error only if it was right at least nine times out of ten on
-unseen papers, and on at least three of them (`TRACK_RECORD` in `paper2bench/grounding.py`).
-Any other kind raises a warning. A report is `findings` (at least one error), `inconclusive`
+unseen papers, and on at least three of them (`TRACK_RECORD` in `paper2bench/grounding.py`,
+counted from six recorded rounds). Any other kind raises a warning: it has been wrong too
+often, or has come up too rarely, to block, so a person compares the draft with the paper
+and decides. A report is `findings` (at least one error), `inconclusive`
 (partial extraction or no critical requirement), `warnings` (only warnings) or `clean`
 (neither). The task is `blocked` while errors remain and `needs_review` otherwise.
 `stopped_because` says why repairs ended, for example
@@ -161,10 +163,12 @@ exits 0 only for a clean report, so a draft with warnings exits 1. Pass
 `--requirements` to `run` or `check-draft` to
 use a corrected list.
 
-Limits: the audit reads words and numbers, not meaning. On unseen synthetic papers it
-missed 4 of 99 factual mistakes and 58 of 154 mistakes of wording. On 40 correct plans it
-raised 2 false errors (9 when the judged papers had no say in what blocks) and 90 false warnings
-([measurements](examples/draft-checker/README.md)). It cannot report a requirement that
+Limits: the audit reads words and numbers, not meaning. The best estimate is round 6, five
+synthetic papers by an author who had not seen the checker: it flagged 20 of 26 factual
+mistakes and 18 of 44 changes of wording, and wrongly blocked 5 of 15 correct plans. The
+reading faults behind those blocks are fixed, but the present version has not been tried on
+new papers. Earlier rounds looked better (191 of 253 flagged) because their papers came from
+the checker's own author ([measurements](examples/draft-checker/README.md)). It cannot report a requirement that
 extraction missed, although it lists passages with settings that no requirement cites. A
 clean report is not a scientific review.
 

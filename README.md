@@ -348,18 +348,22 @@ After editing a draft by hand, check it again:
 paper2bench check-draft --task ./output/tasks/my_task --html check.html -o check.json
 ```
 
-How far to trust it, counted on 20 papers it had never seen, with 253 planted mistakes and 40 correct plans:
+How far to trust it? The best estimate comes from five papers by an author who had not seen the checker,
+with 70 planted mistakes and 15 correct plans:
 
-- An **error** blocks the task. Only kinds of finding that were right at least nine times out of ten may
-  raise one, such as a number, name or table that is not in the paper. 90 mistakes raised an error, and
-  the correct plans got 2 false ones (9 when the judged papers had no say in which kinds may).
-- A **warning** asks you to look. 101 mistakes only raised a warning, and the correct plans got 90 false
-  ones. The report says how often each kind of warning was right. `check-draft` exits 1 while any is left.
-- 62 mistakes raised nothing. 58 of them were changes of wording, such as a reversed condition or another
-  method. A clean report does not mean that the wording is right.
+- It flagged 38 of the 70 mistakes: 20 of 26 wrong numbers, names and references, leaked results and
+  missing steps, but only 18 of 44 changes of wording, such as a reversed condition or another method.
+- It wrongly blocked 5 of the 15 correct plans. The faults behind that are fixed, but the fixed version
+  has not been tried on new papers yet.
 
-Those papers are synthetic, and drafts from a real model have not been measured yet;
-`scripts/measure_model_drafts.py` is there to do that.
+An **error** blocks the task. Only kinds of finding that were right at least nine times out of ten on new
+papers may raise one. A **warning** means that this kind of finding has been wrong too often, or has come
+up too rarely, to block: compare the draft with the paper and decide. The report says how often each kind was right, and
+`check-draft` exits 1 while any is left. No finding does not mean that the draft is right.
+
+On 20 earlier papers it flagged 191 of 253 mistakes. That looked better because those papers came from the
+checker's own author. All these papers are synthetic, and drafts from a real model have not been measured
+yet; `scripts/measure_model_drafts.py` is there to do that.
 [How this was measured](examples/draft-checker/README.md).
 
 The checker also cannot notice a requirement that the model never listed. A value you worked out

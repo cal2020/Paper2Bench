@@ -9,15 +9,18 @@ import subprocess
 import sys
 import time
 from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
+import yaml
 
+from paper2bench.bundles import canonical_json
 from paper2bench.evidence import index_text
-from paper2bench.grounding import TRACK_RECORD, GroundingError, SourceView, audit_draft, blocks, report_markdown
+from paper2bench.grounding import TRACK_RECORD, GroundingError, SourceView, audit_draft, blocks, protected_config, report_markdown
 from paper2bench.instruction_generator import render_instruction
 from paper2bench.source_facts import (acronyms, attachments, converted, cuts_number, denies, exchanged, forbidden, is_negated, lex, limit_of,
-                                      locators, opposite_wording, same_filter, stem, swapped_order, swapped_values, term, unit_of)
+                                      locators, opposite_wording, same_filter, shares, stem, swapped_order, swapped_values, term, unit_of)
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPER = """--- Page 1 ---
@@ -104,7 +107,7 @@ def test_faithful_draft_is_clean_and_every_value_carries_a_source_quote(index):
     ("a random forest of 500 trees", "a random forest of 100 trees", "conflicting_value", "error", "500"),
     ("for 45 min", "for 45 h", "wrong_unit", "error", "in minutes, not hours"),
     ("(Table 1)", "(Table 4)", "unknown_reference", "error", "no table 4, only table 1."),
-    ("- Heat the sample for 45 min at 350 K.", "- Heat the sample for 45 min at 350 K, then cool it for 77 min.", "unsupported_value", "error", "never states 77"),
+    ("- Heat the sample for 45 min at 350 K.", "- Heat the sample for 45 min at 350 K, then cool it for 77 min.", "unsupported_value", "warning", "never states 77"),
     ("0.1 / sqrt(t)", "0.1", "incomplete_requirement:missing", "warning", "missing sqrt"),
     ("Decay the step size as 0.1 / sqrt(t).", "Use a constant step size of 0.1.", "reversed_meaning:opposite", "warning", "constant"),
     ("Do not use dropout.", "Use dropout after every layer.", "reversed_meaning:denial", "warning", "rules this out"),
@@ -146,13 +149,13 @@ def test_declared_assumptions_are_allowed_and_undeclared_ones_are_not(index):
     line = "- Heat the sample for 45 min at 350 K.\n"
     declared = audit(index, plan=PLAN.replace(line, line + "- Random seed 1234 [assumed: the paper gives none].\n"))
     assert declared["status"] == "clean"
-    assert errors(audit(index, plan=PLAN.replace(line, line + "- Random seed 1234.\n")))
+    assert flagged(audit(index, plan=PLAN.replace(line, line + "- Random seed 1234.\n")))
 
 
 def test_values_the_user_put_in_the_question_need_no_source(index):
     report = audit_draft(index, requirements(index), config=CONFIG, plan=PLAN + "- Stop after 777 rounds.\n",
                          research_question="Compare both over 777 rounds.")
-    assert not errors(report)
+    assert not flagged(report)
 
 
 def test_an_audit_with_nothing_to_check_is_inconclusive_not_clean(index):
@@ -215,14 +218,14 @@ def test_the_record_in_the_checker_is_the_one_counted_from_the_recorded_rounds()
     assert counted == json.loads((ROOT / "docs/results/draft-checker/track-record.json").read_text())
     assert {row["kind"]: (row["right"], row["wrong"], row["papers"]) for row in counted["kinds"]} == TRACK_RECORD
     # The first-run records say the same as the totals counted from their findings.
-    rounds = [json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text()) for number in range(1, 6)]
+    rounds = [json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text()) for number in range(1, 7)]
     recorded = counted["totals"]["as_recorded"]
-    assert recorded["mistakes"]["caught_as_error"] == sum(item["planted_mistakes"]["outcomes"]["error"] for item in rounds) == 173
-    assert recorded["correct_plans"]["false_errors"] == sum(item["faithful_drafts"]["errors"] for item in rounds) == 35
+    assert recorded["mistakes"]["caught_as_error"] == sum(item["planted_mistakes"]["outcomes"]["error"] for item in rounds) == 188
+    assert recorded["correct_plans"]["false_errors"] == sum(item["faithful_drafts"]["errors"] for item in rounds) == 44
     # Grading again changes how sure a finding sounds, never whether there is one.
     for total in counted["totals"].values():
         assert total["mistakes"]["missed"] == recorded["mistakes"]["missed"]
-        assert sum(total["correct_plans"][key] for key in ("false_errors", "false_warnings")) == 35 + 57
+        assert sum(total["correct_plans"][key] for key in ("false_errors", "false_warnings")) == 44 + 137
 
 
 def test_records_of_new_rounds_can_be_counted_too():
@@ -231,9 +234,10 @@ def test_records_of_new_rounds_can_be_counted_too():
     cases = {path.stem: script.yaml.safe_load(path.read_text(encoding="utf-8")) for path in script.PAPERS.glob("*.yaml")}
     counted = [(item, list(script.recorded_findings(item, cases[item["case"]]))) for item in record["planted"]]
     assert {kind for _, found in counted for _, kind, _, _ in found} - set(TRACK_RECORD) == {"unverified_identifier"} | {
-        "reversed_meaning:" + rule for rule in ("unit", "function", "sign", "traded", "order", "lost_detail")}       # Never came up in rounds 1 to 5.
+        "reversed_meaning:" + rule for rule in ("unit", "function", "sign", "traded", "order")}       # Never came up in a round.
     # Read back from the text of the record, every mistake is caught the way the run itself saw it.
-    assert [script.caught(found, None) for _, found in counted] == [item["outcome"] for item, _ in counted]
+    outcomes = [item["outcome"].replace("off_target", "missed") for item, _ in counted]        # Pointing elsewhere is a miss.
+    assert [script.caught(found, None) for _, found in counted] == outcomes
 
 
 def test_every_finding_says_how_sure_it_is(index):
@@ -312,7 +316,16 @@ def test_messages_read_as_sentences():
     ("thirty-five days", ["35"]), ("two hundred trees", ["200"]), ("GPT-4 and CIFAR-10", []), ("1. First step", []),
     ("version 1.2.3", []), ("28k samples", ["28000"]), ("see [−1, 1]", ["1", "1"]), ("x_1 = 7", ["7"]), ("β 1 = 0.9", ["0.9"]),
     ("one million cycles", ["1000000"]), ("2 thousand steps", ["2000"]), ("two hundred thousand rows", ["200000"]), ("256x256 px", ["256", "256"]),
-    ("3x104", ["30000"]), ("every half hour", ["0.5"]), ("half an hour", ["0.5"]), ("an hour", ["1"]), ("a second person", [])])
+    ("3x104", ["30000"]), ("every half hour", ["0.5"]), ("half an hour", ["0.5"]), ("an hour", ["1"]), ("a second person", []),
+    ("a hundred and four speakers", ["104"]), ("two hundred and fifty-six units", ["256"]), ("one thousand two hundred rows", ["1200"]),
+    ("two hundred and fifty thousand", ["250000"]), ("a hundred thousand rows", ["100000"]), ("half a million rows", ["500000"]),
+    ("two and a half million", ["2500000"]), ("three and a half hours", ["3.5"]), ("every thirty-fifth cycle", ["35"]), ("thirty-second epochs", ["30"]),
+    # Two numbers joined by "and" stay two numbers.
+    ("between one hundred and two hundred", ["100", "200"]), ("one thousand and two thousand", ["1000", "2000"]), ("forty and fifty", ["40", "50"]),
+    ("a hundred trees and four forests", ["100", "4"]),
+    ("120 kops/s", ["120000"]), ("1.2 Mreq/s", ["1200000"]), ("5ktokens", ["5000"]), ("120 km", ["120"]), ("20 Kelvin", ["20"]),
+    ("p99.9 read latency", ["99.9"]), ("P95 latency", ["95"]), ("the p53 gene", []), ("a half-millimetre mesh", ["0.5"]), ("half a metre", ["0.5"]),
+    ("under a part per million", ["1"]), ("5 parts per billion", ["5"]), ("12 cases per hundred thousand", ["12", "100000"])])
 def test_numbers_are_read_as_a_person_would(text, expected):
     assert [token.readings[0] for token in lex(text).tokens if token.kind == "number"] == [Decimal(value) for value in expected]
 
@@ -366,22 +379,120 @@ def test_faithful_rewording_is_not_an_opposite(required, written):
 def test_the_same_quantity_in_another_unit_is_supported(index):
     line = "- Heat the sample for 45 min at 350 K."
     for written in ("0.75 h", "2,700 s", "45 minutes"):
-        assert not errors(audit(index, plan=PLAN.replace(line, f"- Heat the sample for {written} at 350 K."))), written
+        assert not flagged(audit(index, plan=PLAN.replace(line, f"- Heat the sample for {written} at 350 K."))), written
     for written in ("45 h", "0.45 h", "1.5 h"):
-        assert errors(audit(index, plan=PLAN.replace(line, f"- Heat the sample for {written} at 350 K."))), written
+        assert flagged(audit(index, plan=PLAN.replace(line, f"- Heat the sample for {written} at 350 K."))), written
     assert converted(lex("3 months").tokens[0], "month") == {}  # No fixed length, so never converted.
 
 
 def test_large_spelled_numbers_are_checked_like_digits(index):
-    found = errors(audit(index, plan=PLAN + "- Wait thirty-seven days, then stop after two million rounds.\n- Use three folders.\n"))
+    found = flagged(audit(index, plan=PLAN + "- Wait thirty-seven days, then stop after two million rounds.\n- Use three folders.\n"))
     assert [item["message"].split(".")[0] for item in found] == ["The paper never states thirty-seven", "The paper never states two million"]
+
+
+READING = """Methods
+The corpus has 104 speakers. Requests to the store arrive at 120,000 operations per second; half of them are reads and half are updates.
+Water in the glovebox stays below 1 ppm. A tenth of the tokens is coded twice. Patients are divided equally among four arms.
+"""
+
+
+@pytest.mark.parametrize(("right", "wrong"), [
+    ("Take a hundred and four speakers from the corpus.", "Take a hundred and forty speakers from the corpus."),
+    ("Requests arrive at the store at 120 kops/s.", "Requests arrive at the store at 140 kops/s."),
+    ("Requests arrive at the store at 120k operations per second.", "Requests arrive at the store at 120 operations per second."),
+    ("Requests: 50% reads, 50% updates.", "Requests: 60% reads, 40% updates."),
+    ("Water in the glovebox: under a part per million.", "Water in the glovebox: under 50 parts per million."),
+    ("Water in the glovebox: under 1,000 ppb.", "Water in the glovebox: under 1 ppb."),
+    ("Code 10% of the tokens twice.", "Code 15% of the tokens twice."),
+    ("Assign 25% of the patients to each of the arms.", "Assign 35% of the patients to each of the arms.")])
+def test_a_value_written_another_way_is_read_and_a_wrong_one_is_still_flagged(right, wrong):
+    paper = index_text(READING)
+    for plan, expected in ((right, False), (wrong, True)):
+        found = flagged(audit_draft(paper, [], config={"task_id": "t", "research_question": "q"}, plan=f"- {plan}\n"))
+        assert bool(found) == expected, (plan, [item["message"] for item in found])
+
+
+def test_a_requirement_is_met_by_the_same_value_written_another_way():
+    paper = index_text("Methods\nReport the 99.9th percentile of read latency. The test electrolyte contains 10 vol% TFME. The areal capacity is 2.4 mAh/cm2.\n"
+                       "Exclude any profile whose extrapolated part exceeds 20% of the area. Use a kick net of 500 micrometre mesh.")
+    page = paper["pages"][0]["text"]
+
+    def check(text, quote, plan):
+        span = next(span for span in paper["spans"] if quote in page[span["start"]:span["end"]])
+        item = {"id": "r", "kind": "method", "text": text, "status": "stated", "critical": True, "reason": "", "evidence": [{"span_id": span["id"], "quote": quote}]}
+        return [item["message"] for item in flagged(audit_draft(paper, [item], config={"task_id": "t", "research_question": "q"}, plan=f"- {plan}\n"))]
+    for text, right, wrong in (
+            ("Report the 99.9th percentile of read latency", "Report the p99.9 read latency.", "Report the p99 read latency."),
+            ("The test electrolyte contains 10 vol% TFME", "The test electrolyte contains a tenth of its volume as TFME.", "The test electrolyte contains a fifth of its volume as TFME."),
+            ("The areal capacity is 2.4 mAh/cm2", "The areal capacity is 2.4 mAh per square centimetre.", "The areal capacity is 3.4 mAh per square centimetre."),
+            ("Exclude any profile whose extrapolated part exceeds 20% of the area", "Exclude any profile whose extrapolated part exceeds a fifth of the area.",
+             "Exclude any profile whose extrapolated part exceeds half of the area."),
+            ("Use a kick net of 500 micrometre mesh", "Use a kick net of half-millimetre mesh.", "Use a kick net of half-metre mesh.")):
+        assert not check(text, text, right), (right, check(text, text, right))
+        assert check(text, text, wrong), wrong
+
+
+@pytest.mark.parametrize(("text", "labels"), [
+    ("Figures 1 to 3", "1 2 3"), ("Figs. 1-3", "1 2 3"), ("Figs. 1–3", "1 2 3"), ("Figures 1 through 4", "1 2 3 4"), ("Tables 2 and 4", "2 4"),
+    ("Sections 3.1 to 3.4", "3.1 3.2 3.3 3.4"), ("Figures S1 to S3", "S1 S2 S3"), ("Eqs. (1)-(3)", "1 2 3"), ("Tables 1, 3-5 and 7", "1 3 4 5 7"),
+    ("Fig. 3a and b", "3"), ("Figs. 3a, b and 4c", "3 4"), ("Figs. 3a-c and 5", "3 5"), ("Figure 1 to scale", "1"), ("Figure 2 shows 3 runs", "2"),
+    ("Tables 2, 30% of the rows", "2"), ("Sections 2 to 3.4", "2 3.4"), ("Figures 5 to 2", "2 5"), ("Figures 1 to 900", "1 900")])
+def test_references_given_as_a_range(text, labels):
+    assert sorted({item.label for item in locators(text)}) == labels.split(), text
+
+
+def test_a_figure_inside_a_range_exists_and_one_outside_does_not():
+    paper = index_text("Methods\nFigures 1 to 3 describe the design. Figure 4 gives the rates. Sections 3.1 to 3.4 list the settings.")
+
+    def check(plan):
+        return [item["message"] for item in flagged(audit_draft(paper, [], config={"task_id": "t", "research_question": "q"}, plan=plan))]
+    assert not check("- Follow the design in Figure 2 and Section 3.3.\n") and not check("- Follow Figs. 1-4.\n")
+    assert check("- Follow the design in Figure 9.\n") == ["The paper has no figure 9, only figure 1, 2, 3, 4."]
+    assert len(check("- Follow the design in Figures 3 to 6 and Section 3.5.\n")) == 3
+
+
+@pytest.mark.parametrize("extra", ["released: 2024-05-01", "released: 2024-05-01 10:00:00", "sizes: {1: small, large: 2}", "1: first", "limit: .nan", "tags: !!set {a, b}",
+                                   "raw: !!binary aGk=", "constraints: [2024-05-01, .inf]"])
+def test_a_config_may_hold_whatever_yaml_can(index, extra):
+    odd, other = dict(CONFIG, **{}), dict(CONFIG)
+    odd.update(yaml.safe_load(extra))
+    other.update(yaml.safe_load(extra.replace("05-01", "06-01").replace("small", "tiny").replace("first", "last").replace(".nan", ".inf")
+                                .replace("a, b", "a, c").replace("aGk=", "aGo=")))
+    if "constraints" in extra:                          # Shown to the tested agent, so it must be plain; the refusal says so.
+        with pytest.raises(GroundingError, match="cannot be projected"):
+            audit(index, config=odd)
+    else:
+        report = audit(index, config=odd)
+        assert report["status"] == "clean" and json.dumps(report, allow_nan=False)
+        assert len({report["draft_sha256"]["config"], audit(index, config=other)["draft_sha256"]["config"], audit(index)["draft_sha256"]["config"]}) == 3
+    # The repair loop compares these fields as JSON.
+    assert canonical_json(protected_config(odd))
+    assert audit(index)["draft_sha256"]["config"] == sha256(canonical_json(CONFIG)).hexdigest()      # Plain configurations keep their hash.
+
+
+def test_shares_given_in_words():
+    for text, value in (("half of them are reads", "0.5"), ("half reads and half updates", "0.5"), ("a tenth of the tokens", "0.1"),
+                        ("an even split of reads and updates", "0.5"), ("divided equally among four arms", "0.25"), ("split evenly between the 5 sites", "0.2")):
+        assert {share for _, _, share in shares(text)} == {Decimal(value)}, text
+    # No number of parts, no exact percentage, or no share at all.
+    for text in ("split evenly across participants", "divided equally among three arms", "equal parts of sand, silt and clay", "the second half", "half an hour"):
+        assert not shares(text), text
+
+
+def test_ordinary_words_in_a_name_claim_nothing_but_real_names_are_checked(index):
+    def names(*sources):
+        config = dict(CONFIG, data_sources=[{"name": name, "source": "unknown", "description": "x"} for name in sources],
+                      analytical_tools=["Benchmark harness"])
+        return {item["subject"] for item in flagged(audit(index, config=config))}
+    assert names("Benchmark traces", "Training logs", "WidgetNet statistics") == set()
+    assert names("Shakespeare traces", "WMT22 benchmark", "Survey responses") == {"Shakespeare traces", "WMT22 benchmark", "Survey responses"}
 
 
 def test_the_rest_of_a_stated_share_is_supported():
     paper = index_text("Methods\nThe battery has a round-trip efficiency of 88%.")
     config = {"task_id": "t", "research_question": "q"}
-    assert not errors(audit_draft(paper, [], config=config, plan="- The battery loses 12% per cycle (efficiency 88%).\n"))
-    assert errors(audit_draft(paper, [], config=config, plan="- The battery loses 12% per cycle.\n"))
+    assert not flagged(audit_draft(paper, [], config=config, plan="- The battery loses 12% per cycle (efficiency 88%).\n"))
+    assert flagged(audit_draft(paper, [], config=config, plan="- The battery loses 12% per cycle.\n"))
 
 
 def test_denials_without_a_no():
@@ -462,7 +573,7 @@ def _script(name):
 def test_development_measurement_is_reproducible():
     recorded = json.loads((ROOT / "docs/results/draft-checker/development.json").read_text())
     assert _script("measure_draft_checker").measure(ROOT / "examples/draft-checker/development") == recorded
-    assert recorded["papers"] == 24 and recorded["synthetic"] is True
+    assert recorded["papers"] == 29 and recorded["synthetic"] is True
 
 
 def test_report_does_not_depend_on_pythons_hash_seed():
@@ -474,7 +585,7 @@ def test_report_does_not_depend_on_pythons_hash_seed():
                               capture_output=True, text=True).stdout for seed in ("0", "1", "2", "3")}
     assert len(outputs) == 1
     summary = json.loads(outputs.pop())["summary"]
-    assert summary["errors"] >= 4 and summary["warnings"] >= 3
+    assert summary["errors"] >= 3 and summary["warnings"] >= 4
 
 
 def test_value_change_measurement_is_reproducible():
@@ -484,7 +595,7 @@ def test_value_change_measurement_is_reproducible():
 
 
 def test_holdout_rounds_are_kept_as_first_run_records():
-    for number, errors in ((1, 30), (2, 34), (3, 42), (4, 35), (5, 32)):
+    for number, errors in ((1, 30), (2, 34), (3, 42), (4, 35), (5, 32), (6, 15)):
         record = json.loads((ROOT / f"docs/results/draft-checker/round-{number}-holdout.json").read_text())
         assert record["round"] == number and record["planted_mistakes"]["outcomes"]["error"] == errors
         assert "First and only run" in record["note"] and len(record["checker_commit"]) == 7
@@ -497,7 +608,8 @@ HOSTILE = [
     "ratio of a " * 8000, "not " * 20000, "same " * 15000, "\\beta_" * 12000, "**" * 30000, "| " * 30000, "0" * 60000,
     "REQ-1, " * 9000, "[REQ-" + "1" * 50000, "`" * 60000, "\u200b" * 60000, "Table " * 12000, "a-" * 30000,
     "12% 88% " * 8000, "the household by school " * 3000, "add x and subtract y " * 4000, "before a after b " * 5000,
-    "Swahili and English " * 5000, "leave a b c d e f " * 5000]
+    "Swahili and English " * 5000, "leave a b c d e f " * 5000, "a hundred and four " * 4000, "one hundred and " * 5000, "half a half and half of " * 3000,
+    "split equally among " * 4000, "1 kops a part per million " * 3000]
 
 
 @pytest.mark.parametrize("number", range(len(HOSTILE)))

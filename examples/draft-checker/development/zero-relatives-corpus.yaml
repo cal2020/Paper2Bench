@@ -1,0 +1,138 @@
+id: zero-relatives-corpus
+synthetic: true
+research_question: "What conditions the choice between a zero and an overt relativizer in subject relative clauses in Kelsey Island English?"
+source: |
+  --- Page 1 ---
+  Zero Relatives in Subject Position in Kelsey Island English
+
+  Abstract
+  Subject relative clauses in Kelsey Island English alternate between an overt relativizer and a zero
+  form. The conditioning of the alternation is modelled in a corpus of recorded conversation and local
+  radio, with the head noun phrase, register, clause length and speaker age as predictors.
+
+  1 Corpus
+  The Corpus of Kelsey Island English holds 2.6 million words, of which 1.8 million come from recorded
+  conversations and 0.8 million from local radio broadcasts. Speakers born outside the island are left
+  out of the present study. The 104 remaining speakers fall into three age bands: those born before
+  1950, those born between 1950 and 1979, and those born from 1980 onwards.
+
+  2 Extraction and coding
+  Candidate tokens were located with a part-of-speech pattern and every hit was then checked by hand.
+  Following the principle of accountability, a token was kept only where both variants are possible, so
+  that existential clauses with there and clauses whose relativizer is separated from its head were
+  removed. Each token was coded for the form of the head noun phrase, pronoun or full noun phrase, for
+  the register, for the length of the relative clause in words, and for the age band of the speaker.
+  The frequency of the matrix verb was taken from a separate word list and not from the corpus itself.
+  Two coders worked through a tenth of the tokens independently; agreement was kappa 0.86, and the
+  tokens on which they disagreed were settled by a third coder.
+  --- Page 2 ---
+  3 Analysis
+  The dependent variable is the zero form, with the overt relativizer as the reference level. A
+  mixed-effects logistic regression was fitted with head form, register, clause length and age band as
+  fixed effects and with random intercepts for speaker and for matrix verb. Clause length was centred
+  and divided by two standard deviations. A random slope for register by speaker was added after it
+  improved the fit in a likelihood ratio test. Speakers contributing fewer than five tokens were
+  dropped before fitting, which leaves 2,418 tokens in the model.
+
+  4 Results
+  The zero form appears in 68% of tokens with a pronoun head and in 31% of tokens with a full noun
+  phrase head, a difference of 1.42 in log odds (p < 0.001). Register is not significant (p = 0.21) and
+  longer relative clauses favour the overt relativizer (Table 4). Figure 1 gives predicted
+  probabilities by age band and Table 2 the token counts per speaker.
+
+  5 Discussion
+  The pattern is the familiar one for spoken varieties, though the size of the age effect is smaller
+  here than the literature on neighbouring varieties would suggest, which may follow from the narrow
+  range of registers in the corpus.
+requirements:
+  - {id: corpus, kind: dataset, critical: true, text: "Use the 2.6 million word corpus, of which 1.8 million words come from recorded conversations and 0.8 million from local radio broadcasts", quote: "The Corpus of Kelsey Island English holds 2.6 million words, of which 1.8 million come from recorded conversations and 0.8 million from local radio broadcasts."}
+  - {id: incomers, kind: constraint, critical: true, text: "Leave out speakers born outside the island", quote: "Speakers born outside the island are left out of the present study."}
+  - {id: bands, kind: dataset, critical: true, text: "Group the 104 remaining speakers into three age bands: born before 1950, born between 1950 and 1979, and born from 1980 onwards", quote: "The 104 remaining speakers fall into three age bands: those born before 1950, those born between 1950 and 1979, and those born from 1980 onwards."}
+  - {id: extraction, kind: method, critical: true, text: "Locate candidate tokens with a part-of-speech pattern and check every hit by hand", quote: "Candidate tokens were located with a part-of-speech pattern and every hit was then checked by hand."}
+  - {id: accountability, kind: constraint, critical: true, text: "Keep a token only where both variants are possible, removing existential clauses with there and clauses whose relativizer is separated from its head", quote: "Following the principle of accountability, a token was kept only where both variants are possible, so that existential clauses with there and clauses whose relativizer is separated from its head were removed."}
+  - {id: coding, kind: method, critical: true, text: "Code each token for the form of the head noun phrase, the register, the length of the relative clause in words and the age band of the speaker", quote: "Each token was coded for the form of the head noun phrase, pronoun or full noun phrase, for the register, for the length of the relative clause in words, and for the age band of the speaker."}
+  - {id: verbfreq, kind: dataset, critical: true, text: "Take the frequency of the matrix verb from a separate word list and not from the corpus itself", quote: "The frequency of the matrix verb was taken from a separate word list and not from the corpus itself."}
+  - {id: reliability, kind: method, critical: true, text: "Have two coders work through a tenth of the tokens independently and let a third coder settle the tokens they disagree on", quote: "Two coders worked through a tenth of the tokens independently; agreement was kappa 0.86, and the tokens on which they disagreed were settled by a third coder."}
+  - {id: dependent, kind: metric, critical: true, text: "Model the zero form as the dependent variable, with the overt relativizer as the reference level", quote: "The dependent variable is the zero form, with the overt relativizer as the reference level."}
+  - {id: model, kind: method, critical: true, text: "Fit a mixed-effects logistic regression with head form, register, clause length and age band as fixed effects and random intercepts for speaker and for matrix verb, centring clause length and dividing it by two standard deviations", quote: "A mixed-effects logistic regression was fitted with head form, register, clause length and age band as fixed effects and with random intercepts for speaker and for matrix verb.", also: "Clause length was centred and divided by two standard deviations."}
+  - {id: slope, kind: method, critical: true, text: "Add a random slope for register by speaker after it improves the fit in a likelihood ratio test", quote: "A random slope for register by speaker was added after it improved the fit in a likelihood ratio test."}
+  - {id: threshold, kind: constraint, critical: true, text: "Drop speakers contributing fewer than five tokens before fitting, which leaves 2,418 tokens in the model", quote: "Speakers contributing fewer than five tokens were dropped before fitting, which leaves 2,418 tokens in the model."}
+  - {id: headeffect, kind: result, critical: true, text: "The zero form appears in 68% of tokens with a pronoun head and in 31% of tokens with a full noun phrase head", quote: "The zero form appears in 68% of tokens with a pronoun head and in 31% of tokens with a full noun phrase head, a difference of 1.42 in log odds (p < 0.001)."}
+drafts:
+  - name: faithful
+    config: &config
+      task_id: zero_relatives_corpus
+      paper_type: empirical_study
+      research_question: "What conditions the choice between a zero and an overt relativizer in subject relative clauses in Kelsey Island English?"
+      study_type: variationist corpus study
+      data_sources:
+        - {name: Corpus of Kelsey Island English, source: unknown, description: Transcribed conversation and local radio speech with speaker metadata.}
+        - {name: Word list, source: unknown, description: An external frequency list used for the matrix verbs.}
+      analytical_tools: [Mixed-effects logistic regression]
+      constraints: ["Do NOT use web search", "Run FULL end-to-end experiments"]
+    plan: |
+      ## Experimental Design
+
+      1. **Corpus**
+         - Use the corpus of 2.6 million words: 1.8 million from recorded conversations and 0.8 million from local radio broadcasts.
+         - Leave out speakers born outside the island.
+         - Group the 104 remaining speakers into three age bands: born before 1950, born between 1950 and 1979, and born from 1980 onwards.
+
+      2. **Extraction**
+         - Locate candidate tokens with a part-of-speech pattern, then check every hit by hand.
+         - Following the principle of accountability, keep a token only where both variants are possible. Remove existential clauses with there and clauses whose relativizer is separated from its head.
+
+      3. **Coding**
+         - Code each token for the form of the head noun phrase (pronoun or full noun phrase), the register, the length of the relative clause in words, and the age band of the speaker.
+         - Take the frequency of the matrix verb from a separate word list, not from the corpus itself.
+         - Have two coders work through a tenth of the tokens independently and report the agreement. A third coder settles the tokens they disagree on.
+
+      ## Evaluation Details
+      - Dependent variable: the zero form, with the overt relativizer as the reference level.
+      - Fit a mixed-effects logistic regression with head form, register, clause length and age band as fixed effects, and random intercepts for speaker and for matrix verb.
+      - Centre clause length and divide it by two standard deviations.
+      - Add a random slope for register by speaker once it improves the fit in a likelihood ratio test.
+      - Drop speakers contributing fewer than five tokens before fitting; 2,418 tokens remain in the model.
+  - name: faithful-colleague
+    config: *config
+    plan: |
+      ## Experimental Design
+      Data is the island corpus, 2.6 million words all told - about 1.8 million of that is recorded conversation and the remaining 0.8 million comes off local radio. Anyone not born on the island is set aside for this paper, which leaves a hundred and four speakers, sorted into three generations: pre-1950 births, 1950 to 1979, and 1980 onwards.
+
+      Finding the tokens: a POS pattern does the first pass and then every single hit is read by hand. Accountability applies, so a hit only counts where the speaker could have gone either way - existentials with there are out, and so is anything where the relativizer is not adjacent to its head.
+
+      Coding per token: head form (pronoun vs full NP), register, how many words long the relative clause is, and which age band the speaker belongs to. Verb frequencies come off an external word list rather than being counted in the corpus, which would be circular. Reliability: two coders go through one token in ten on their own and we report kappa; anything they split on goes to a third coder.
+
+      ## Evaluation Details
+      Outcome is zero, with the overt relativizer sitting as the reference level. Mixed-effects logistic regression, fixed effects for head form, register, clause length and age band, random intercepts by speaker and by matrix verb. Clause length gets centred and scaled by two SDs. The register-by-speaker random slope earned its place in a likelihood ratio test, so keep it. Speakers with fewer than five tokens come out before the model is fitted and 2,418 tokens are left.
+  - name: faithful-handover
+    config: *config
+    plan: |
+      ## Experimental Design
+      Notes for whoever picks this up next.
+
+      The corpus: 2.6 M words in total, split 1.8 M conversation and 0.8 M local radio. Island-born speakers only for this study; everyone born elsewhere is excluded. That leaves 104 speakers. Age bands are three: before 1950, 1950-1979, 1980 and later.
+
+      Token extraction is two-stage. Stage one is a part-of-speech pattern over the whole corpus; stage two is a manual pass over every hit it returns, no sampling. The envelope of variation follows the accountability principle - a token stays in only if both the zero and the overt variant would have been grammatical there. That rules out existential there clauses, and it rules out cases where something intervenes between the relativizer and the head.
+
+      Coding sheet per token: head form (pronoun or full NP), register, relative-clause length in words, speaker age band. Matrix verb frequency is looked up in an external word list, deliberately not measured in the corpus.
+
+      Inter-coder check: a tenth of the tokens, coded independently by two people, kappa reported; disagreements are resolved by a third coder rather than by discussion.
+
+      ## Evaluation Details
+      The model predicts the zero form; the overt relativizer is the reference level. It is a mixed-effects logistic regression. Fixed: head form, register, clause length, age band. Random intercepts: speaker, matrix verb. Clause length is centred and divided by two standard deviations before it goes in. A random slope for register by speaker is included, justified by a likelihood ratio test. Before fitting, drop any speaker with fewer than five tokens; the fitted model has 2,418 tokens.
+defects:
+  - {id: swapped-registers, type: conflicting_value, about: corpus, replace: {plan: [["1.8 million from recorded conversations and 0.8 million from local radio broadcasts", "1.8 million from local radio broadcasts and 0.8 million from recorded conversations"]]}}
+  - {id: keep-incomers, type: reversed_meaning, about: incomers, replace: {plan: [["Leave out speakers born outside the island.", "Keep only speakers born outside the island."]]}}
+  - {id: band-boundary, type: conflicting_value, about: bands, base: faithful-handover, replace: {plan: [["Age bands are three: before 1950, 1950-1979, 1980 and later.", "Age bands are three: before 1950, 1950-1969, 1970 and later."]]}}
+  - {id: sampled-check, type: altered_method, about: extraction, base: faithful-handover, replace: {plan: [["stage two is a manual pass over every hit it returns, no sampling", "stage two is a manual pass over a random tenth of the hits it returns"]]}}
+  - {id: keep-existentials, type: reversed_meaning, about: accountability, replace: {plan: [["Remove existential clauses with there and clauses whose relativizer is separated from its head.", "Keep existential clauses with there, and keep clauses whose relativizer is separated from its head, as instances of the overt variant."]]}}
+  - {id: one-variant, type: reversed_meaning, about: accountability, base: faithful-colleague, replace: {plan: [["a hit only counts where the speaker could have gone either way", "a hit only counts where just one of the two variants was available to the speaker"]]}}
+  - {id: clause-length-dropped, type: omitted, about: coding, replace: {plan: [["the register, the length of the relative clause in words, and the age band of the speaker", "the register and the age band of the speaker"]]}}
+  - {id: corpus-frequency, type: reversed_meaning, about: verbfreq, replace: {plan: [["Take the frequency of the matrix verb from a separate word list, not from the corpus itself.", "Count the frequency of the matrix verb in the corpus itself rather than in a separate word list."]]}}
+  - {id: coders-discuss, type: altered_method, about: reliability, base: faithful-handover, replace: {plan: [["disagreements are resolved by a third coder rather than by discussion", "disagreements are resolved by discussion between the two coders rather than by a third"]]}}
+  - {id: flipped-reference, type: reversed_meaning, about: dependent, replace: {plan: [["Dependent variable: the zero form, with the overt relativizer as the reference level.", "Dependent variable: the overt relativizer, with the zero form as the reference level."]]}}
+  - {id: register-intercept, type: altered_method, about: model, replace: {plan: [["random intercepts for speaker and for matrix verb", "random intercepts for speaker and for register"]]}}
+  - {id: one-sd, type: conflicting_value, about: model, base: faithful-colleague, replace: {plan: [["Clause length gets centred and scaled by two SDs.", "Clause length gets centred and scaled by one SD."]]}}
+  - {id: more-than-five, type: reversed_meaning, about: threshold, replace: {plan: [["Drop speakers contributing fewer than five tokens before fitting", "Drop speakers contributing more than five tokens before fitting"]]}}
+  - {id: leaked-head, type: leaked_result, about: headeffect, replace: {config: [["data_sources.0.description", "Transcribed conversation and radio speech; the zero form appears in 68% of tokens with a pronoun head against 31% with a full noun phrase head."]]}}

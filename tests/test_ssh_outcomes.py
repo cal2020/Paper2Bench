@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from paper2bench.executors import ExecutionPolicyError, ExecutionRequest, SSHExecutor
+from paper2bench.executors import ExecutionPolicyError, ExecutionRequest, RemoteProtocolError, SSHExecutor
 from test_advanced_executor import FAKE_WORKER, LocalTransport, ssh_config
 
 
@@ -93,3 +93,24 @@ def test_cancel_confirms_only_when_no_remote_job_can_be_left(tmp_path):
     assert executor.execute(ExecutionRequest("unused", workspace(tmp_path))).status == "cancelled"
     assert answers == [False]
     assert executor.cancel()
+
+
+def test_failed_connection_repeats_what_ssh_said(tmp_path):
+    """Without it, a wrong key, an unknown host and a missing package all look the same."""
+    class Refused(SSHExecutor):
+        def _command(self):
+            said = "Warning: added nothing.\\nresearch@worker.example: \\x1b[31mPermission denied (publickey).\\n"
+            return [sys.executable, "-c", "import sys; sys.stderr.write('" + said + "' + ' ' * 9 + '\\n'); sys.exit(255)"]
+    with pytest.raises(RemoteProtocolError) as caught:
+        Refused(**ssh_config(tmp_path)).preflight()
+    message = str(caught.value)
+    assert message.endswith("research@worker.example: [31mPermission denied (publickey).")
+    assert "exited without a valid final result" in message and message.isprintable()
+
+
+def test_worker_that_prints_nothing_keeps_the_plain_message(tmp_path):
+    class Silent(SSHExecutor):
+        def _command(self):
+            return [sys.executable, "-c", "raise SystemExit(1)"]
+    with pytest.raises(RemoteProtocolError, match="exited without a valid final result$"):
+        Silent(**ssh_config(tmp_path)).preflight()

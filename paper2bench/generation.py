@@ -153,10 +153,12 @@ class GenerationCheckpoint:
         try:
             result = operation()
         except BaseException as error:
-            known_validation = isinstance(error, ValueError) and not getattr(error, "outcome_unknown", False)
-            self.state["stages"][name].update(state="failed" if known_validation else "unknown",
+            # A provider error says itself whether the call may have gone through: a rate
+            # limit did not, a timeout may have. Otherwise only our own checks are certain.
+            unknown = getattr(error, "outcome_unknown", not isinstance(error, ValueError))
+            self.state["stages"][name].update(state="unknown" if unknown else "failed",
                                                 error_type=type(error).__name__)
-            self.state["state"] = "failed" if known_validation else "reconciling"
+            self.state["state"] = "reconciling" if unknown else "failed"
             self._save()
             raise
         record = {"value": result}

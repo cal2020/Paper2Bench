@@ -163,3 +163,20 @@ def test_papers_named_in_another_script_do_not_share_a_folder(author):
 
 def test_a_short_pdf_name_still_gives_the_same_task_id(author):
     assert author.run("My Paper (2017).pdf").task_id == "my_paper_2017"
+
+
+def test_a_request_the_provider_refused_can_be_resumed(author):
+    author.replies["plan"].insert(0, ProviderError("rate_limit", "provider rate limit reached", retryable=True))
+    with pytest.raises(ProviderError):
+        author.run(task_id="study", runtime_config=PROFILE)
+    assert "Reference plan" in author.resume().instruction_gt
+    assert author.calls == ["parse", "classify", "extract", "plan", "plan"]
+
+
+def test_a_request_with_an_unknown_outcome_is_still_not_repeated(author):
+    author.replies["plan"].insert(0, ProviderError("timeout", "completion may be unknown", outcome_unknown=True))
+    with pytest.raises(ProviderError):
+        author.run(task_id="study", runtime_config=PROFILE)
+    with pytest.raises(ValueError, match="unknown"):
+        author.resume()
+    assert author.calls == ["parse", "classify", "extract", "plan"]

@@ -389,7 +389,8 @@ class DockerExecutor:
             "--network", "none", "--read-only", "--user", "65534:65534",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges=true",
             "--pids-limit", str(request.pids_limit), "--memory", str(request.memory_bytes),
-            "--memory-swap", str(request.memory_bytes), "--cpus", str(request.cpus),
+            # Docker takes at most nine decimals. Never pass zero: it means "no limit".
+            "--memory-swap", str(request.memory_bytes), "--cpus", str(round(request.cpus, 9) or request.cpus),
             "--ulimit", "nofile=256:256", "--ulimit", "fsize=67108864:67108864",
             "--log-driver", "none", "--workdir", "/workspace",
             "--tmpfs", f"/workspace:rw,noexec,nosuid,nodev,size={request.workspace_bytes},mode=700,uid=65534,gid=65534",

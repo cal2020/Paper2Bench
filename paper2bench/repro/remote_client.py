@@ -19,6 +19,7 @@ import re
 import stat
 import tempfile
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -83,6 +84,14 @@ class _RemoteHTTPError(WorkerClientError):
         super().__init__(code)
         self.code = code
         self.status = status
+
+
+def _temporary(error: Exception) -> bool:
+    return isinstance(error, _RemoteHTTPError) and (
+        error.code == "remote_outcome_unknown"
+        or error.status == 429
+        or (error.status is not None and error.status >= 500)
+    )
 
 
 class _Assignment(FrozenModel):
@@ -427,7 +436,9 @@ class WorkerClient:
         interval = max(0.01, min(assignment.lease_seconds / 3, 5))
 
         def maintain_lease():
+            expires = time.monotonic() + assignment.lease_seconds
             while not stop.wait(interval):
+                sent = time.monotonic()
                 try:
                     response = self._request(
                         "/worker/heartbeat",
@@ -445,7 +456,13 @@ class WorkerClient:
                     ):
                         lost.set()
                         return
-                except Exception:
+                    expires = sent + assignment.lease_seconds
+                except Exception as exc:
+                    # A dropped connection or a restarting server says nothing about
+                    # the lease. Stop only once the lease must have run out; the
+                    # server still refuses a completion that arrives too late.
+                    if _temporary(exc) and time.monotonic() < expires:
+                        continue
                     lost.set()
                     return
 

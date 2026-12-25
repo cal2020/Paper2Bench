@@ -7,6 +7,8 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -154,3 +156,24 @@ def test_mcp_reads_do_not_open_the_journal_for_writing(tmp_path, monkeypatch):
     assert mcp_server.open_journal().read_only
     with pytest.raises(JournalError, match="reading only"):
         mcp_server.open_journal().request_cancel(parent)
+
+
+def test_a_new_journal_waits_for_another_process_that_is_creating_it(tmp_path):
+    """SQLite refuses at once, without waiting, to switch a file to its log while another process writes it."""
+    writing = threading.Event()
+
+    def other_process():
+        db = sqlite3.connect(tmp_path / "runs.sqlite3", isolation_level=None)
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE other (x)")
+        writing.set()
+        time.sleep(0.3)
+        db.commit()
+        db.close()
+
+    creator = threading.Thread(target=other_process)
+    creator.start()
+    writing.wait(5)
+    run_id = RunJournal(tmp_path).create({"kind": "execution"})
+    creator.join()
+    assert RunJournal(tmp_path, read_only=True).get(run_id)["state"] == "pending"

@@ -69,13 +69,26 @@ class RunJournal:
             """)
         self.path.chmod(0o600)
 
+    @staticmethod
+    def _use_log(db, wait=10):
+        """Two processes can create one journal together. SQLite does not wait here by itself."""
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                return db.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.OperationalError as error:
+                if "locked" not in str(error) or time.monotonic() >= deadline:
+                    db.close()
+                    raise
+                time.sleep(0.02)
+
     @contextmanager
     def _transaction(self):
         if self.read_only:
             raise JournalError("This journal is open for reading only")
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         db.row_factory = sqlite3.Row
-        db.execute("PRAGMA journal_mode=WAL")
+        self._use_log(db)
         db.execute("PRAGMA synchronous=FULL")
         db.execute("PRAGMA busy_timeout=10000")
         db.execute("BEGIN IMMEDIATE")

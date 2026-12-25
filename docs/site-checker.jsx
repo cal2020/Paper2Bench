@@ -170,7 +170,7 @@ function CheckerText({ text, changed, planted }) {
 }
 
 function CheckerMeasured({ measured }) {
-  const { others } = measured;
+  const { others, earlier, current } = measured;
   const { plain, loose } = measured.correct_plans;
   const { facts, wording } = measured;
   const errors = facts.error + wording.error, warnings = facts.warning + wording.warning;
@@ -183,8 +183,8 @@ function CheckerMeasured({ measured }) {
       <div>
         <h3>How far to trust it</h3>
         <p>The check was tuned on the paper above, so those examples show how it works, not how often it is right. {measured.independent
-          ? `The best estimate comes from ${checkerRounds(measured.rounds)} of testing: ${measured.papers} invented papers with ${measured.planted} planted mistakes, by an author who had never seen the check. It flagged ${errors + warnings} of the ${measured.planted} mistakes and missed the other ${facts.missed + wording.missed}.`
-          : `These counts come from ${checkerRounds(measured.rounds)}: ${measured.papers} invented papers it had never seen, with ${measured.planted} planted mistakes. The papers had the same author as the check, so expect worse on a paper by somebody else.`}</p>
+          ? `The best estimate comes from ${checkerRounds(measured.rounds)} of testing: ${measured.papers} invented papers with ${measured.planted} planted mistakes, written without access to the check. It flagged ${errors + warnings} of the ${measured.planted} mistakes and missed the other ${facts.missed + wording.missed}.${current ? ' That is the version you get.' : ''}`
+          : `These counts come from ${checkerRounds(measured.rounds)}: ${measured.papers} invented papers it had never seen, with ${measured.planted} planted mistakes. The papers were written together with the check, so expect worse on other papers.`}</p>
         <table>
           <caption>What the check did with each planted mistake</caption>
           <thead><tr><th scope="col">Planted mistakes</th><th scope="col">Error</th><th scope="col">Warning</th><th scope="col">Missed</th></tr></thead>
@@ -195,13 +195,13 @@ function CheckerMeasured({ measured }) {
           <thead><tr><th scope="col">Correct plans</th><th scope="col">Blocked</th><th scope="col">False errors</th></tr></thead>
           <tbody>{[['plain', plain, 'worded plainly'], ['loose', loose, 'worded loosely']].map(([wording, plans, words]) => <tr key={wording} data-kind={wording}><th scope="row"><strong>{plans.plans}</strong> {words}</th><td>{plans.blocked} of {plans.plans}</td><td>{plans.false_errors}</td></tr>)}</tbody>
         </table>
-        {measured.independent && <p>{warnings > errors && `Of the mistakes it caught, ${warnings} drew only a warning and ${errors} an error. So read every warning. `}Almost every correct plan drew warnings too. A warning is a reason to compare the draft with the paper, not proof of a mistake.</p>}
-        <p className="check-note">{others && <CheckerOtherRounds others={others} independent={measured.independent} />} Each round scored the check as it stood then. It has changed since, and the present version has not been tried on new papers. Drafts from a real model have not been measured. <a className="text-link" href={window.P2B_RELEASE.repository + '/blob/main/examples/draft-checker/README.md'} target="_blank" rel="noreferrer">How this was measured ↗</a></p>
+        {measured.independent && <p>{warnings > errors && `Of the mistakes it caught, ${warnings} drew only a warning and ${errors} an error. So read every warning. `}{plain.warned + loose.warned} of the {plain.plans + loose.plans} correct plans drew warnings too. A warning is a reason to compare the draft with the paper, not proof of a mistake.</p>}
+        <p className="check-note">{(earlier || []).map(part => <CheckerEarlierRound key={part.rounds[0]} part={part} />)}{others && <CheckerOtherRounds others={others} independent={measured.independent} />} {current ? 'Every other round scored the check as it stood then.' : 'Each round scored the check as it stood then. It has changed since, and the present version has not been tried on new papers.'} Drafts from a real model have not been measured. <a className="text-link" href={window.P2B_RELEASE.repository + '/blob/main/examples/draft-checker/README.md'} target="_blank" rel="noreferrer">How this was measured ↗</a></p>
       </div>
       <div>
         <h3>Check a draft of your own</h3>
         <p>Run this after <code>paper2bench run</code> with <code>--ground</code> has written a draft, and again after you edit it.</p>
-        <Copyable cmd="paper2bench check-draft --task ./output/tasks/my_task --markdown check.md -o check.json" />
+        <Copyable cmd="paper2bench check-draft --task ./output/tasks/my_task --html check.html -o check.json" />
         <p>Or repeat the checks shown above in a copy of the repository. No model is needed.</p>
         <Copyable cmd="python scripts/build_checker_demo.py --check" />
       </div>
@@ -216,9 +216,15 @@ function CheckerOtherRounds({ others, independent }) {
   const label = checkerRounds(rounds);
   return <React.Fragment>
     {independent && better ? `${label[0].toUpperCase() + label.slice(1)} looked better: the check missed ${counts}. ` : `In ${label} the check missed ${counts}. `}
-    {independent && `Those papers had the same author as the check${better ? ', so they were too kind' : ''}. `}
+    {independent && `Those papers were written together with the check${better ? ', so they were too kind' : ''}. `}
     In those rounds it wrongly blocked {plain.blocked} of {plain.plans} plainly worded plans and {loose.blocked} of {loose.plans} loosely worded ones.
   </React.Fragment>;
+}
+
+// An older version of the check on other papers that were written without access to it.
+function CheckerEarlierRound({ part }) {
+  const { facts, wording, correct_plans: { plain, loose } } = part;
+  return <React.Fragment>In {checkerRounds(part.rounds)}, on {part.papers} other papers written without access to the check, an earlier version missed {facts.missed + wording.missed} of {part.planted} mistakes and wrongly blocked {plain.blocked + loose.blocked} of {plain.plans + loose.plans} correct plans. </React.Fragment>;
 }
 
 function checkerRounds(numbers) {

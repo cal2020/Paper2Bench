@@ -151,10 +151,23 @@ def recorded():
 
 def test_measured_numbers_add_up_to_the_recorded_rounds(record):
     rounds, measured = recorded(), record["measured"]
-    lead = [item for item in rounds if item.get("author") == "independent"] or rounds[-3:]
-    assert measured["independent"] == (lead[0].get("author") == "independent")
+    blind = [item for item in rounds if item.get("author") == "independent"]
+    lead = blind[-1:] or rounds[-3:]
+    assert measured["independent"] == bool(blind)
     agrees(measured, lead)
-    agrees(measured["others"], [item for item in rounds if item not in lead])
+    agrees(measured["others"], [item for item in rounds if item not in lead and item not in blind])
+    for part, item in zip(measured["earlier"], reversed(blind[:-1]), strict=True):
+        agrees(part, [item])
+
+
+def test_the_page_knows_whether_the_present_checker_was_measured(tmp_path):
+    first, second = ({**recorded()[4], "author": "independent", "round": number} for number in (5, 6))
+    second["checker_sha256"] = script.checker_sha256()
+    for item in [*recorded()[:4], first, second]:
+        (tmp_path / f"round-{item['round']}-holdout.json").write_text(json.dumps(item), encoding="utf-8")
+    measured = script.measured(tmp_path)
+    assert measured["current"] is True and measured["rounds"] == [6] and [part["rounds"] for part in measured["earlier"]] == [[5]]
+    assert script.measured(tmp_path, checker="another version")["current"] is False
 
 
 @pytest.mark.parametrize("author, lead", [(None, [3, 4, 5]), ("independent", [5]), ("somebody", [3, 4, 5])])

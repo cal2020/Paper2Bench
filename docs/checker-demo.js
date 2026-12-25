@@ -560,6 +560,7 @@ window.P2B_CHECKER_DEMO = {
  ],
  "measured": {
   "independent": true,
+  "current": false,
   "rounds": [
    6
   ],
@@ -581,14 +582,17 @@ window.P2B_CHECKER_DEMO = {
    "plain": {
     "plans": 5,
     "blocked": 1,
-    "false_errors": 1
+    "false_errors": 1,
+    "warned": 4
    },
    "loose": {
     "plans": 10,
     "blocked": 4,
-    "false_errors": 8
+    "false_errors": 8,
+    "warned": 10
    }
   },
+  "earlier": [],
   "others": {
    "rounds": [
     1,
@@ -615,12 +619,14 @@ window.P2B_CHECKER_DEMO = {
     "plain": {
      "plans": 20,
      "blocked": 5,
-     "false_errors": 7
+     "false_errors": 7,
+     "warned": 7
     },
     "loose": {
      "plans": 20,
      "blocked": 16,
-     "false_errors": 28
+     "false_errors": 28,
+     "warned": 17
     }
    },
    "missed_fewer": true

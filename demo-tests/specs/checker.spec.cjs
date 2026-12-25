@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -168,18 +169,20 @@ function counted(files) {
     const count = outcome => items.filter(item => item.outcome === outcome).length;
     return { planted: items.length, error: count('error'), warning: count('warning'), missed: items.length - count('error') - count('warning') };
   };
-  const group = chosen => ({ plans: chosen.length, blocked: chosen.filter(item => item.errors > 0).length, false_errors: chosen.reduce((total, item) => total + item.errors, 0) });
+  const group = chosen => ({ plans: chosen.length, blocked: chosen.filter(item => item.errors > 0).length, false_errors: chosen.reduce((total, item) => total + item.errors, 0), warned: chosen.filter(item => item.warnings > 0).length });
   return { rounds: files.map(file => file.round), papers: new Set(plans.map(item => item.case)).size, planted: mistakes.length, facts: kind(false), wording: kind(true),
     correct_plans: { plain: group(plans.filter(item => item.draft === 'faithful')), loose: group(plans.filter(item => item.draft !== 'faithful')) } };
 }
 
 function arranged(files) {
-  const independent = files.filter(file => file.author === 'independent');
-  const lead = independent.length ? independent : files.slice(-3), others = files.filter(file => !lead.includes(file));
-  return { independent: independent.length > 0, lead: counted(lead), others: others.length ? counted(others) : null };
+  const blind = files.filter(file => file.author === 'independent');
+  const lead = blind.length ? blind.slice(-1) : files.slice(-3), others = files.filter(file => !lead.includes(file) && !blind.includes(file));
+  const checker = createHash('sha256').update(Buffer.concat(['grounding.py', 'source_facts.py'].map(name => fs.readFileSync(path.join(root, 'paper2bench', name))))).digest('hex');
+  return { independent: blind.length > 0, current: blind.length > 0 && lead[0].checker_sha256 === checker, lead: counted(lead),
+    earlier: blind.slice(0, -1).reverse().map(file => counted([file])), others: others.length ? counted(others) : null };
 }
 
-async function expectMeasured(section, { independent, lead, others }) {
+async function expectMeasured(section, { independent, current, lead, earlier, others }) {
   const measured = section.locator('.check-measured'), note = measured.locator('.check-note');
   const intro = measured.locator('p').first();
   await expect(intro).toContainText(`${lead.papers} invented papers`);
@@ -197,8 +200,14 @@ async function expectMeasured(section, { independent, lead, others }) {
   }
   await expect(measured.getByRole('columnheader')).toHaveText(['Planted mistakes', 'Error', 'Warning', 'Missed', 'Correct plans', 'Blocked', 'False errors']);
   const total = outcome => lead.facts[outcome] + lead.wording[outcome];
-  if (independent) await expect(intro).toContainText(`by an author who had never seen the check. It flagged ${total('error') + total('warning')} of the ${lead.planted} mistakes and missed the other ${total('missed')}.`);
-  else await expect(intro).toContainText('The papers had the same author as the check');
+  if (independent) await expect(intro).toContainText(`written without access to the check. It flagged ${total('error') + total('warning')} of the ${lead.planted} mistakes and missed the other ${total('missed')}.`);
+  else await expect(intro).toContainText('The papers were written together with the check');
+  expect((await intro.textContent()).includes('That is the version you get.')).toBe(current);
+  expect((await note.textContent()).includes('the present version has not been tried on new papers')).toBe(!current);
+  for (const part of earlier) {
+    const { plain, loose } = part.correct_plans;
+    await expect(note).toContainText(`an earlier version missed ${part.facts.missed + part.wording.missed} of ${part.planted} mistakes and wrongly blocked ${plain.blocked + loose.blocked} of ${plain.plans + loose.plans} correct plans.`);
+  }
   await expect(note).toContainText('Drafts from a real model have not been measured.');
   if (!others) return;
   await expect(note).toContainText(`the check missed ${others.facts.missed} of ${others.facts.planted} wrong or missing facts and ${others.wording.missed} of ${others.wording.planted} changes of words.`);
@@ -206,16 +215,15 @@ async function expectMeasured(section, { independent, lead, others }) {
   const share = (part, kind) => part[kind].missed / part[kind].planted;
   const better = ['facts', 'wording'].every(kind => share(others, kind) < share(lead, kind));
   expect((await note.textContent()).includes('looked better')).toBe(independent && better);
-  if (independent) await expect(note).toContainText('Those papers had the same author as the check');
+  if (independent) await expect(note).toContainText('Those papers were written together with the check');
 }
 
 test('the measured numbers on the page are those of the recorded rounds', async ({ page }) => {
   const section = await open(page), parts = arranged(rounds);
   await expectMeasured(section, parts);
   if (!parts.independent) return;
-  const { facts, wording } = parts.lead, plans = rounds.filter(file => file.author === 'independent').flatMap(file => file.faithful);
-  expect(plans.filter(plan => plan.warnings > 0).length / plans.length, 'Almost every correct plan drew a warning').toBeGreaterThanOrEqual(0.9);
-  await expect(section.locator('.check-measured')).toContainText('Almost every correct plan drew warnings too.');
+  const { facts, wording, correct_plans: { plain, loose } } = parts.lead;
+  await expect(section.locator('.check-measured')).toContainText(`${plain.warned + loose.warned} of the ${plain.plans + loose.plans} correct plans drew warnings too.`);
   await expect(section.locator('.check-measured')).toContainText(`${facts.warning + wording.warning} drew only a warning and ${facts.error + wording.error} an error. So read every warning.`);
 });
 
@@ -226,17 +234,17 @@ for (const [name, files] of [
   ['led by an independent round that was no harder', rounds.map((file, index) => ({ ...file, author: index === 2 ? 'independent' : undefined }))],
 ]) {
   test(`the measured numbers ${name}`, async ({ page }) => {
-    const { independent, lead, others } = arranged(files);
+    const parts = arranged(files), { lead, others } = parts;
     const fewer = others && ['facts', 'wording'].every(kind => others[kind].missed / others[kind].planted < lead[kind].missed / lead[kind].planted);
-    const changed = { ...record, measured: { independent, ...lead, others: others && { ...others, missed_fewer: fewer } } };
+    const changed = { ...record, measured: { independent: parts.independent, current: parts.current, ...lead, earlier: parts.earlier, others: others && { ...others, missed_fewer: fewer } } };
     await page.addInitScript(value => Object.defineProperty(window, 'P2B_CHECKER_DEMO', { get: () => value, set: () => {} }), changed);
-    await expectMeasured(await open(page), { independent, lead, others });
+    await expectMeasured(await open(page), parts);
   });
 }
 
 test('the commands can be copied', async ({ page }) => {
   const section = await open(page);
-  const commands = ['paper2bench check-draft --task ./output/tasks/my_task --markdown check.md -o check.json', 'python scripts/build_checker_demo.py --check'];
+  const commands = ['paper2bench check-draft --task ./output/tasks/my_task --html check.html -o check.json', 'python scripts/build_checker_demo.py --check'];
   for (const [index, command] of commands.entries()) {
     const block = section.locator('.check-measured .code-block').nth(index);
     await expect(block).toContainText(command);

@@ -37,6 +37,18 @@ class RemoteConflict(ValueError):
     """An assignment is stale, belongs to another worker, or conflicts with a receipt."""
 
 
+# Replay refuses a result that does not say this. Keep an older text valid there when it changes.
+REMOTE_LIMITATIONS = (
+    "Remote execution, isolation and measurements are worker-reported, not attested.",
+    "The server evaluates predictions against retained reference data.",
+    "Numerical agreement does not establish implementation or protocol fidelity.",
+)
+STALE_LIMITATIONS = (
+    "Fenced attempt diagnostic only; this is not an accepted execution result.",
+    "Remote cleanup and execution are worker-reported, not attested.",
+)
+
+
 class WorkerMeasurements(FrozenModel):
     """Bounded metadata only; arbitrary scores, logs and credentials are forbidden."""
 
@@ -353,10 +365,7 @@ class RemoteCoordinator:
                 "remote_token": token,
                 "input_sha256": expected_input,
                 "implementation_sha256": spec.workload.implementation_sha256,
-                "limitations": [
-                    "Fenced attempt diagnostic only; this is not an accepted execution result.",
-                    "Remote cleanup and execution are worker-reported, not attested.",
-                ],
+                "limitations": list(STALE_LIMITATIONS),
             }
         )
         self.engine.runs.attach_diagnostic(run["run_id"], token, artifact)
@@ -432,11 +441,7 @@ class RemoteCoordinator:
                 "remote_token": token,
                 "input_sha256": expected_input,
                 "implementation_sha256": spec.workload.implementation_sha256,
-                "limitations": [
-                    "Remote execution, isolation and measurements are worker-reported, not attested.",
-                    "The server evaluates predictions against retained reference data.",
-                    "Numerical agreement does not establish implementation or protocol fidelity.",
-                ],
+                "limitations": list(REMOTE_LIMITATIONS),
             }
             if predictions is not None:
                 result["predictions"] = predictions.model_dump(mode="json")

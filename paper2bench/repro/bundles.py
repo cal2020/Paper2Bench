@@ -59,6 +59,43 @@ def _verify_model_replies(result, predictions, blobs):
         raise ValueError("stored predictions differ from the retained model replies")
 
 
+def _verify_statements(result, spec):
+    """Refuse what replay neither recomputes nor knows, such as an added claim or a dropped limitation."""
+    from .engine import RUN_LIMITATIONS
+    from .remote import REMOTE_LIMITATIONS, STALE_LIMITATIONS
+
+    known = {"schema_version", "run_id", "spec_hash", "execution_state", "assessment", "provider_calls"}
+    remote = {
+        "remote_completion_sha256",
+        "remote_worker",
+        "remote_token",
+        "input_sha256",
+        "implementation_sha256",
+    }
+    declared = {
+        "assumptions": list(spec.assumptions),
+        "authoring_receipt_sha256": spec.authoring_receipt_sha256,
+    }
+    if result.get("diagnostic_only") is True:
+        declared = {"limitations": list(STALE_LIMITATIONS)}
+        known |= remote | {"diagnostic_only", "measurements"}
+    elif result.get("remote_completion_sha256"):
+        declared["limitations"] = list(REMOTE_LIMITATIONS)
+        known |= remote | {"measurements"}
+    elif result["execution_state"] == "completed":
+        declared["limitations"] = list(RUN_LIMITATIONS)
+        known |= {"measurements"}
+    else:
+        declared = {}
+        known |= {"wall_seconds", "cleanup"}
+    if result["execution_state"] == "completed":
+        known |= {"predictions"}
+    if added := set(result) - known - set(declared):
+        raise ValueError(f"result has fields that replay cannot check: {', '.join(sorted(added))}")
+    if any(result.get(field) != value for field, value in declared.items()):
+        raise ValueError("result changes the stated assumptions, limitations or authoring receipt")
+
+
 def _closure(spec, result, ledger, read_json) -> set[str]:
     """All semantically referenced artifacts, not merely the archive's file list."""
     refs = {spec.source_sha256, spec.dataset_sha256}
@@ -209,6 +246,7 @@ def _replay_bundle(path: str | Path) -> dict:
             raise ValueError("manifest result differs from hashed result")
         if result["execution_state"] != run["state"]:
             raise ValueError("execution state mismatch")
+        _verify_statements(result, spec)
     required = _closure(
         spec,
         result,
@@ -228,6 +266,7 @@ def _replay_bundle(path: str | Path) -> dict:
             or details["run_id"] != run["run_id"]
         ):
             raise ValueError("attempt diagnostic identity mismatch")
+        _verify_statements(details, spec)
         references = _closure(spec, details, [], lambda ref: json.loads(blobs[ref]))
         if not references.issubset(blobs):
             raise ValueError("missing diagnostic referenced artifact")

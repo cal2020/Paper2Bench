@@ -70,7 +70,7 @@ PLAIN_URL = re.compile(r"(?:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2}
 RESERVED_HOST = re.compile(r"(?:.+\.)?(?:test|example|invalid|localhost|example\.(?:com|net|org))|127\.0\.0\.1")
 
 
-def _shown(text, limit=120):
+def _shown(text, limit=300):
     """Make recorded text safe to print inside a Markdown code span."""
     text = re.sub(r"[^A-Za-z0-9 \-._~:/?#\[\]@!$&'()*+,;=%\"{}<>]", "?", str(text))
     return text if len(text) <= limit else text[:limit] + "..."
@@ -342,6 +342,8 @@ def _addition(piece, origin, edge_origins):
         raise ValueError("has an added `<meta>` that can redirect or reinterpret the page")
     if kind == "link" and "stylesheet" in attributes.get("rel", "").lower().split():
         raise ValueError("has an added stylesheet")
+    if kind != "script" and any(name.startswith("on") for name in attributes):
+        raise ValueError(f"has an added `<{kind}>` with a script in it")
     if kind == "script":
         entry["from"] = "inline"
         if "src" in attributes:
@@ -446,7 +448,7 @@ def _compare_body(seen, release, origin, edge_origins):
     if re.fullmatch(r"[0-9]{1,15}", length) and int(length) > body["size"] and "content-encoding" not in seen["headers"]:
         return UNEXPECTED, f"The body is cut short: {body['size']} of {int(length)} bytes.", []
     if not body["complete"]:
-        return UNEXPECTED, f"The body is cut short: the client stopped after {body['size']} bytes.", []
+        return UNEXPECTED, f"The body is cut short after {body['size']} bytes.", []
     other = next((path for path, digest in release.files.items() if digest == body["sha256"]), None)
     if other:
         return UNEXPECTED, f"The body is another file of the release, `{_shown(other)}`.", []
@@ -500,7 +502,7 @@ def build_report(release, origin, raw_observations, edge_origins=()):
     for seen in sorted(observations, key=lambda seen: seen["time"], reverse=True):
         body = seen["body"] or {}
         attempts[seen["name"]].append(dict(
-            {key: _shown(seen[key]) for key in ("url", "method", "client", "observed_at")},
+            {key: seen[key] for key in ("url", "method", "observed_at")}, client=_shown(seen["client"]),
             redirects=[{"status": step["status"], "location": _shown(_safe_location(step["location"]))}
                        for step in seen["redirects"]],
             status=seen["status"], failure=seen["failure"], content_type=_shown(seen["headers"].get("content-type", "")),
@@ -541,14 +543,18 @@ def build_report(release, origin, raw_observations, edge_origins=()):
     }
 
 
+def behind_redirects(report):
+    return "Bodies behind the expected redirects: " + ", ".join(
+        f"{count} {result}" for result, count in report["bodies_behind_redirects"].items()) + "."
+
+
 def render_markdown(report):
     """Write the same report for a reader, problems first."""
     lines = [f"> **{report['notice']}**", ""] if report["evidence"] == FIXTURE else []
     release, seen = report["expected_release"], report["observations"]
     lines += ["# Site readback report", "", f"**{report['summary']}**", "", report["limits"], ""]
     if report["counts"][REDIRECTED]:
-        lines += ["Bodies behind the expected redirects: " + ", ".join(
-            f"{count} {result}" for result, count in report["bodies_behind_redirects"].items()) + ".", ""]
+        lines += [behind_redirects(report), ""]
     lines += [f"- Evidence: {report['notice']}", f"- Site: `{report['origin']}`",
               f"- Expected release: commit `{release['source_commit']}`, {release['files']} files",
               f"- Pinned manifest SHA-256: `{release['manifest_sha256']}`",
@@ -569,10 +575,10 @@ def render_markdown(report):
                 body = f"`{decisive['sha256'][:12]}`, {decisive['size']} bytes"
             added += [(entry["path"], piece) for piece in decisive["added"]]
             others += [(entry["path"], attempt) for attempt in entry["attempts"][1:]]
-        lines.append(f"| `{_shown(entry['path'], 240)}` | {entry['result']} | {answer} | {body} | {when} | {entry['reason']} |")
+        lines.append(f"| `{_shown(entry['path'])}` | {entry['result']} | {answer} | {body} | {when} | {entry['reason']} |")
     if others:
         lines += ["", "## Other attempts for the same files", ""]
-        lines += [f"- `{_shown(path, 240)}`: {attempt['result']}, by `{attempt['client']}`, {attempt['observed_at']}. {attempt['reason']}"
+        lines += [f"- `{_shown(path)}`: {attempt['result']}, by `{attempt['client']}`, {attempt['observed_at']}. {attempt['reason']}"
                   for path, attempt in others]
     if added:
         lines += ["", "## Added at the edge", "",
@@ -581,7 +587,7 @@ def render_markdown(report):
             detail = f", from `{_shown(piece['from'])}`" if piece.get("from", "inline") != "inline" else ""
             digest = f", SHA-256 `{piece['sha256'][:12]}`" if "sha256" in piece else ""
             inline = "inline " if piece.get("from") == "inline" else ""
-            lines.append(f"- `{_shown(path, 240)}`: {inline}{piece['kind']}, {piece['bytes']} bytes{detail}{digest}")
+            lines.append(f"- `{_shown(path)}`: {inline}{piece['kind']}, {piece['bytes']} bytes{detail}{digest}")
     return "\n".join(lines) + "\n"
 
 
@@ -595,7 +601,7 @@ def _request(origin, path, method, seconds, max_bytes):
     split = urlsplit(origin)
     connect = http.client.HTTPSConnection if split.scheme == "https" else http.client.HTTPConnection
     connection, expired, watchdog = connect(split.hostname, split.port, timeout=seconds), threading.Event(), None
-    body, complete = bytearray(), True
+    body, complete, started = bytearray(), True, time.monotonic()
     try:
         connection.connect()
         sock = connection.sock
@@ -608,7 +614,7 @@ def _request(origin, path, method, seconds, max_bytes):
                 pass
 
         # The socket timeout alone never ends an answer that arrives one byte at a time.
-        watchdog = threading.Timer(seconds, hang_up)
+        watchdog = threading.Timer(max(0, seconds - (time.monotonic() - started)), hang_up)
         watchdog.daemon = True
         watchdog.start()
         connection.request(method, path, headers={"User-Agent": CLIENT, "Accept-Encoding": "identity"})
@@ -740,6 +746,8 @@ def main(argv=None):
     if result["evidence"] == FIXTURE:
         print(FIXTURE_NOTICE)
     print(result["summary"])
+    if result["counts"][REDIRECTED]:
+        print(behind_redirects(result))
     return 1 if result["counts"][UNEXPECTED] or result["counts"][UNOBSERVED] else 0
 
 

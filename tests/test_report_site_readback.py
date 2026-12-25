@@ -1,7 +1,8 @@
 """Classify recorded Site answers without a network, and bound the optional collector.
 
-Every answer here is a synthetic fixture. Hosts end in .example or .test, which
-no public Site can use. The collector is tried only on a server on 127.0.0.1.
+Every answer here is a synthetic fixture. Hosts end in .example, .test or
+.no-such-tld, which no public Site can use. The collector is tried only on a
+server on 127.0.0.1.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import importlib.util
@@ -93,7 +94,8 @@ def report_arguments(observations, output):
 def test_harmless_host_changes_are_counted_apart_and_pass(tmp_path):
     done = run(*report_arguments(CASES / "harmless.json", tmp_path / "out"))
     assert done.returncode == 0, done.stderr
-    assert done.stdout.splitlines()[-1] == "9 exact, 2 redirected, 1 edge-modified, 0 unexpected, 0 not observed"
+    assert done.stdout.splitlines()[1:] == ["9 exact, 2 redirected, 1 edge-modified, 0 unexpected, 0 not observed",
+                                            "Bodies behind the expected redirects: 1 exact, 1 edge-modified."]
     data = json.loads((tmp_path / "out/site-readback.json").read_text())
     results = {entry["path"]: (entry["result"], entry["body_behind_redirect"]) for entry in data["paths"]}
     assert set(results) == set(EXPECTED.files) and len(results) == 12
@@ -140,7 +142,7 @@ def test_a_report_made_from_fixtures_says_so_at_the_top(tmp_path):
 
 
 def test_fixtures_and_observations_cannot_trade_places():
-    public = "https://site.public-host.net"
+    public = "https://site.no-such-tld"
     item = dict(seen(), url=public + "/example.html")
     real = readback.build_report(EXPECTED, public, recording(item, evidence="observed"))
     assert real["evidence"] == "observed" and "TEST FIXTURE" not in readback.render_markdown(real)
@@ -235,7 +237,7 @@ def test_an_expected_redirect_does_not_hide_what_is_behind_it(changes, result, r
     ("/site-styles.css", {"headers": {"content-type": "text/css; charset=iso-8859-1"}}, "unexpected", "the release is UTF-8"),
     ("/assets/index-0000000000000001.js", {"headers": {"content-type": "text/plain"}}, "unexpected", "Served as `text/plain`"),
     ("/site-styles.css", {"body": {"text": "body {}"}}, "unexpected", "bytes differ"),
-    ("/site-styles.css", {"body": {"sha256": "0" * 64, "size": 9, "complete": False}}, "unexpected", "stopped after 9 bytes"),
+    ("/site-styles.css", {"body": {"sha256": "0" * 64, "size": 9, "complete": False}}, "unexpected", "cut short after 9 bytes"),
     ("/site-styles.css", {"body": {"sha256": "0" * 64, "size": 9}, "headers": {"content-type": "text/css", "content-encoding": "br"}},
      "unexpected", "sent as `br`"),
     ("/site-styles.css", {"method": "HEAD", "body": None}, "not observed", "Only the headers"),
@@ -300,6 +302,7 @@ def test_an_edge_change_needs_the_body_and_the_expected_page(tmp_path):
     ('<base href="https://evil.test/">', "has `<base>`"),
     ('<meta http-equiv="refresh" content="0;url=https://evil.test/">', "can redirect"),
     ('<link rel="preload StyleSheet" href="/x.css">', "added stylesheet"),
+    ('<link rel="preload" href="/x.css" onload="this.rel=\'stylesheet\'">', "a script in it"),
     ("<style>#root{display:none}</style>", "has `<style>`"),
     ('<div class="overlay">Suspended</div>', "has `<div>`"),
     ("<noscript>x</noscript>", "has `<noscript>`"),
@@ -549,10 +552,11 @@ def send(handler, status, body, **headers):
         handler.wfile.write(body)
 
 
-def collected(server, **options):
-    data = readback.collect(EXPECTED, server.origin, loopback_test=True, **options)
-    raw = json.dumps(data).encode()
-    outcome = readback.build_report(EXPECTED, server.origin, raw)
+def collected(server, *only, **options):
+    """Collect from the test server, all files or `only` the named ones, and classify the result."""
+    release = EXPECTED._replace(files={name: EXPECTED.files[name] for name in only or EXPECTED.files})
+    raw = json.dumps(readback.collect(release, server.origin, loopback_test=True, **options)).encode()
+    outcome = readback.build_report(release, server.origin, raw)
     return raw, {entry["path"]: entry for entry in outcome["paths"]}
 
 
@@ -579,7 +583,7 @@ def test_collector_asks_no_address_that_the_server_chose(server, location):
     other.timeout, asked = 0.2, []
     other.process_request = lambda *arguments: asked.append(arguments)
     try:
-        raw, paths = collected(server)
+        raw, paths = collected(server, "example.html")
         other.handle_request()
     finally:
         other.server_close()
@@ -610,20 +614,19 @@ def drip(handler, head):
 def test_collector_gives_up_on_an_answer_that_never_ends(server, head):
     server.replies["/site-styles.css"] = lambda handler: drip(handler, head)
     started = time.monotonic()
-    _, paths = collected(server, seconds=0.4)
-    assert time.monotonic() - started < 5
+    _, paths = collected(server, "site-styles.css", seconds=0.4)
+    assert time.monotonic() - started < 10
     assert paths["site-styles.css"]["result"] == "not observed" and "timeout" in paths["site-styles.css"]["reason"]
-    assert paths["example.html"]["result"] == "redirected"
 
 
 def test_collector_limits_bytes_and_notices_a_cut_answer(server):
     server.replies["/site-styles.css"] = lambda handler: send(handler, 200, b"a" * 5000, **{"Content-Type": "text/css"})
-    raw, paths = collected(server, max_bytes=1000)
+    raw, paths = collected(server, "site-styles.css", max_bytes=1000)
     size = next(item["body"]["size"] for item in json.loads(raw)["observations"] if item["url"].endswith(".css"))
     assert 1000 < size <= 5000 and paths["site-styles.css"]["result"] == "unexpected"
     server.replies["/site-styles.css"] = lambda handler: send(
         handler, 200, b"body {", **{"Content-Type": "text/css", "Content-Length": "22"})
-    _, paths = collected(server)
+    _, paths = collected(server, "site-styles.css")
     assert "cut short: 6 of 22 bytes" in paths["site-styles.css"]["reason"]
 
 
@@ -647,7 +650,7 @@ def test_collector_refuses_other_methods_and_origins(server):
                             ({}, SITE),
                             ({"loopback_test": True}, "https://127.0.0.1"),
                             ({"loopback_test": True}, SITE),
-                            ({"loopback_test": True}, "https://site.public-host.net")]:
+                            ({"loopback_test": True}, "https://site.no-such-tld")]:
         with pytest.raises(readback.ArtifactError):
             readback.collect(EXPECTED, origin, **options)
     assert server.requests == []

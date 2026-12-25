@@ -348,6 +348,10 @@ def run(
             "pipeline_sha256": pipeline_identity(), "runtime": resolved_config.to_dict() if resolved_config else None}
     if grounding is not None:
         plan["grounding"] = grounding.identity()
+    if verify and executor is not None:
+        # The image decides which libraries the agent's code finds; a resume must use the same one.
+        from .executor_factory import executor_selection
+        plan["executor"] = executor_selection(executor)
     if generation_run_id and resolved_config is None:
         raise ValueError("Generation resume requires the original explicit runtime profile")
     scope = durable_runtime_scope(resolved_config, api_key=api_key, runs_dir=model_runs_dir,
@@ -430,7 +434,7 @@ def run(
         return result
 
 
-def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, api_key=None):
+def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, api_key=None, executor=None):
     from .journal import RunJournal, JournalError
     from .generation import GenerationCheckpoint, pipeline_identity, task_output_lock, read_verification_data
     from .bundles import digest, _read_regular_file
@@ -475,9 +479,14 @@ def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, a
                 completed[key] = Path(completed[key])
             completed["extras"]["cache_semantics"] = "historical_artifact_reuse"
             return BenchmarkResult(**completed)
+    if executor is None and plan.get("executor") is not None:
+        from .executor_factory import build_executor
+        from .runtime_config import runtime_scope
+        with runtime_scope(plan["runtime"]):  # The profile's policy still decides which workers are allowed.
+            executor = build_executor(selection=plan["executor"])
     return globals()["run"](pdf=plan["pdf"], research_question=plan["research_question"],
         paper_type=plan["paper_type"], model=plan["model"], task_id=plan["task_id"],
         output_dir=plan["output_dir"], template=plan["template"], validate_hf_loaders=plan["validate_hf_loaders"],
         verify=plan["verify"], eval_mode=plan["eval_mode"], execution_options=plan["execution_options"],
         runtime_config=runtime_config or plan["runtime"], api_key=api_key,
-        model_runs_dir=model_runs_dir, generation_run_id=run_id, grounding=plan.get("grounding"))
+        model_runs_dir=model_runs_dir, generation_run_id=run_id, grounding=plan.get("grounding"), executor=executor)

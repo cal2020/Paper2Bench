@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from paper2bench import api, instruction_generator, plan_generator, verify
-from paper2bench.bundles import read_json
+from paper2bench.executors import DockerExecutor
 from paper2bench.journal import RunJournal
 from paper2bench.llm import ChatResponse, ProviderError
 from paper2bench.runtime_config import get_context
@@ -59,9 +59,9 @@ class Author:
         return api.run(**{"pdf": pdf, "research_question": QUESTION, "output_dir": self.root / "out",
                           "model_runs_dir": self.root / "runs", "validate_hf_loaders": False, **options})
 
-    def resume(self):
+    def resume(self, **options):
         run = RunJournal(self.root / "runs").summaries()[-1]
-        return api.resume_generation(run["id"], model_runs_dir=self.root / "runs")
+        return api.resume_generation(run["id"], model_runs_dir=self.root / "runs", **options)
 
 
 @pytest.fixture
@@ -202,3 +202,24 @@ def test_a_date_in_the_configuration_does_not_end_a_finished_run(author, place):
     result = author.run(task_id="study", runtime_config=PROFILE)
     assert "2024-05-01" in result.config_path.read_text()
     assert author.resume().config == result.config
+
+
+def test_a_resumed_run_is_verified_in_the_image_it_was_started_with(author, monkeypatch):
+    monkeypatch.setattr(DockerExecutor, "preflight", lambda self: {"image_id": "sha256:" + "a" * 64})
+    used = []
+    monkeypatch.setattr(verify, "verify_instruction_gt", lambda *a, **k: used.append(k["executor"].image) or {"pass": False})
+    author.replies["plan"].insert(0, ValueError("fixture failure before verification"))
+    with pytest.raises(ValueError, match="fixture failure"):
+        author.run(task_id="study", runtime_config=PROFILE, verify=True, executor=DockerExecutor(image="lab/science:1"))
+    author.resume()
+    assert used == ["lab/science:1"]
+
+
+def test_a_resumed_run_asks_for_an_executor_it_cannot_build(author, monkeypatch):
+    monkeypatch.setattr(verify, "verify_instruction_gt", lambda *a, **k: {"pass": False})
+    author.replies["plan"].insert(0, ValueError("fixture failure before verification"))
+    with pytest.raises(ValueError, match="fixture failure"):
+        author.run(task_id="study", runtime_config=PROFILE, verify=True, executor=Executor())
+    with pytest.raises(ValueError, match="caller-supplied executor"):
+        author.resume()
+    assert author.resume(executor=Executor()).verify_metrics == {"pass": False}

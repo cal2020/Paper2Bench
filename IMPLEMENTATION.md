@@ -257,8 +257,8 @@ reproduction. New model-generated tasks remain `needs_review`, and
 
 Scored runs pin the installed scorer revision; scientific parents also pin the
 scientific evaluator revision. Resume and linked re-execution reject changed or
-missing revision pins. Corrected numeric comparisons retain exact integer and
-binary-float values, so rounding cannot turn a failed discrete objective or a
+missing revision pins. Coded scorers retain exact integer and binary-float values, and the
+scientific evaluator reads numbers as written, so rounding cannot turn a failed discrete objective or a
 zero-tolerance comparison into a pass. Interval equivalence validates the interval
 and its declared construction before using it as evidence.
 

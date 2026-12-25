@@ -75,6 +75,46 @@ def test_the_best_constant_for_a_whole_list_is_still_tried(tmp_path):
         build(tmp_path, scoring, {"answer": LABELS}, {"answer": [90] * 8})
 
 
+TRUTH = [30, 55, 71, 12]
+BAND = {"outputs": {"low": {"length": "truth", "min": 0, "max": 100}, "high": {"length": "truth", "min": 0, "max": 100}}, "data": {"truth": TRUTH},
+        "formulas": {"result": "mean((low <= truth) * (truth <= high))", "width": "mean(high - low)"}, "pass_when": ["result >= 0.9"]}
+NARROW, WRONG = {"low": [25, 50, 70, 10], "high": [35, 60, 75, 15]}, {"low": [35, 60, 75, 15], "high": [36, 61, 76, 16]}
+
+
+def passing_constants(tmp_path, scoring, good, bad):
+    return build(tmp_path, scoring, good, bad)["calibration"]["different_constants_that_pass"]
+
+
+def test_the_curator_is_told_that_the_widest_band_passes(tmp_path):
+    assert passing_constants(tmp_path, BAND, NARROW, WRONG) == ["low is always the zero, high is always the highest"]
+
+
+def test_nothing_is_reported_when_the_band_must_be_narrow(tmp_path):
+    assert passing_constants(tmp_path, {**BAND, "pass_when": ["result >= 0.9", "width <= 20"]}, NARROW, WRONG) == []
+
+
+def test_one_band_for_one_number_is_tried_too(tmp_path):
+    scoring = {"outputs": {"low": {"min": 0, "max": 100}, "high": {"min": 0, "max": 100}}, "data": {"truth": 42}, "formulas": {"result": "(low <= truth) * (truth <= high)"},
+               "pass_when": ["result == 1"]}
+    assert passing_constants(tmp_path, scoring, {"low": 40, "high": 45}, {"low": 1, "high": 2}) == ["low is always the zero, high is always the highest"]
+
+
+def test_the_best_label_and_the_best_score_are_tried_together(tmp_path):
+    scoring = {"outputs": {"label": {"length": "labels", "type": "text", "choices": ["a", "b"]}, "score": {"length": "scores"}},
+               "data": {"labels": ["a", "b", "b", "b"], "scores": [4, 5, 6, 5]},
+               "formulas": {"result": "mean(label == labels)", "error": "mean(abs(score - scores))"}, "pass_when": ["result >= 0.7", "error <= 0.6"]}
+    good = {"label": ["a", "b", "b", "b"], "score": [4, 5, 6, 5]}
+    assert passing_constants(tmp_path, scoring, good, dict(good, label=["a"] * 4)) == ["label is always the last choice, score is always the average right value"]
+
+
+def test_single_choices_are_not_guessed_one_by_one(tmp_path):
+    # Trying every combination of a few single choices would find any right answer.
+    names = ["first", "second", "third"]
+    scoring = {"outputs": {name: {"type": "text", "choices": ["yes", "no"]} for name in names},
+               "formulas": {"result": '(first == "yes") * (second == "no") * (third == "yes")'}, "pass_when": ["result == 1"]}
+    assert passing_constants(tmp_path, scoring, dict(zip(names, ["yes", "no", "yes"])), dict(zip(names, ["no", "no", "yes"]))) == []
+
+
 # -- hidden answers in public files ------------------------------------------------------
 
 ROWS = [{"id": n, "label": value} for n, value in enumerate(LABELS)]

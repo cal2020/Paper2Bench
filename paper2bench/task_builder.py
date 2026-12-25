@@ -13,6 +13,7 @@ import re
 import shutil
 import tempfile
 from collections import Counter
+from itertools import islice, product
 from pathlib import Path
 
 from .bundles import (MAX_JSON_BYTES, BundleError, _read_regular_file, atomic_bytes, atomic_json, canonical_json, digest,
@@ -23,6 +24,7 @@ _FIELDS = {"schema_version", "task", "submission", "inputs", "files", "scoring",
 _TASK_FIELDS = {"task_id", "revision", "research_question", "paper_type", "method_kind", "task_mode", "readiness", "source", "limits"}
 DEFAULT_LIMITS = {"timeout_seconds": 60, "memory_bytes": 268435456, "cpus": 1, "pids_limit": 64,
                   "workspace_bytes": 16777216, "output_limit_bytes": 16384}
+MAX_MIXED, MAX_MIXED_ITEMS = 256, 2_000_000  # Combined constant answers to try, and the values they may hold together.
 
 
 def _read_yaml(text):
@@ -109,12 +111,13 @@ def _trivial_items(rule, good):
     return {kind: min(max(round(item) if rule.get("whole") else item, low), high) for kind, item in items.items()}
 
 
-def _trivial_answers(declaration, lists, good):
-    """Whole submissions made of one repeated value, in the declared shape."""
-    answers = {}
+def _constants(declaration, lists, good):
+    """For each output, what it looks like when one value is repeated, in the declared shape."""
+    constants = {}
     for name, rule in declaration.outputs.items():
         shape = _length(rule, lists)
         values = good[name] if shape else [good[name]]
+        constants[name] = {}
         for kind, item in _trivial_items(rule, values).items():
             for size, count in (("", len(values)), (", shortest allowed list", shape[0] if shape else 1)):
                 if rule.get("unique"):  # A list without repeats: just count upwards.
@@ -122,9 +125,36 @@ def _trivial_answers(declaration, lists, good):
                     repeated = [start + n for n in range(count)] if rule["type"] == "number" else rule.get("choices", list(map(str, range(count))))[:count]
                 else:
                     repeated = [item] * count
-                answers.setdefault(kind + size, {})[name] = repeated if shape else item
-    first = {name: next(answer[name] for answer in answers.values() if name in answer) for name in declaration.outputs}
-    return {kind: {**first, **answer} for kind, answer in answers.items()}
+                constants[name][kind + size] = repeated if shape else item
+    return constants
+
+
+def _trivial_answers(constants):
+    """Whole submissions made of one kind of repeated value."""
+    kinds = dict.fromkeys(kind for options in constants.values() for kind in options)
+    return {kind: {name: options.get(kind, next(iter(options.values()))) for name, options in constants.items()} for kind in kinds}
+
+
+def _mixed_answers(declaration, constants, good):
+    """A different constant for each output, such as a band from the lowest to the highest value.
+
+    Single choices and single whole numbers stay fixed: trying all of their
+    combinations would be guessing the answer, not ignoring the question.
+    """
+    options = []
+    if len(declaration.outputs) < 2:
+        return
+    for name, rule in declaration.outputs.items():
+        listed = isinstance(good[name], list)
+        free = len(good[name]) > 1 if listed else rule["type"] == "number" and not rule.get("whole")
+        distinct = {}
+        for kind, value in constants[name].items():
+            if "shortest" not in kind:
+                distinct.setdefault(canonical_json(value), (f"{name} is always the {kind}", name, value))
+        options.append(list(distinct.values())[:None if free else 1])
+    size = sum(len(value) if isinstance(value, list) else 1 for value in good.values())
+    for chosen in islice(product(*options), min(MAX_MIXED, MAX_MIXED_ITEMS // max(size, 1))):
+        yield ", ".join(text for text, _, _ in chosen), {name: value for _, name, value in chosen}
 
 
 def _judge(inputs, answer, declaration):
@@ -154,7 +184,8 @@ def calibrate(inputs, declaration, good, bad):
         report["known_bad"].append({"name": name, "outcome": verdict, "sha256": digest(canonical_json(answer))})
     if not any(item["outcome"] == "fail" for item in report["known_bad"]):
         raise BundleError("Supply a known-bad answer in the right format; a malformed one says nothing about the rules")
-    trivial = _trivial_answers(declaration, _lists(declaration, inputs), good)
+    constants = _constants(declaration, _lists(declaration, inputs), good)
+    trivial = _trivial_answers(constants)
     tried = set()
     for kind, answer in trivial.items():
         identity = digest(canonical_json(answer))
@@ -168,6 +199,9 @@ def calibrate(inputs, declaration, good, bad):
             raise BundleError(f"An answer that ignores the question cannot be scored: {detail} (every value is the {kind}). "
                               "Add a valid_when condition that fails it, or it would count as inconclusive instead of wrong")
         report["ignoring_the_question"].append({"every_value": kind, "outcome": verdict})
+    # The widest band contains every truth. How loose a rule may be is the curator's call, so this is reported, not refused.
+    report["different_constants_that_pass"] = next(
+        ([description] for description, answer in _mixed_answers(declaration, constants, good) if _judge(inputs, answer, declaration)[0] == "pass"), [])
     # An output can take part in a condition and still never change the verdict.
     report["outputs_that_never_change_the_verdict"] = [] if len(declaration.outputs) == 1 else sorted(
         name for name in declaration.outputs

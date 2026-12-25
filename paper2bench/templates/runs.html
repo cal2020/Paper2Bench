@@ -337,7 +337,8 @@ function address(run) {
   for (const name of ["state", "kind", "q"]) if (filter[name]) query.set(name, filter[name]);
   return `#${query}`;
 }
-function remember() { try { history.replaceState(null, "", address()); } catch { /* The filter still works, it is only not kept. */ } }
+let routed = null;
+function remember() { try { history.replaceState(null, "", address()); routed = location.hash; } catch { /* The filter still works, it is only not kept. */ } }
 
 /* The list */
 /* Totals describe the whole record, also when the page holds only a part of it. The headline counts only what is on the page. */
@@ -415,7 +416,7 @@ function row(run, index) {
   const cell = (look, ...children) => el("td", { class: look, role: "cell" }, ...children), aside = asideOf(run), seed = seedText(run);
   const node = el("tr", { class: "run", role: "row", "aria-rowindex": index + 2 },
     cell("when", whenNode(run)), cell("state", signalNode(signal(run)), aside ? el("span", { class: "aside" }, aside) : null),
-    cell("task", el("span", { class: "name" }, el("a", { href: address(run.id) }, el("bdi", null, taskName(run))), seed ? el("span", { class: "muted" }, " ", el("bdi", null, seed)) : null)),
+    cell("task", el("span", { class: "name" }, el("a", { href: address(run.id), "aria-label": [taskName(run), seed, signal(run).word, `run ${short(run.id)}`].filter(Boolean).join(", ") }, el("bdi", null, taskName(run))), seed ? el("span", { class: "muted" }, " ", el("bdi", null, seed)) : null)),
     cell("kind", el("bdi", { class: "name" }, kindName(run.kind))), cell("score", scoreOf(run) ? el("bdi", { class: "name" }, scoreOf(run)) : null), cell("long", lengthOf(run), run.active && lengthOf(run) ? el("span", { class: "aside" }, " so far") : null), cell("id mono", el("bdi", null, short(run.id))));
   node.run = run;
   return node;
@@ -615,6 +616,8 @@ function showList() {
 }
 let drawn = null;
 function route() {
+  if (started && location.hash === routed) return;   /* Going back fast reports the last address once for each step. Building the list again would lose the focus. */
+  routed = location.hash;
   const query = new URLSearchParams(location.hash.slice(1)), id = query.get("run"), before = JSON.stringify(filter), wasList = open === null;
   filter.state = query.get("state") || ""; filter.kind = query.get("kind") || ""; filter.q = query.get("q") || "";
   if (id !== null) return showRun(id);

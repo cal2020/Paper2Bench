@@ -290,6 +290,22 @@ def test_a_child_leads_to_its_parent_and_back(show):
     assert page.evaluate("document.activeElement.closest('.run').run.id") == ident(2)
 
 
+def test_an_address_reported_twice_keeps_the_place_and_the_focus(show):
+    """Going back several steps at once reports the last address once for each step."""
+    page = show(make_document(*MIXED))
+    page.locator("#board .run a").nth(2).click()
+    until(page, "document.activeElement.id === 'run-title'")
+    page.go_back()
+    until(page, "document.getElementById('run').hidden && document.activeElement.closest('.run') !== null")
+    before = page.evaluate("[document.activeElement.closest('.run').run.id, scrollY]")
+    page.evaluate("dispatchEvent(new HashChangeEvent('hashchange'))")
+    assert page.evaluate("[document.activeElement.closest('.run')?.run.id, scrollY]") == before
+    page.locator("#state").select_option("failed")      # A choice changes the address without an event. A link to the first address still works.
+    until(page, "location.hash === '#state=failed'")
+    page.evaluate("location.hash = '#state='")
+    until(page, "document.getElementById('state').value === ''")
+
+
 def test_a_run_started_from_another_is_not_called_a_part_of_it(show):
     page = show(make_document(make_run(1, parent=ident(2)), make_run(2, children=[ident(1)])), f"#run={ident(2)}")
     assert "Later runs" in page.locator("#run").inner_text() and "Seeds" not in page.locator("#run").inner_text()
@@ -462,6 +478,14 @@ def test_the_page_works_without_storage(show):
     page = show(make_document(*MIXED), before="Object.defineProperty(window, 'localStorage', {get() { throw new DOMException('denied', 'SecurityError'); }})")
     page.get_by_role("button", name="Dark").click()
     assert page.evaluate("document.documentElement.dataset.theme") == "dark" and page.locator("#board .run").count() == 9
+
+
+def test_the_links_of_the_list_tell_their_runs_apart(show):
+    page = show(make_document(*MIXED), size=DESKTOP)
+    labels = [link.get_attribute("aria-label") for link in page.locator("#board .run .task a").all()]
+    assert len(set(labels)) == len(labels) > 3
+    for link, label in zip(page.locator("#board .run .task a").all_inner_texts(), labels):
+        assert label.startswith(link) and re.search(r", \w[^,]*(, did not pass|, not scored)?, run [0-9a-f]{8}$", label), label
 
 
 def test_the_page_can_be_used_with_the_keyboard(show):

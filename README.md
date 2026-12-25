@@ -465,8 +465,9 @@ Each variant includes an automated leakage check (direct-answer / method / stati
 # Extract the 7-component paper specification
 paper2bench specextract --pdf paper.pdf -o spec.json
 
-# Generate a family of variants (auto-classifies paper type; override with --paper-type)
-paper2bench generate --spec spec.json --pdf paper.pdf -o ./variants/
+# Generate a family of variants (auto-classifies paper type; override with --paper-type).
+# Each run needs a new folder.
+paper2bench generate --spec spec.json --pdf paper.pdf -o ./more-variants/
 ```
 
 Each variant directory contains:

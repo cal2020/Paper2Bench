@@ -124,6 +124,11 @@ def test_commands_named_in_prose_exist():
             assert set(re.findall(r"(?<!\S)--[a-z-]+", rest)) <= known, f"{path.relative_to(ROOT)}: paper2bench {name}{rest}"
 
 
+def test_the_examples_of_generate_do_not_share_a_folder():
+    shown = [cli.build_parser().parse_args(words) for words in shown_commands((ROOT / "README.md").read_text(encoding="utf-8")) if words[0] == "generate"]
+    assert len(shown) == len({Path(args.output_dir) for args in shown}) == 2  # A second run into one folder is refused.
+
+
 def test_the_readme_uses_the_words_of_the_program(run):
     readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
     [codes] = re.findall(r"Exit codes: .*", run("--help")[1])

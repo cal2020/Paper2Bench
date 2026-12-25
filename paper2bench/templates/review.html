@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="{{PAGE_POLICY}}">
+<title>{{PAGE_TITLE}}</title>
+<style>/*PAGE_CSS*/
+/* Two voices, everywhere on this page: the draft is set in the typewriter face, the paper in the book face. */
+:root { --voice-draft: 400 0.875rem/1.6 var(--mono); --voice-paper: 400 1.0625rem/1.6 Newsreader, Georgia, "Times New Roman", serif; }
+.link { min-height: 2.75rem; padding: 0; border: 0; border-radius: 0.25rem; background: none; color: var(--accent); text-align: left; text-decoration: underline; text-underline-offset: 0.15em; }
+.top { padding-top: 1rem; }
+.bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.bar button { flex: none; font-size: 0.875rem; }
+.subject { max-width: 44rem; padding-top: 0.6rem; color: var(--muted); }
+#answer { max-width: 24ch; margin-top: 1.5rem; font-size: clamp(1.875rem, 1.3rem + 2.5vw, 3.125rem); line-height: 1.12; }
+#next { max-width: 40rem; margin-top: 0.9rem; }
+.work { padding-bottom: 4rem; }
+#findings { margin-top: 1.75rem; }
+.work > * { min-width: 0; }
+.choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.choices button { padding-inline: 0.8rem; }
+.choices b { margin-left: 0.35rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#copy { margin-top: 0.5rem; }
+
+/* The list: one open finding, the others as one line each. */
+.group { margin-top: 2rem; }
+.group > p { margin: 0.25rem 0 0.75rem; color: var(--muted); }
+.finding { border-top: 1px solid var(--rule); scroll-margin: 0.75rem 0 6rem; }
+.group .finding:last-of-type { border-bottom: 1px solid var(--rule); }
+.row { position: relative; padding: 0.8rem 0.25rem; }
+.row:hover { background: var(--surface); }
+.row a { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); align-items: baseline; color: inherit; text-decoration: none; outline: 0; }
+.row a::after { content: ""; position: absolute; inset: 0; border-radius: 0.25rem; }
+.row a:focus-visible::after { outline: 3px solid var(--accent); outline-offset: -1px; }
+.row .id { font: 600 0.875rem/1.5 var(--mono); }
+.row .line-one { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.row .spot { color: var(--muted); font-size: 0.875rem; font-weight: 400; }
+.row .gist { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; margin: 0.15rem 0 0 2.75rem; color: var(--muted); }
+.row .state { margin: 0.15rem 0 0 2.75rem; color: var(--good); font-size: 0.875rem; font-weight: 600; }
+.row .state::before { content: ""; display: inline-block; width: 0.35rem; height: 0.65rem; margin: 0 0.5rem 0.05rem 0.15rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(40deg); }
+.error .id { color: var(--error); } .warning .id { color: var(--warning); } .info .id { color: var(--note); }
+.handled .row a { color: var(--muted); }
+.finding.open { margin-inline: -0.75rem; padding-inline: 0.75rem; background: var(--surface); border-top: 2px solid var(--accent); }
+.finding.open .gist, .finding.open .spot { display: none; }
+.finding.open h3 .title { font-size: 1.25rem; font-family: var(--display); font-weight: 500; }
+.finding.open .row { padding-bottom: 0.25rem; }
+.detail { padding-bottom: 1.25rem; container-type: inline-size; }
+
+/* The idea of the page: the draft's words and the paper's words next to each other. */
+.pair { display: grid; gap: 1.25rem; margin-top: 0.5rem; }
+.pair > div { min-width: 0; }
+.pair h4 { margin: 0; font: 600 0.9375rem/1.4 var(--sans); }
+.pair .link { font-size: 0.9375rem; }
+blockquote { margin: 0; }
+.draft-words { font: var(--voice-draft); }
+.paper-words { font: var(--voice-paper); }
+.paper-words + .link, .draft-words + .link { display: block; }
+.around { color: var(--muted); }
+.nothing { padding: 0.5rem 0; color: var(--muted); }
+mark { padding: 0.08em 0.1em; border-radius: 0.15rem; background: var(--good-bg); background: color-mix(in srgb, var(--good) 22%, var(--surface)); color: var(--fg); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.draft-words mark { background: var(--error-bg); }
+.warning .draft-words mark { background: var(--warning-bg); } .info .draft-words mark { background: var(--note-bg); }
+mark strong { font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.18em; }
+@container (min-width: 28rem) {
+  .pair { grid-template-columns: 1fr 1fr; gap: 0; }
+  .pair > div:first-child { padding-right: 1.1rem; border-right: 1px solid var(--rule); }
+  .pair > div:last-child { padding-left: 1.1rem; }
+}
+.detail > p { margin-top: 0.75rem; }
+.detail .why { font-weight: 500; }
+.marks { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.detail .private { margin-top: 0.5rem; color: var(--muted); font-size: 0.875rem; }
+
+/* Previous and next stay under the thumb while the list is on screen. */
+.mover { position: sticky; bottom: 0; z-index: 2; margin-top: 1.5rem; margin-inline: -0.75rem; padding: 0.6rem 0.75rem; background: var(--bg); border-top: 1px solid var(--rule-strong); }
+.mover::before { content: ""; position: absolute; inset: -2px 0 auto 0; height: 3px; background: var(--good); transform: scaleX(var(--done, 0)); transform-origin: left; }
+.mover div { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.5rem 0.75rem; }
+.mover p { text-align: center; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.mover button[aria-disabled="true"] { border-color: var(--rule); color: var(--muted); cursor: default; }
+kbd { display: none; margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--rule-strong); border-radius: 0.25rem; font: 600 0.8125rem/1.4 var(--mono); }
+@media (hover: hover) { kbd { display: inline-block; } .pair .link { min-height: 2rem; } }
+
+/* The draft and the paper, in place. */
+#place { display: none; }
+#sources { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); height: 100%; min-height: 0; }
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pane + .pane { border-top: 1px solid var(--rule-strong); }
+.pane-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 1rem; padding: 0.5rem 0.9rem; }
+.pane-head h2 { font-size: 1.125rem; }
+.pane-head div { display: flex; align-items: center; gap: 0.35rem; }
+.pane-head button { padding-inline: 0.7rem; font-size: 0.9375rem; }
+.pane-head b { margin-left: 0.3rem; font-weight: 600; }
+@media (max-width: 39.99rem) { .pane-head { padding-inline: 0.75rem; gap: 0.25rem 0.5rem; } .pane-head button { padding-inline: 0.5rem; } }
+.pane-head select { padding-inline: 0.5rem; }
+.pane-note { padding: 0 0.9rem 0.5rem; color: var(--muted); font-size: 0.9375rem; }
+.scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--rule); }
+.scroll:focus-visible { outline-offset: -3px; }
+.lines { margin: 0; padding: 0.5rem 0; list-style: none; font: var(--voice-draft); }
+.lines li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; column-gap: 0.75rem; padding: 0.1rem 0.9rem 0.1rem 0; border-left: 4px solid transparent; }
+.lines .n { color: var(--muted); font-size: 0.8125rem; text-align: right; user-select: none; }
+.lines .t { white-space: pre-wrap; }
+.lines .error { border-left-color: var(--error); } .lines .warning { border-left-color: var(--warning); } .lines .info { border-left-color: var(--note); }
+.lines .current { background: var(--error-bg); } .lines .current.warning { background: var(--warning-bg); } .lines .current.info, .lines .current.near { background: var(--note-bg); }
+.lines .current mark { background: none; padding: 0; font-weight: 600; }
+.lines .refs { display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; gap: 0 0.6rem; max-width: 6.5rem; }
+.lines .refs a, .lines .refs button { position: relative; min-height: 0; padding: 0 0.1rem; border: 0; background: none; color: var(--accent); font: 600 0.8125rem/1.7 var(--mono); text-decoration: underline; text-underline-offset: 0.15em; }
+.lines .refs button { font-weight: 400; }
+.lines .refs a::after, .lines .refs button::after { content: ""; position: absolute; inset: -0.6rem -0.45rem; }
+.page-text { max-width: 44rem; padding: 0.9rem; font: var(--voice-paper); white-space: pre-wrap; }
+.page-text mark { padding-block: 0.12em; }
+#sheet { width: 100%; max-width: none; height: 100%; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--surface); color: inherit; }
+#sheet[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+#sheet-body { min-height: 0; }
+.sheet-foot { padding: 0.6rem 1rem; border-top: 1px solid var(--rule-strong); background: var(--bg); }
+.sheet-foot button { width: 100%; }
+.locked { overflow: hidden; }
+#paste { width: min(44rem, calc(100% - 2rem)); padding: 1.25rem; border: 1px solid var(--rule-strong); border-radius: 0.75rem; background: var(--surface); color: inherit; }
+#paste::backdrop { background: #0008; }
+#paste textarea { display: block; width: 100%; height: 45vh; margin: 0.75rem 0; padding: 0.75rem; border: 1px solid var(--rule-strong); border-radius: 0.5rem; background: var(--bg); color: var(--fg); font: var(--voice-draft); resize: vertical; }
+
+/* What was checked. */
+.about { margin-top: 3rem; } .about h2 { margin-bottom: 0.75rem; }
+#findings > h2 { margin-bottom: 0.5rem; } .phone-only { margin-top: 1rem; }
+details { border-top: 1px solid var(--rule); } details:last-of-type { border-bottom: 1px solid var(--rule); }
+summary { display: flex; align-items: baseline; gap: 0.75rem; min-height: 2.75rem; padding: 0.7rem 0.25rem; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; flex: none; width: 0.5rem; height: 0.5rem; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+details[open] > summary::before { transform: rotate(45deg); }
+summary h3 { flex: 1; } summary span { color: var(--muted); font-size: 0.9375rem; text-align: right; }
+.fold { padding: 0 0.25rem 1.5rem; } .fold > p { margin-bottom: 0.75rem; }
+.fold h4 { margin: 1.5rem 0 0.25rem; font-size: 1rem; } .fold h4 + p { color: var(--muted); }
+.plain { margin: 0; padding: 0; list-style: none; }
+.plain > li { padding: 0.75rem 0; border-top: 1px solid var(--rule); } .plain > li:first-child { border-top: 0; }
+.plain .link { min-height: 2rem; margin-right: 0.75rem; font-size: 0.9375rem; }
+.plain blockquote { margin-top: 0.25rem; }
+.bullets { margin: 0; padding-left: 1.2rem; } .bullets li { margin-top: 0.5rem; }
+dl { margin: 0; } dt { margin-top: 0.75rem; font-weight: 600; } dd { margin: 0; }
+bdi { unicode-bidi: isolate; }
+.print-only { display: none; }
+
+@media (min-width: 40rem) and (max-width: 67.99rem), (min-width: 100rem) {
+  #sources { grid-template: minmax(0, 1fr) / 1fr 1fr; }
+  .pane + .pane { border-top: 0; border-left: 1px solid var(--rule-strong); }
+}
+@media (min-width: 68rem) {
+  .work { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); gap: 3rem; }
+  #place { display: block; position: sticky; top: 1rem; height: calc(100vh - 2rem); margin-top: 1rem; background: var(--surface); border: 1px solid var(--rule); border-radius: 0.75rem; overflow: hidden; }
+  .phone-only { display: none; }
+}
+@media (min-width: 100rem) { .wrap { max-width: 116rem; } .work { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+@media print {
+  .work { display: block; } #place, #copy, .choices, .mover, .private { display: none !important; }
+  .finding, .plain > li { break-inside: avoid; } .finding.open { background: none; border-top: 1px solid var(--rule); }
+  .print-only { display: inline; } .finding.open .spot { display: inline; }
+  .pair { grid-template-columns: 1fr 1fr; gap: 1rem; } summary::before { display: none; }
+  mark { outline: 1px solid var(--rule-strong); }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#findings">Skip to the findings</a>
+<div class="wrap work">
+<div>
+<header class="top">
+  <div class="bar">
+    <p class="subject" id="subject"></p>
+    <button type="button" id="theme" aria-pressed="false">Dark theme</button>
+  </div>
+  <h1 id="answer">This page could not show its findings</h1>
+  <p id="next">It needs JavaScript. The same findings are in report.md, in the grounding folder of the task.</p>
+</header>
+<main>
+  <section id="findings" aria-label="Findings" tabindex="-1"></section>
+  <section class="about" id="about" aria-labelledby="about-title" hidden><h2 id="about-title">What was checked</h2></section>
+</main>
+</div>
+<aside id="place" aria-label="The draft and the paper, next to each other"></aside>
+</div>
+<dialog id="sheet" aria-label="The draft and the paper, next to each other">
+  <div id="sheet-body"></div>
+  <div class="sheet-foot"><button type="button" id="back">Back</button></div>
+</dialog>
+<dialog id="paste" aria-labelledby="paste-title">
+  <h2 id="paste-title">Copy the findings yourself</h2>
+  <p>This browser did not let the page copy. The text below is selected, so you can copy it now.</p>
+  <textarea id="paste-text" readonly aria-label="Open findings as Markdown"></textarea>
+  <button type="button" id="paste-close">Close</button>
+</dialog>
+<p class="sr-only" id="status" role="status"></p>
+<script type="application/json" id="data">{{PAGE_DATA}}</script>
+<script>
+'use strict';
+(() => {
+  const review = JSON.parse(document.getElementById('data').textContent);
+  const byId = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  const list = (value) => (Array.isArray(value) ? value : []);
+  const findings = list(review.findings), requirements = list(review.requirements), pages = list(review.paper && review.paper.pages);
+  const draft = review.draft || {}, summary = review.summary || {};
+  const pageAt = new Map(pages.map((page) => [page.page, page]));
+  const requirementAt = new Map(requirements.map((item) => [item.ref, item]));
+
+  // ---- Words -------------------------------------------------------------------------------------------------
+  const FILES = { plan: 'Plan', config: 'Config', instruction: 'Instructions' };
+  const GROUPS = [
+    { severity: 'error', name: 'Errors', one: 'error', many: 'errors', about: 'The draft cannot be used while these are there.' },
+    { severity: 'warning', name: 'Worth a look', one: 'thing worth a look', many: 'things worth a look', about: 'The check is not sure about these. Read both sides and decide.' },
+    { severity: 'info', name: 'Notes', one: 'note', many: 'notes', about: 'Good to know. They do not stop the draft.' },
+  ];
+  const groupOf = (item) => GROUPS.find((group) => group.severity === item.severity) || GROUPS[2];
+  const ADVICE = {
+    conflicting_value: 'Use the paper’s value. If yours differs on purpose, say so in the line: [assumed: your reason].',
+    unsupported_value: 'If you worked the value out yourself, mark it, for example: 7,680 samples [assumed: 30 batches of 256].',
+    value_out_of_context: 'Read the passage and decide whether the value belongs here.',
+    wrong_unit: 'Use the paper’s unit, or convert the number.',
+    unsupported_name: 'Remove the name, or use one that is in the paper.',
+    unknown_reference: 'Point to a figure, table or section that the paper has.',
+    unverified_identifier: 'Look it up before anyone uses it.',
+    result_leak: 'Remove it from the text that the tested agent reads.',
+    omitted_requirement: 'Add it to the plan.',
+    incomplete_requirement: 'Add what is missing to the line.',
+    reversed_meaning: 'Reword the line so that it says the same as the paper.',
+    unresolved_requirement: 'Say in the plan that the paper leaves this open, and what you assume instead.',
+    unproven_requirement: 'Compare the requirement with its quote, and correct the list of requirements if it is wrong.',
+    unknown_requirement: 'Cite a requirement from the list below, or remove the tag.',
+    mislabelled_citation: 'Cite the requirement that this line is about, or remove the tag.',
+  };
+  const NO_QUOTE = {
+    unsupported_name: 'There is no passage to show. The paper never mentions this name.',
+    unsupported_value: 'There is no passage to show. The paper never states this value.',
+    unknown_reference: 'There is no passage to show. The paper has nothing with this number.',
+    unknown_requirement: 'There is no passage to show. No requirement from the paper has this number.',
+  };
+  const NOT_FROM_DRAFT = new Set(['omitted_requirement', 'unresolved_requirement', 'unproven_requirement']);
+  const REASONS = {
+    no_critical_requirements: 'the paper has no critical requirements marked',
+    extraction_incomplete: 'parts of the paper were not read for requirements',
+  };
+  const STATES = [
+    ['contradicted', 'Says the opposite', ''],
+    ['omitted', 'Left out', ''],
+    ['partial', 'Only partly', ''],
+    ['unresolved', 'Left open by the paper', 'The paper does not settle these.'],
+    ['conflicting', 'The paper disagrees with itself', ''],
+    ['not_proven', 'Not checked', 'The quote does not contain the value that the requirement claims, so it cannot judge the draft.'],
+    ['assumed', 'Assumed, not stated by the paper', ''],
+    ['declared', 'In the draft, marked as an assumption', ''],
+    ['covered', 'In the draft', ''],
+    ['not_applicable', 'Not needed', 'Results and questions do not belong in a plan, so the check does not look for them.'],
+  ];
+  const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+  const humanize = (code) => String(code || '').replace(/_/g, ' ');
+
+  // Text from papers and drafts is shown as text. Characters that would reorder a line on screen are spelled out.
+  const DROPPED = /[\u200b\u200e\u200f\u061c\u2060-\u2065\ufeff]/g;
+  const show = (value) => String(value === null || value === undefined ? '' : value)
+    .replace(/[\u202a-\u202e\u2066-\u2069]/g, (sign) => `[U+${sign.charCodeAt(0).toString(16).toUpperCase()}]`)
+    .replace(/\r\n?|[\u2028\u2029\u0085\u000b\u000c]/g, '\n').replace(DROPPED, '').replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g, '\ufffd');
+  const inline = (value) => show(value).replace(/\s+/g, ' ').trim();
+
+  function h(tag, options, ...children) {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(options || {})) {
+      if (value === null || value === undefined || value === false) continue;
+      if (name === 'click') node.addEventListener('click', value);
+      else node.setAttribute(name, value === true ? '' : value);
+    }
+    node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false && child !== ''));
+    return node;
+  }
+  const say = (text) => { byId('status').textContent = ''; setTimeout(() => { byId('status').textContent = text; }, 50); };
+
+  // ---- Notes kept in this browser ----------------------------------------------------------------------------
+  const store = {
+    works: true,
+    read(key) { try { return window.localStorage.getItem(key); } catch (error) { this.works = false; return null; } },
+    write(key, value) {
+      try { if (value === null) window.localStorage.removeItem(key); else window.localStorage.setItem(key, value); } catch (error) { this.works = false; }
+    },
+  };
+  const hashes = (review.identity && review.identity.draft_sha256) || {};
+  const draftKey = Object.keys(hashes).sort().map((name) => `${name}:${hashes[name]}`).join('/');
+  const MARKS = `paper2bench-review-marks/${draftKey}`;
+  // Finding numbers can shift when the check changes, so a mark belongs to what the finding is about.
+  const aboutKey = (item) => JSON.stringify([item.code, item.artifact, item.location, item.subject, item.requirement]);
+  const marks = new Map();
+  function loadMarks() {
+    marks.clear();
+    if (!draftKey) { store.works = false; return; }
+    try {
+      for (const [key, value] of Object.entries(JSON.parse(store.read(MARKS) || '{}'))) if (value === 'fixed' || value === 'fine') marks.set(key, value);
+    } catch (error) { /* An unreadable note is no note. */ }
+  }
+  const markOf = (item) => marks.get(aboutKey(item)) || null;
+  const MARK_WORDS = { fixed: 'Fixed', fine: 'Not a problem' };
+
+  // ---- Finding a quote in a page -----------------------------------------------------------------------------
+  const flows = new Map();
+  /** The characters of a page, and how each one is shown: line breaks inside a paragraph become spaces. */
+  function flow(page) {
+    if (flows.has(page.page)) return flows.get(page.page);
+    const chars = Array.from(String(page.text || '')), shown = chars.slice();
+    const lengths = String(page.text || '').split('\n').map((line) => line.trim().length).filter(Boolean).sort((a, b) => a - b);
+    const usual = lengths[Math.floor(lengths.length * 0.8)] || 0;
+    let start = 0;
+    chars.forEach((char, index) => {
+      if (char !== '\n') return;
+      const length = index - start, before = chars[index - 1], after = chars[index + 1];
+      start = index + 1;
+      if (!length || !after || after === '\n' || length < usual * 0.6) return;       // Headings, lists and tables keep their lines.
+      shown[index] = before === '-' && after.toLowerCase() === after && after.toUpperCase() !== after ? '' : ' ';
+    });
+    const result = { chars, shown };
+    flows.set(page.page, result);
+    return result;
+  }
+  const squash = (text) => String(text || '').replace(/\s+/g, '');
+  /** Where `wanted` stands in `chars`, whatever the white space. */
+  function search(chars, wanted) {
+    const target = squash(wanted);
+    if (!target) return null;
+    const places = [], kept = [];
+    chars.forEach((char, index) => { if (!/\s/.test(char)) { places.push(index); kept.push(char); } });
+    const joined = kept.join(''), at = joined.indexOf(target);
+    if (at < 0) return null;
+    const first = Array.from(joined.slice(0, at)).length, size = Array.from(target).length;
+    return { start: places[first], end: places[first + size - 1] + 1 };
+  }
+  function locate(entry) {
+    const page = pageAt.get(entry.page);
+    if (!page) return null;
+    const { chars } = flow(page), { start, end } = entry;
+    if (Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end > start && squash(chars.slice(start, end).join('')) === squash(entry.quote)) return { start, end };
+    return search(chars, entry.quote);
+  }
+
+  // ---- The exact words that differ ---------------------------------------------------------------------------
+  function keyWords(item) {
+    const message = String(item.message || ''), subject = String(item.subject || '');
+    let match = message.match(/^The paper gives (.{1,80}?) for this setting, not (.{1,40}?)\.(?:\s|$)/);
+    if (match) return { draft: [match[2]], paper: match[1].split(', ') };
+    match = message.match(/The paper says ["“](.{1,80}?)["”]; the draft says ["“](.{1,80}?)["”]/);
+    if (match) return { draft: [match[2]], paper: [match[1]] };
+    match = message.match(/^(\S{1,40}) appears in the paper, but not about this/);
+    if (match) return { draft: [match[1]], paper: [match[1]] };
+    match = message.match(/^The paper never states (.{1,40}?)\.(?:\s|$)/);
+    if (match) return { draft: [match[1]], paper: [] };
+    if (item.code === 'incomplete_requirement') return { draft: [], paper: list((requirementAt.get(item.requirement) || {}).missing) };
+    if (item.code === 'result_leak') return { draft: (String(item.text || '').match(/\d+(?:[.,]\d+)*%?/g) || []).filter((value) => list(item.evidence).some((entry) => String(entry.quote).includes(value))), both: true, paper: [] };
+    return { draft: subject.length <= 80 ? [subject] : [], paper: [] };
+  }
+  const isWord = (char) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
+  function edge(text, at, step) {
+    const near = text[at];
+    return !isWord(near) && !((near === '.' || near === ',') && /\d/.test(text[at + step] || ''));
+  }
+  /** Text with the given words set in bold, only where they stand alone. */
+  function stress(text, words) {
+    const parts = [], lower = text.toLowerCase();
+    let from = 0;
+    const wanted = (words || []).map((word) => inline(word).toLowerCase()).filter(Boolean);
+    for (let at = 0; at < text.length && wanted.length; at += 1) {
+      const word = wanted.find((entry) => lower.startsWith(entry, at) && (!isWord(entry[0]) || edge(text, at - 1, -1)) && (!isWord(entry[entry.length - 1]) || edge(text, at + entry.length, 1)));
+      if (!word) continue;
+      parts.push(text.slice(from, at), h('strong', null, text.slice(at, at + word.length)));
+      at += word.length - 1; from = at + 1;
+    }
+    parts.push(text.slice(from));
+    return parts;
+  }
+
+  // ---- Where things are --------------------------------------------------------------------------------------
+  const linesOf = (artifact) => list(draft[artifact]);
+  const lineOf = (artifact, number) => linesOf(artifact).find((line) => line.n === number) || null;
+  const fileName = (artifact) => FILES[artifact] || (artifact === 'requirements' ? 'Requirements' : humanize(artifact));
+  const placeName = (place) => (place.line ? `${fileName(place.artifact)}, line ${place.line}` : place.location && place.artifact !== 'requirements' && !requirementAt.has(place.location)
+    ? `${fileName(place.artifact)}, ${inline(place.location)}` : fileName(place.artifact));
+  const flags = { plan: new Map(), config: new Map(), instruction: new Map() };
+  for (const item of findings) if (item.line && flags[item.artifact]) flags[item.artifact].set(item.line, [...(flags[item.artifact].get(item.line) || []), item]);
+  const backing = { plan: new Map(), config: new Map(), instruction: new Map() };
+  for (const item of list(review.support)) if (item.line && backing[item.artifact] && list(item.evidence).length) backing[item.artifact].set(item.line, [...(backing[item.artifact].get(item.line) || []), item]);
+
+  // ---- The draft and the paper -------------------------------------------------------------------------------
+  const place = byId('place'), sheet = byId('sheet'), wide = matchMedia('(min-width: 68rem)');
+  const draftText = h('div', { class: 'scroll', id: 'draft-text', tabindex: 0, role: 'region' }), paperText = h('div', { class: 'scroll', id: 'paper-text', tabindex: 0, role: 'region' });
+  const draftNote = h('p', { class: 'pane-note', id: 'draft-note' }), paperNote = h('p', { class: 'pane-note', id: 'paper-note' });
+  const fileButtons = Object.keys(FILES).filter((name) => linesOf(name).length).map((name) => {
+    const count = findings.filter((item) => item.artifact === name && item.line).length;
+    return h('button', { type: 'button', 'data-file': name, 'aria-pressed': 'false', click: () => showDraft({ artifact: name }) },
+      FILES[name], count ? h('b', { 'aria-label': `, ${plural(count, 'finding', 'findings')}` }, String(count)) : null);
+  });
+  const pagePicker = h('select', { 'aria-label': 'Page of the paper' }, pages.map((page) => h('option', { value: page.page }, `Page ${page.page}`)));
+  const turn = (step) => {
+    const at = pages.findIndex((page) => String(page.page) === pagePicker.value) + step;
+    if (pages[at]) showPaper({ page: pages[at].page });
+  };
+  const before = h('button', { type: 'button', 'aria-label': 'Previous page', click: () => turn(-1) }, '‹');
+  const after = h('button', { type: 'button', 'aria-label': 'Next page', click: () => turn(1) }, '›');
+  pagePicker.addEventListener('change', () => showPaper({ page: Number(pagePicker.value) }));
+  const sources = h('div', { id: 'sources' },
+    h('section', { class: 'pane', 'aria-labelledby': 'draft-title' },
+      h('div', { class: 'pane-head' }, h('h2', { id: 'draft-title' }, 'The draft'), h('div', { role: 'group', 'aria-label': 'File of the draft' }, fileButtons)), draftNote, draftText),
+    h('section', { class: 'pane', 'aria-labelledby': 'paper-title' },
+      h('div', { class: 'pane-head' }, h('h2', { id: 'paper-title' }, 'The paper'), h('div', null, before, pagePicker, h('span', { class: 'small muted' }, `of ${pages.length}`), after)), paperNote, paperText));
+  place.append(sources);
+
+  const built = new Map();
+  let shownFile = null, shownLine = null;
+  function paintLine(row, line, item) {
+    const text = show(line.text).replace(/\n/g, ' '), target = row.querySelector('.t');
+    const spot = item && item.line === line.n ? search(Array.from(text), show(item.text)) : null;
+    if (!spot) { target.replaceChildren(text || ' '); return; }
+    const chars = Array.from(text);
+    target.replaceChildren(chars.slice(0, spot.start).join(''), h('mark', null, stress(chars.slice(spot.start, spot.end).join(''), keyWords(item).draft)), chars.slice(spot.end).join(''));
+  }
+  function buildFile(artifact) {
+    if (built.has(artifact)) return built.get(artifact);
+    const rows = new Map();
+    const node = h('ol', { class: 'lines', role: 'list' }, linesOf(artifact).map((line) => {
+      const flagged = flags[artifact].get(line.n) || [], backed = backing[artifact].get(line.n) || [];
+      const quotes = [...new Map(backed.flatMap((entry) => entry.evidence).map((entry) => [entry.page, entry])).values()].sort((a, b) => a.page - b.page).slice(0, 3);
+      const worst = GROUPS.find((group) => flagged.some((item) => groupOf(item) === group));
+      const row = h('li', { class: worst ? `flagged ${worst.severity}` : null, 'data-line': line.n, tabindex: -1 }, h('span', { class: 'n' }, String(line.n)), h('span', { class: 't' }),
+        h('span', { class: 'refs' }, flagged.map((item) => h('a', { href: `#${encodeURIComponent(item.id)}`, 'aria-label': `Finding ${item.id}, ${item.title}`, click: (event) => { event.preventDefault(); leaveSheet(() => choose(item, { reveal: true, focus: true })); } }, item.id)),
+          flagged.length ? null : quotes.map((entry) => h('button', { type: 'button', 'aria-label': `Show the passage on page ${entry.page} that backs line ${line.n}`,
+            click: () => { showPaper({ page: entry.page, entries: backed.flatMap((one) => one.evidence).filter((one) => one.page === entry.page), words: backed.map((one) => one.subject), note: `This passage backs ${placeName({ artifact, line: line.n }).toLowerCase()}.` }); pointAt(artifact, line.n, null); } }, `p. ${entry.page}`))));
+      paintLine(row, line, null);
+      rows.set(line.n, { row, line });
+      return row;
+    }));
+    built.set(artifact, { node, rows });
+    return built.get(artifact);
+  }
+  function pointAt(artifact, number, item) {
+    if (shownLine) { shownLine.row.classList.remove('current', 'near'); paintLine(shownLine.row, shownLine.line, null); }
+    shownLine = (number && buildFile(artifact).rows.get(number)) || null;
+    if (!shownLine) return;
+    shownLine.row.classList.add('current');
+    if (!item || item.line !== number) shownLine.row.classList.add('near');
+    paintLine(shownLine.row, shownLine.line, item);
+  }
+  function scrollInside(pane, node) {
+    if (!node) { pane.scrollTop = 0; return; }
+    const outer = pane.getBoundingClientRect(), inner = node.getBoundingClientRect();
+    pane.scrollTop += inner.top - outer.top - Math.max(12, (outer.height - inner.height) / 3);
+  }
+  function showDraft({ artifact, line = null, item = null, note = '' }) {
+    if (!linesOf(artifact).length) artifact = fileButtons.length ? fileButtons[0].dataset.file : null;
+    draftNote.textContent = note; draftNote.hidden = !note;
+    if (!artifact) { draftText.replaceChildren(h('p', { class: 'page-text' }, 'This review has no draft text.')); return; }
+    pointAt(artifact, line, item);
+    if (shownFile !== artifact) { shownFile = artifact; draftText.replaceChildren(buildFile(artifact).node); }
+    draftText.setAttribute('aria-label', `${FILES[artifact]} of the draft`);
+    for (const button of fileButtons) button.setAttribute('aria-pressed', String(button.dataset.file === artifact));
+    scrollInside(draftText, line && shownLine ? shownLine.row : null);
+  }
+  function showPaper({ page: number, entries = [], words = [], note = '' }) {
+    const page = pageAt.get(number) || pages[0];
+    if (!page) { paperText.replaceChildren(h('p', { class: 'page-text' }, 'This review has no paper text.')); return; }
+    const { shown } = flow(page), spots = entries.map(locate), body = h('div', { class: 'page-text' });
+    if (entries.length && spots.includes(null)) note = `${note} The exact place of the quote was not found on this page.`.trim();
+    let at = 0;
+    for (const spot of spots.filter(Boolean).sort((a, b) => a.start - b.start)) {
+      const start = Math.max(at, spot.start);
+      if (spot.end <= start) continue;
+      body.append(show(shown.slice(at, start).join('')), h('mark', { tabindex: -1 }, stress(show(shown.slice(start, spot.end).join('')), words)));
+      at = spot.end;
+    }
+    body.append(show(shown.slice(at).join('')));
+    paperNote.textContent = note; paperNote.hidden = !note;
+    paperText.replaceChildren(body);
+    paperText.setAttribute('aria-label', `Page ${page.page} of the paper`);
+    pagePicker.value = String(page.page);
+    before.setAttribute('aria-disabled', String(page === pages[0])); after.setAttribute('aria-disabled', String(page === pages[pages.length - 1]));
+    scrollInside(paperText, body.querySelector('mark'));
+  }
+  /** Both sides of a finding, or of anything else that has a line and a quote. */
+  function showBoth({ item = null, artifact, line, entries, words, draftSays, paperSays }) {
+    showDraft({ artifact, line, item, note: draftSays });
+    if (entries.length) showPaper({ page: entries[0].page, entries: entries.filter((entry) => entry.page === entries[0].page), words, note: paperSays });
+    else showPaper({ page: Number(pagePicker.value) || undefined, note: paperSays });
+  }
+  function sidesOf(item, first = 0) {
+    const entries = list(item.evidence), near = !item.line && requirementAt.get(item.requirement), closest = near && list(near.where)[0], words = keyWords(item);
+    return { item, artifact: item.line ? item.artifact : closest ? closest.artifact : item.artifact, line: item.line || (closest && closest.line) || null,
+      entries: entries.length ? [entries[first], ...entries.filter((entry, index) => index !== first)] : [], words: words.both ? words.draft : words.paper,
+      draftSays: item.line ? '' : `${missingLine(item)}${closest && closest.line ? ' The closest line is marked.' : ''}`, paperSays: entries.length ? '' : NO_QUOTE[item.code] || 'The check found no passage about this in the paper.' };
+  }
+  const missingLine = (item) => (item.artifact === 'requirements' ? 'This is about the list of requirements, not about a line of the draft.' : NOT_FROM_DRAFT.has(item.code) ? 'The draft has no line about this.' : 'This finding has no line number.');
+
+  // On a small screen both texts open over the page, and closing them returns to the same spot.
+  let pushed = false, opener = null, whenClosed = null, height = 0;
+  function openPlace(sides, target) {
+    if (wide.matches) { showBoth(sides); return; }
+    opener = document.activeElement; height = scrollY;
+    byId('back').textContent = opener && opener.closest('.finding') ? `Back to ${opener.closest('.finding').id}` : 'Back to the list';
+    byId('sheet-body').append(sources);
+    sheet.showModal(); root.classList.add('locked');
+    // The back button of a phone closes the sheet. The page keeps its own place, so the browser must not scroll it.
+    try { history.scrollRestoration = 'manual'; history.pushState({ sheet: true }, ''); pushed = true; } catch (error) { pushed = false; }
+    showBoth(sides);
+    const goal = target === 'paper' ? paperText.querySelector('mark') || paperText : (shownLine && shownLine.row) || draftText;
+    goal.focus({ preventScroll: true });
+  }
+  function leaveSheet(then) {
+    if (!sheet.open) { if (then) then(); return; }
+    whenClosed = then || null;
+    if (pushed) history.back(); else sheet.close();
+  }
+  addEventListener('popstate', () => { if (sheet.open) { pushed = false; sheet.close(); } });
+  sheet.addEventListener('cancel', (event) => { event.preventDefault(); leaveSheet(); });
+  sheet.addEventListener('close', () => {
+    root.classList.remove('locked'); place.append(sources);
+    const then = whenClosed; whenClosed = null;
+    scrollTo(0, height);
+    if (then) then(); else if (opener) { opener.focus({ preventScroll: true }); requestAnimationFrame(() => { if (!sheet.open) scrollTo(0, height); }); }
+    try { history.scrollRestoration = 'auto'; } catch (error) { /* Only a convenience. */ }
+    if (wide.matches && current) showBoth(sidesOf(current));
+  });
+  byId('back').addEventListener('click', () => leaveSheet());
+  wide.addEventListener('change', () => { if (sheet.open) leaveSheet(); else if (wide.matches) showBoth(current ? sidesOf(current) : { artifact: 'plan', line: null, entries: [], paperSays: '', draftSays: '' }); });
+
+  // ---- One finding -------------------------------------------------------------------------------------------
+  /** The checker repeats the requirement inside its message. An open finding prints it in full below, so `long` leaves it out. */
+  function explain(item) {
+    const rule = requirementAt.get(item.requirement), message = inline(item.message);
+    const chars = Array.from(rule ? inline(rule.text) : '');
+    for (const size of [chars.length, 240, 200]) {
+      const words = chars.slice(0, size).join('').trim(), at = message.lastIndexOf(words);
+      if (words.length < 12 || at < 0) continue;
+      const start = message.slice(0, at).trim(), rest = message.slice(at + words.length).trim(), tag = `${item.requirement}:`;
+      const alone = start.endsWith(tag) && /[.!?]["”']?\s*$/.test(start.slice(0, -tag.length));     // The tag only introduces the requirement.
+      const long = `${alone ? start.slice(0, -tag.length).trim() : start.replace(/[:,]$/, '.')} ${rest}`.trim();
+      return { long: long || message, short: alone ? long : `${start} ${words}${/^[.,;:]/.test(rest) || /[.!?]$/.test(words) ? '' : '.'} ${rest}`.trim() };
+    }
+    return { long: message, short: message };
+  }
+  function draftWords(item) {
+    const line = lineOf(item.artifact, item.line), text = line ? inline(line.text) : inline(item.text);
+    if (!line && (NOT_FROM_DRAFT.has(item.code) || !text)) return h('p', { class: 'nothing' }, missingLine(item));
+    const chars = Array.from(text), spot = search(chars, inline(item.text)), words = keyWords(item).draft;
+    return h('blockquote', { class: 'draft-words' }, spot
+      ? [chars.slice(0, spot.start).join(''), h('mark', null, stress(chars.slice(spot.start, spot.end).join(''), words)), chars.slice(spot.end).join('')]
+      : h('mark', null, stress(text, words)));
+  }
+  function paperWords(entry, words) {
+    const spot = locate(entry);
+    if (!spot) return h('blockquote', { class: 'paper-words' }, h('mark', null, stress(inline(entry.quote), words)));
+    const { shown } = flow(pageAt.get(entry.page)), reach = 130;
+    let lead = shown.slice(Math.max(0, spot.start - reach), spot.start).join(''), tail = shown.slice(spot.end, spot.end + reach).join('');
+    const begins = lead.lastIndexOf('\n\n'), ends = tail.indexOf('\n\n');                 // Stay inside the paragraph.
+    if (begins >= 0) lead = lead.slice(begins + 2); else if (spot.start > reach) lead = lead.replace(/^\S*\s+/, '… ');
+    if (ends >= 0) tail = tail.slice(0, ends); else if (spot.end + reach < shown.length) tail = tail.replace(/\s+\S*$/, ' …');
+    const flat = (text) => show(text).replace(/\s+/g, ' ');
+    return h('blockquote', { class: 'paper-words' }, h('span', { class: 'around' }, flat(lead).trimStart()),
+      h('mark', null, stress(inline(shown.slice(spot.start, spot.end).join('')), words)), h('span', { class: 'around' }, flat(tail).trimEnd()));
+  }
+  function ruleText(rule) {
+    const label = rule.kind === 'result' ? `The paper’s result, ${rule.ref}` : `The paper requires (${rule.ref}${rule.critical ? ', critical' : ''})`;
+    return [h('b', null, `${label}: `), h('bdi', null, inline(rule.text))];
+  }
+  function detail(item) {
+    const words = keyWords(item), entries = list(item.evidence), rule = requirementAt.get(item.requirement);
+    const canPlace = item.line || NOT_FROM_DRAFT.has(item.code) === false;
+    const markButtons = Object.keys(MARK_WORDS).map((name) => h('button', { type: 'button', 'data-mark': name, 'aria-pressed': String(markOf(item) === name), click: () => setMark(item, name) }, MARK_WORDS[name]));
+    return h('div', { class: 'detail' },
+      h('div', { class: 'pair' },
+        h('div', null, h('h4', null, 'The draft says'),
+          canPlace ? h('button', { type: 'button', class: 'link', click: () => openPlace(sidesOf(item), 'draft') }, placeName(item)) : null,
+          canPlace ? h('span', { class: 'print-only' }, placeName(item)) : null, draftWords(item)),
+        h('div', null, h('h4', null, 'The paper says'),
+          entries.length ? entries.map((entry, index) => [h('button', { type: 'button', class: 'link', click: () => openPlace(sidesOf(item, index), 'paper') }, `Page ${entry.page}`),
+            h('span', { class: 'print-only' }, `Page ${entry.page}`), paperWords(entry, words.both ? words.draft : words.paper)])
+            : h('p', { class: 'nothing' }, NO_QUOTE[item.code] || 'The check found no passage about this in the paper.'))),
+      h('p', { class: 'why' }, explain(item).long),
+      ADVICE[item.code] ? h('p', null, h('b', null, 'What to do: '), ADVICE[item.code]) : null,
+      rule ? h('p', { class: 'rule' }, ruleText(rule)) : null,
+      h('div', { class: 'marks', role: 'group', 'aria-label': `Your note on ${item.id}` }, markButtons),
+      h('p', { class: 'private' }, store.works ? 'A note for you, kept in this browser for this draft only. It does not change the check.' : 'A note for you. This browser does not keep it when you close the page, and it does not change the check.'));
+  }
+
+  // ---- The list ----------------------------------------------------------------------------------------------
+  const ordered = GROUPS.flatMap((group) => findings.filter((item) => groupOf(item) === group));
+  const cards = new Map();
+  let current = null, filter = 'all', printing = false;
+  const visible = () => ordered.filter((item) => filter === 'all' || groupOf(item).severity === filter);
+  const open = () => visible().filter((item) => !markOf(item));
+  function card(item) {
+    const link = h('a', { href: `#${encodeURIComponent(item.id)}` }, h('span', { class: 'id' }, item.id), h('span', { class: 'line-one' }, h('span', { class: 'title' }, inline(item.title)), h('span', { class: 'spot' }, placeName(item))));
+    const state = h('p', { class: 'state', hidden: true });
+    const node = h('article', { class: `finding ${groupOf(item).severity}`, id: item.id, 'aria-label': `${item.id}, ${inline(item.title)}` },
+      h('div', { class: 'row' }, h('h3', null, link), h('p', { class: 'gist' }, explain(item).short), state));
+    link.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button) return;
+      event.preventDefault();
+      choose(item, { still: true });
+    });
+    cards.set(item, { node, link, state });
+    return node;
+  }
+  function paintState(item) {
+    const { node, state } = cards.get(item), mark = markOf(item);
+    node.classList.toggle('handled', Boolean(mark));
+    state.hidden = !mark; state.textContent = mark ? MARK_WORDS[mark] : '';
+    for (const button of node.querySelectorAll('[data-mark]')) button.setAttribute('aria-pressed', String(button.dataset.mark === mark));
+  }
+  function expand(item) { const { node, link } = cards.get(item); if (!node.querySelector('.detail')) node.append(detail(item)); node.classList.add('open'); link.setAttribute('aria-current', 'true'); }
+  function fold(item) { const { node, link } = cards.get(item), inner = node.querySelector('.detail'); if (inner) inner.remove(); node.classList.remove('open'); link.removeAttribute('aria-current'); }
+  function choose(item, { still = false, reveal = false, focus = false, address = true } = {}) {
+    const { node, link } = cards.get(item), was = node.getBoundingClientRect().top;
+    if (filter !== 'all' && groupOf(item).severity !== filter) setFilter('all', { quiet: true });
+    if (current && current !== item && !printing) fold(current);
+    current = item; expand(item);
+    if (address) try { history.replaceState(history.state, '', `#${encodeURIComponent(item.id)}`); } catch (error) { /* Some browsers refuse this for local files. The link in the title still works. */ }
+    if (still) scrollBy(0, node.getBoundingClientRect().top - was);
+    if (reveal) {
+      const box = node.getBoundingClientRect(), floor = innerHeight - byId('mover').offsetHeight;
+      if (box.top < 12 || box.bottom > floor) scrollBy(0, box.top - Math.max(12, Math.min(96, (floor - box.height) / 2)));
+    }
+    if (focus) link.focus({ preventScroll: true });
+    if (wide.matches) showBoth(sidesOf(item));
+    paintMover();
+  }
+  function move(step) {
+    const items = visible(), at = items.indexOf(current), next = items[at + step];
+    if (next) choose(next, { reveal: true, focus: true });
+    else say(step > 0 ? 'This is the last finding.' : 'This is the first finding.');
+  }
+  function setMark(item, name) {
+    const key = aboutKey(item), value = marks.get(key) === name ? null : name;
+    if (value) marks.set(key, value); else marks.delete(key);
+    if (draftKey) store.write(MARKS, marks.size ? JSON.stringify(Object.fromEntries(marks)) : null);
+    paintState(item); paintMover(); paintCopy();
+    say(`${value ? `${item.id} marked: ${MARK_WORDS[value]}.` : `${item.id} is open again.`} ${progress()}.`);
+  }
+  const progress = () => `${findings.filter(markOf).length} of ${findings.length} handled`;
+  function paintMover() {
+    const items = visible(), at = items.indexOf(current), done = findings.filter(markOf).length;
+    byId('progress').textContent = progress();
+    byId('mover').style.setProperty('--done', findings.length ? done / findings.length : 0);
+    byId('previous').setAttribute('aria-disabled', String(at <= 0)); byId('forward').setAttribute('aria-disabled', String(at < 0 || at === items.length - 1));
+  }
+  function paintCopy() {
+    const count = open().length, group = GROUPS.find((entry) => entry.severity === filter);
+    byId('copy').textContent = count ? `Copy ${group ? plural(count, `open ${group.one}`, `open ${group.many}`) : plural(count, 'open finding', 'open findings')} as Markdown` : 'Nothing open to copy';
+    byId('copy').setAttribute('aria-disabled', String(!count));
+  }
+  function setFilter(name, { quiet = false } = {}) {
+    filter = name;
+    for (const button of document.querySelectorAll('[data-filter]')) button.setAttribute('aria-pressed', String(button.dataset.filter === name));
+    for (const section of document.querySelectorAll('[data-group]')) section.hidden = name === 'all' ? !section.querySelector('.finding') : section.dataset.group !== name;
+    paintCopy();
+    if (quiet) return;
+    const items = visible();
+    if (items.length && !items.includes(current)) choose(items[0], { address: false });
+    paintMover();
+    say(`${plural(items.length, 'finding', 'findings')} shown.`);
+  }
+
+  // ---- Taking it away ----------------------------------------------------------------------------------------
+  const plainMarkdown = (text) => inline(text).replace(/\\/g, '\\\\').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/([[\]`*_|!])/g, '\\$1');
+  function code(text) {
+    const fence = '`'.repeat(Math.max(0, ...(text.match(/`+/g) || []).map((run) => run.length)) + 1), pad = /^`|`$/.test(text) ? ' ' : '';
+    return `${fence}${pad}${text}${pad}${fence}`;
+  }
+  function markdown(items) {
+    const lines = [`# Draft check: ${plainMarkdown(review.title)}`, '', `${plural(items.length, 'open finding', 'open findings')}.`];
+    for (const group of GROUPS) {
+      const chosen = items.filter((item) => groupOf(item) === group);
+      if (chosen.length) lines.push('', `## ${group.name}`);
+      for (const item of chosen) {
+        const line = lineOf(item.artifact, item.line), text = line ? inline(line.text) : NOT_FROM_DRAFT.has(item.code) ? '' : inline(item.text);
+        lines.push('', `### ${item.id}: ${plainMarkdown(item.title)}`, '', plainMarkdown(item.message), '');
+        lines.push(text ? `- Draft (${placeName(item)}): ${code(text)}` : `- Draft: ${missingLine(item)}`);
+        for (const entry of list(item.evidence)) lines.push(`- Paper (page ${entry.page}): "${plainMarkdown(entry.quote)}"`);
+        if (!list(item.evidence).length) lines.push(`- Paper: ${NO_QUOTE[item.code] || 'The check found no passage about this in the paper.'}`);
+      }
+    }
+    return `${lines.join('\n')}\n`;
+  }
+  async function copy() {
+    const items = open();
+    if (!items.length) { say('Nothing open to copy.'); return; }
+    const text = markdown(items);
+    try {
+      await navigator.clipboard.writeText(text);
+      byId('copy').textContent = `Copied ${plural(items.length, 'finding', 'findings')}`;
+      say(`Copied ${plural(items.length, 'finding', 'findings')}.`);
+      setTimeout(paintCopy, 3000);
+    } catch (error) {
+      byId('paste-text').value = text;
+      byId('paste').showModal();
+      byId('paste-text').focus(); byId('paste-text').select();
+    }
+  }
+
+  // ---- What was checked --------------------------------------------------------------------------------------
+  const STEP = 40;
+  /** A long list, built a part at a time. */
+  function longList(items, make) {
+    const node = h('ul', { class: 'plain' }), more = h('button', { type: 'button' }), box = h('div', null, node, more);
+    let done = 0;
+    const grow = (count) => {
+      const first = done;
+      node.append(...items.slice(done, done + count).map((item) => h('li', { tabindex: -1 }, make(item))));
+      done = Math.min(items.length, done + count); more.hidden = done === items.length;
+      more.textContent = `Show ${Math.min(STEP, items.length - done)} more of ${items.length}`;
+      return node.children[first];
+    };
+    more.addEventListener('click', () => { const next = grow(STEP); if (next) next.focus({ preventScroll: true }); });
+    box.growAll = () => grow(items.length);
+    box.setAttribute('data-grows', '');
+    grow(STEP);
+    return box;
+  }
+  const goTo = (label, sides, target) => [h('button', { type: 'button', class: 'link', click: () => openPlace(sides, target) }, label), h('span', { class: 'print-only' }, `${label} `)];
+  function requirementRow(item) {
+    const entries = list(item.evidence), where = list(item.where), sides = (spot) => ({ artifact: spot ? spot.artifact : 'plan', line: spot ? spot.line : null, entries, words: list(item.missing),
+      draftSays: spot ? '' : 'No line of the draft is linked to this.', paperSays: entries.length ? `${item.ref} rests on this passage.` : 'This requirement has no quote.' });
+    return [h('p', null, h('b', null, `${item.ref} `), h('bdi', null, inline(item.text))),
+      h('p', { class: 'small muted' }, `${item.critical ? 'Critical' : 'Not critical'}. Kind: ${humanize(item.kind)}.${list(item.missing).length ? ` Missing: ${list(item.missing).map(inline).join(', ')}.` : ''}`),
+      where.length ? h('p', null, h('span', { class: 'small muted' }, item.verdict === 'omitted' ? 'Closest line: ' : 'In the draft: '), (item.verdict === 'omitted' ? where.slice(0, 1) : where).map((spot) => goTo(placeName(spot), sides(spot), 'draft'))) : null,
+      entries.map((entry) => [h('blockquote', { class: 'paper-words' }, `“${inline(entry.quote)}”`), goTo(`Page ${entry.page}`, sides(where[0]), 'paper')])];
+  }
+  function requirementsFold() {
+    const known = new Set(STATES.map(([verdict]) => verdict)), others = [...new Set(requirements.map((item) => item.verdict).filter((verdict) => !known.has(verdict)))];
+    return [h('p', { class: 'muted' }, 'These were taken from the paper, each with a quote. The check looked for every one of them in the draft.'),
+      [...STATES, ...others.map((verdict) => [verdict, humanize(verdict), ''])].map(([verdict, name, about]) => {
+        const items = requirements.filter((item) => item.verdict === verdict);
+        return items.length ? h('section', null, h('h4', null, `${name} (${items.length})`), about ? h('p', { class: 'small' }, about) : null, longList(items, requirementRow)) : null;
+      })];
+  }
+  function uncitedFold(items, total) {
+    if (!items.length) return h('p', null, 'None. Every passage with a setting that the check found is cited by a requirement.');
+    return [h('p', null, 'The paper gives settings here, but no requirement covers them, so the check could not look for them in the draft. Read them yourself.'),
+      total > items.length ? h('p', { class: 'muted' }, `The first ${items.length} of ${total} are listed.`) : null,
+      longList(items, (item) => [h('blockquote', { class: 'paper-words' }, `“${inline(item.quote)}”`), goTo(`Page ${item.page}`, { artifact: 'plan', line: null, entries: [item], words: [], draftSays: '', paperSays: 'No requirement cites this passage.' }, 'paper')])];
+  }
+  const REPAIR_REASONS = { budget_exhausted: 'the budget for the model ran out' };
+  function repairsFold(repairs) {
+    const first = repairs.original, rounds = list(repairs.rounds), last = rounds[rounds.length - 1];
+    const now = findings.filter((item) => item.severity === 'error').length;
+    return [h('p', null, 'The model that wrote the draft was asked to fix its errors. A change was kept only if it removed an error and added none.'),
+      first ? h('p', null, `As first written, the draft had ${plural(first.errors, 'error', 'errors')}${first.warnings ? ` and ${plural(first.warnings, 'thing', 'things')} worth a look` : ''}.`) : null,
+      h('ul', { class: 'plain' }, rounds.map((round) => h('li', null, h('b', null, `Round ${round.round}: `),
+        round.errors_before === round.errors_after ? `still ${plural(round.errors_after, 'error', 'errors')}. ` : `from ${plural(round.errors_before, 'error', 'errors')} to ${round.errors_after}. `,
+        round.outcome === 'no_usable_answer' ? `The model gave no usable answer${round.reason ? `: ${REPAIR_REASONS[round.reason] || humanize(round.reason)}` : ''}.`
+          : round.outcome === 'no_accepted_change' && !round.accepted ? `No change was kept${round.refused ? `, ${round.refused} refused` : ''}.`
+            : `${plural(round.accepted, 'change', 'changes')} kept, ${round.refused} refused.`))),
+      last && last.errors_after !== now ? h('p', { class: 'muted' }, `The check on this page finds ${plural(now, 'error', 'errors')}.`) : null];
+  }
+  function supportFold(items) {
+    return [h('p', null, 'The check found these numbers and names of the draft in the paper. That does not show that they are used in the right way.'),
+      longList(items, (item) => [h('p', null, h('span', { class: 'draft-words' }, inline(item.subject)), ' '), goTo(placeName(item), { artifact: item.artifact, line: item.line, entries: list(item.evidence), words: [item.subject], draftSays: '', paperSays: list(item.evidence).length ? '' : 'The research question gives this, not the paper.' }, 'draft'),
+        list(item.evidence).map((entry) => h('blockquote', { class: 'paper-words' }, `“${inline(entry.quote)}” `, h('span', { class: 'small muted' }, `page ${entry.page}`)))])];
+  }
+  function filesFold() {
+    const identity = review.identity || {};
+    const rows = [['Plan', hashes.plan], ['Config', hashes.config], ['Instructions', hashes.instruction], ['Paper', identity.source_sha256], ['Text read from the paper', identity.index_sha256], ['Requirements', identity.requirements_sha256]];
+    return [h('p', null, 'This page is a copy made when the check ran. If a file has another SHA-256 value now, run the check again.'), h('dl', null, rows.filter(([, value]) => value).map(([name, value]) => [h('dt', null, name), h('dd', { class: 'mono' }, inline(value))]))];
+  }
+  function addFold(title, count, make, isOpen) {
+    const body = h('div', { class: 'fold' }), node = h('details', null, h('summary', null, h('h3', null, title), count ? h('span', null, count) : null), body);
+    node.build = () => { if (!body.firstChild) body.append(h('div', null, make())); };
+    node.addEventListener('toggle', () => { if (node.open) node.build(); });
+    if (isOpen) { node.build(); node.open = true; }
+    byId('about').append(node);
+  }
+
+  // ---- The answer --------------------------------------------------------------------------------------------
+  function answer() {
+    const count = (severity) => findings.filter((item) => groupOf(item).severity === severity).length;
+    const errors = count('error'), warnings = count('warning'), reasons = list(review.inconclusive_because).map((reason) => REASONS[reason] || humanize(reason));
+    const because = reasons.length ? reasons.join(', and ') : 'the check could not finish';
+    const critical = summary.critical_requirements ? `${summary.critical_requirements_reflected} of ${summary.critical_requirements} critical requirements of the paper are in the draft.` : '';
+    const read = 'The check cannot tell whether a method is described the right way, so read the plan next to the paper before you use it.';
+    if (errors) return [`${plural(errors, 'thing', 'things')} to fix before this draft can be used`, `${critical} When you have changed the draft, run the check again.${reasons.length ? ` The check is also not conclusive: ${because}.` : ''}`];
+    if (review.status === 'inconclusive' || reasons.length) return [`Not conclusive: ${because}`, `${warnings ? `${plural(warnings, 'thing is', 'things are')} worth a look. ` : ''}Something important may be missing from the draft without the check noticing. Read the plan next to the paper yourself.`];
+    if (warnings) return [`Nothing blocks this draft, but ${plural(warnings, 'thing is', 'things are')} worth a look`, `${critical} ${read}`];
+    return ['Nothing wrong found. A person still has to review it', `${critical} ${read}`];
+  }
+
+  // ---- Putting it together -----------------------------------------------------------------------------------
+  loadMarks();
+  const [sentence, following] = answer();
+  byId('subject').append('Draft check of ', h('bdi', null, inline(review.title || review.task_id)));
+  byId('answer').textContent = sentence; byId('next').textContent = following.trim();
+  const main = byId('findings');
+  if (findings.length) {
+    const button = (name, label, count) => h('button', { type: 'button', 'data-filter': name, 'aria-pressed': String(name === 'all'), click: () => setFilter(name) }, label, h('b', null, String(count)));
+    main.append(...[h('div', { class: 'choices', role: 'group', 'aria-label': 'Show' }, button('all', 'All', findings.length),
+      GROUPS.map((group) => button(group.severity, group.name, ordered.filter((item) => groupOf(item) === group).length))),
+    h('button', { type: 'button', id: 'copy', click: copy }),
+    GROUPS.map((group) => {
+      const items = ordered.filter((item) => groupOf(item) === group);
+      return h('section', { class: 'group', 'data-group': group.severity, 'aria-labelledby': `group-${group.severity}`, hidden: !items.length }, h('h2', { id: `group-${group.severity}` }, group.name),
+        h('p', null, items.length ? group.about : 'There are none.'), items.map(card));
+    }),
+    h('nav', { class: 'mover', id: 'mover', 'aria-label': 'Move between findings' }, h('div', null,
+      h('button', { type: 'button', id: 'previous', click: () => move(-1) }, 'Previous', h('kbd', { 'aria-hidden': 'true' }, 'k')), h('p', { id: 'progress' }),
+      h('button', { type: 'button', id: 'forward', click: () => move(1) }, 'Next', h('kbd', { 'aria-hidden': 'true' }, 'j'))))].flat());
+    ordered.forEach(paintState);
+  } else {
+    main.append(h('h2', null, 'No findings'), h('p', null, `The check found ${plural(summary.statements_supported || 0, 'statement', 'statements')} of the draft in the paper, and nothing that conflicts with it.`),
+      h('p', { class: 'phone-only' }, h('button', { type: 'button', id: 'read', click: () => openPlace({ artifact: 'plan', line: null, entries: [], draftSays: '', paperSays: '' }, 'draft') }, 'Read the draft next to the paper')));
+  }
+  const uncited = list(review.uncited), uncitedTotal = Math.max(uncited.length, summary.source_settings_not_cited || 0), supported = list(review.support);
+  addFold('What the paper requires', plural(requirements.length, 'requirement', 'requirements'), requirementsFold, !findings.length && requirements.length > 0);
+  addFold('Settings that no requirement cites', uncitedTotal ? plural(uncitedTotal, 'passage', 'passages') : 'none', () => uncitedFold(uncited, uncitedTotal));
+  if (review.repairs) addFold('What the repair rounds did', plural(list(review.repairs.rounds).length, 'round', 'rounds'), () => repairsFold(review.repairs));
+  if (supported.length) addFold('What the check found in the paper', plural(supported.length, 'statement', 'statements'), () => supportFold(supported));
+  addFold('What this check cannot tell you', '', () => h('ul', { class: 'bullets' }, list(review.limitations).map((text) => h('li', null, inline(text))), h('li', null, 'Nobody has judged the science. This check compares words and numbers only.')));
+  addFold('Files this page describes', '', filesFold);
+  byId('about').hidden = false;
+
+  const system = matchMedia('(prefers-color-scheme: dark)'), THEME = 'paper2bench-theme', saved = store.read(THEME);
+  if (saved === 'dark' || saved === 'light') root.dataset.theme = saved;
+  const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : system.matches);
+  const paintTheme = () => byId('theme').setAttribute('aria-pressed', String(isDark()));
+  byId('theme').addEventListener('click', () => {
+    const wanted = isDark() ? 'light' : 'dark', same = wanted === (system.matches ? 'dark' : 'light');
+    if (same) delete root.dataset.theme; else root.dataset.theme = wanted;         // The same as the system: follow it again.
+    store.write(THEME, same ? null : wanted); paintTheme();
+  });
+  system.addEventListener('change', paintTheme); paintTheme();
+
+  byId('paste-close').addEventListener('click', () => byId('paste').close());
+  const named = () => { let id = ''; try { id = decodeURIComponent(location.hash.slice(1)); } catch (error) { /* Not one of our links. */ } return ordered.find((item) => item.id === id); };
+  addEventListener('hashchange', () => { const item = named(); if (item && item !== current) choose(item, { reveal: true, focus: true, address: false }); });
+  addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !findings.length || document.querySelector('dialog[open]')) return;
+    if (event.target.closest && event.target.closest('input, select, textarea')) return;
+    if (event.key === 'j' || event.key === 'k') { event.preventDefault(); move(event.key === 'j' ? 1 : -1); }
+  });
+  addEventListener('storage', (event) => { if (event.key === MARKS && findings.length) { loadMarks(); ordered.forEach(paintState); paintMover(); paintCopy(); } });
+
+  /** On paper everything is open. */
+  let foldsBefore = [];
+  function preparePrint(on) {
+    if (on === printing) return;
+    printing = on;
+    if (on) {
+      ordered.forEach(expand);
+      foldsBefore = [...document.querySelectorAll('details')].filter((node) => !node.open);
+      for (const node of document.querySelectorAll('details')) { node.build(); node.open = true; }
+      for (const box of document.querySelectorAll('[data-grows]')) box.growAll();
+    } else {
+      for (const item of ordered) if (item !== current) fold(item);
+      for (const node of foldsBefore) node.open = false;
+    }
+  }
+  addEventListener('beforeprint', () => preparePrint(true)); addEventListener('afterprint', () => preparePrint(false));
+  matchMedia('print').addEventListener('change', (event) => preparePrint(event.matches));
+
+  if (findings.length) {
+    const wanted = named();
+    paintCopy();
+    choose(wanted || ordered[0], { reveal: Boolean(wanted), focus: Boolean(wanted), address: false });
+  } else if (wide.matches) showBoth({ artifact: 'plan', line: null, entries: [], draftSays: '', paperSays: '' });
+})();
+</script>
+</body>
+</html>

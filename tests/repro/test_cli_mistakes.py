@@ -186,3 +186,10 @@ def test_refused_budgets_and_files_say_why(tmp_path, capsys, command, expected):
     command = [str(tmp_path) if item == "DIRECTORY" else item for item in command]
     assert main(["--state", str(engine.root), *command]) == 2
     assert expected in capsys.readouterr().err
+
+
+def test_damaged_state_database_is_named_as_the_problem(tmp_path, capsys):
+    engine = Engine(tmp_path / "state")
+    (engine.root / "runs.sqlite3").write_bytes(b"not a database" * 1000)
+    assert main(["--state", str(engine.root), "runs"]) == 2
+    assert "not a database" in last_error(capsys)["detail"]

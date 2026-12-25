@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import socket
+import sqlite3
 import sys
 import time
 import uuid
@@ -404,6 +405,7 @@ def main(argv: list[str] | None = None) -> int:
         BudgetConflict,
         BudgetExceeded,
         ProviderConfigurationError,
+        sqlite3.Error,
     ) as exc:
         _print_error(type(exc).__name__, str(exc))
     except Exception as exc:  # noqa: BLE001 - keep remote diagnostics out of CLI output

@@ -411,7 +411,8 @@ def test_a_draft_that_fails_its_check_exits_1_like_check_draft(run, drafted, mon
 def test_split_runs_report_missing_and_unscored_tasks(place, run, paid, monkeypatch):
     from paper2bench import tree_parser
     questions = [{"index": number, "rq_text": f"Question {number}", "subtree": {}} for number in (1, 2)]
-    monkeypatch.setattr(tree_parser, "extract_rqs_from_tree", lambda tree: questions)
+    reviewed_by = []
+    monkeypatch.setattr(tree_parser, "extract_rqs_from_tree", lambda tree, **options: reviewed_by.append(options) or questions)
     drafts = {"t_rq1": {"task_id": "t_rq1", "instruction_gt": "a", "verify": {"pass": False, "eval_mode": "claim_f1", "f1": None}}, "t_rq2": None}
     monkeypatch.setattr(cli, "_run_pipeline_for_rq", lambda pdf, task_id, *args, **options: drafts[task_id])
     base = ["run", "--task-id", "t", "--pdf", "paper.pdf", "--split-rqs"]
@@ -421,7 +422,8 @@ def test_split_runs_report_missing_and_unscored_tasks(place, run, paid, monkeypa
     assert run(*base)[0] == 1
     for name in drafts:
         drafts[name] = {"task_id": name, "instruction_gt": "a", "verify": None}
-    assert run(*base)[0] == 0
+    assert run(*base, "--model", "gpt-4o-mini")[0] == 0
+    assert [options["polish_model"] for options in reviewed_by] == ["gpt-4o", "gpt-4o", "gpt-4o-mini"]
 
 
 def test_verify_shows_its_verdict(place, run, paid, monkeypatch):

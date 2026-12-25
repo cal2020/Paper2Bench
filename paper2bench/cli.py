@@ -534,7 +534,7 @@ def _run_steps(args):
         sys.exit("--research-question is required unless --split-rqs is used.")
 
     if args.split_rqs:
-        rqs = extract_rqs_from_tree(tree)
+        rqs = extract_rqs_from_tree(tree, polish_model=args.model)
         if not rqs:
             print("paper2bench run: no research question was found in the paper; give one with --research-question instead of --split-rqs",
                   file=sys.stderr)

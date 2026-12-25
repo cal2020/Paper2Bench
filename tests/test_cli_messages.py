@@ -312,9 +312,38 @@ def test_no_variant_replaces_another(place, run, monkeypatch):
     assert {path.name: (path / "instruction.txt").read_text() for path in (place / "variants").iterdir() if path.is_dir()} == {"v1": "first", "v4": "fourth"}
     assert json.loads((place / "variants/instances.json").read_text()) == made and not (place / "out").exists()
     made[1:3] = []
-    assert run(*base)[0] == 0
+    assert run(*base[:-1], "second")[0] == 0
     made.clear()
-    assert run(*base)[0] == 1
+    assert run(*base[:-1], "third")[0] == 1
+
+
+def test_variants_of_two_runs_never_share_a_folder(place, run, paid):
+    base = ["generate", "--spec", "fields.json", "--pdf", "paper.pdf", "-o"]
+    (place / "mine").mkdir()
+    (place / "mine/notes.txt").write_text("written by a person")
+    assert run(*base, "mine")[0] == 0 and [name for name, _ in paid] == ["generate"]
+    (place / "mine/v1/review.txt").write_text("written by a person too")
+    before = {path: path.read_bytes() for path in (place / "mine").rglob("*") if path.is_file()}
+    for _ in ("with the list", "without it"):  # Moving only the list away leaves the old variants, so that is refused too.
+        code, out, err = run(*base, "mine")
+        assert code == 2 and not out and err.count("\n") == 1 and "mine holds variants of an earlier run" in err and "-o" in err
+        assert [name for name, _ in paid] == ["generate"]  # Refused before the model is paid again.
+        assert {path: path.read_bytes() for path in (place / "mine").rglob("*") if path.is_file()} == before
+        if place / "mine/instances.json" in before:
+            (place / "mine/instances.json").rename(place / "list.json")
+            del before[place / "mine/instances.json"]
+    (place / "list").mkdir()
+    (place / "list/instances.json").write_text("[]")  # A run may leave a list and no folder.
+    assert run(*base, "list")[0] == 2 and (place / "list/instances.json").read_text() == "[]"
+    assert run(*base, "mine-2")[0] == 0
+
+
+def test_a_variant_is_not_written_into_a_folder_that_a_person_made(place, run, paid):
+    (place / "mine/v1").mkdir(parents=True)
+    (place / "mine/v1/instruction.txt").write_text("written by a person")
+    code, out, _ = run("generate", "--spec", "fields.json", "--pdf", "paper.pdf", "-o", "mine")
+    assert code == 1 and "an already taken ID, 'v1'" in out and json.loads((place / "mine/instances.json").read_text())
+    assert [(path.name, path.read_text()) for path in (place / "mine/v1").iterdir()] == [("instruction.txt", "written by a person")]
 
 
 def test_an_input_is_never_overwritten(place, run, paid):

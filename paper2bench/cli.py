@@ -178,6 +178,10 @@ def cmd_generate(args):
     named_fields("--spec", spec_path, input_text("--spec", spec_path))
     pdf_path = input_pdf("--pdf", args.pdf, links=False)
     output_dir = output_folder("--output-dir", args.output_dir)
+    earlier = [path for path in (output_dir / "instances.json", *output_dir.glob("*/metadata.json")) if os.path.lexists(path)]
+    if earlier:  # They would stand beside the new variants and be counted with them.
+        raise ValueError(f"--output-dir {output_dir} holds variants of an earlier run, such as {earlier[-1]}; "
+                         "give a new folder with -o, or move the whole folder away")
     hosted_models(args)
     instances = generate_variants(
         str(spec_path),
@@ -206,9 +210,9 @@ def cmd_generate(args):
         inst_id = inst.get("id", "unknown")
         # The ID names a folder: an odd one could lead out of it, and a repeated one would replace another variant.
         usable = isinstance(inst_id, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", inst_id)
-        if not usable or inst_id.lower() in written:
-            print(f"  [warn] variant {number} has {'a repeated' if usable else 'an unusable'} ID, {inst_id!r}, and gets no folder; "
-                  f"it is saved in {manifest_path}")
+        if not usable or inst_id.lower() in written or os.path.lexists(output_dir / inst_id):
+            kind = "an unusable" if not usable else "a repeated" if inst_id.lower() in written else "an already taken"
+            print(f"  [warn] variant {number} has {kind} ID, {inst_id!r}, and gets no folder; it is saved in {manifest_path}")
             continue
         written.add(inst_id.lower())
         inst_dir = output_dir / inst_id
@@ -835,7 +839,7 @@ def build_parser():
     gn.add_argument("--model", default="gpt-4o")
     gn.add_argument("--max-tokens", type=number(1), default=16384)
     gn.add_argument("--temperature", type=number(0, 2, kind=float), default=0.3)
-    gn.add_argument("-o", "--output-dir", default="./variants", help="Output directory for instances")
+    gn.add_argument("-o", "--output-dir", default="./variants", help="New folder for the instances; one with an earlier run is refused")
     gn.set_defaults(func=cmd_generate)
 
     # --- run (full pipeline) ---

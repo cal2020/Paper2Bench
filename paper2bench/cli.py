@@ -39,7 +39,7 @@ def cmd_parse(args):
     from .tree_parser import parse_paper_to_tree
     import json
     pdf_path = input_pdf("the file", args.pdf_path, links=False)
-    output_path = output_file("--output", args.output or str(pdf_path.with_suffix("")) + "_tree.json", keep=[pdf_path])
+    output_path = output_file("--output", args.output or str(pdf_path.with_suffix("")) + "_tree.json", keep=[pdf_path], in_place=True)
     hosted_models(args)
     tree = parse_paper_to_tree(
         str(pdf_path), model=args.model,
@@ -55,7 +55,7 @@ def cmd_classify(args):
     import json
     pdf_path = input_pdf("--pdf", args.pdf, links=False)
     if args.output:
-        output_file("--output", args.output, keep=[pdf_path])
+        output_file("--output", args.output, keep=[pdf_path], in_place=True)
     hosted_models(args)
     with progress_on_stderr():
         result = classify_paper(str(pdf_path), model=args.model)
@@ -70,7 +70,7 @@ def cmd_extract(args):
     import yaml
     pdf_path = input_pdf("--pdf", args.pdf, links=False)
     _saved_tree(args)
-    output_path = output_file("--output", args.output, keep=[pdf_path, args.tree])
+    output_path = output_file("--output", args.output, keep=[pdf_path, args.tree], in_place=True)
     hosted_models(args)
     yaml_content = extract_yaml_from_pdf(
         str(pdf_path),
@@ -99,7 +99,7 @@ def cmd_render(args):
     if not config.get("research_question"):
         raise ValueError(f"--config {args.config} has no research_question")
     _checked_template(args)
-    output_path = output_file("--output", args.output, keep=[args.config, args.template])
+    output_path = output_file("--output", args.output, keep=[args.config, args.template], in_place=True)
     try:
         instruction = render_instruction(config, template_path=args.template)
     except (AttributeError, KeyError, TypeError) as error:
@@ -135,7 +135,7 @@ def cmd_plan(args):
     base_instruction = input_text("--instruction", args.instruction)
     pdf_path = input_pdf("--pdf", args.pdf, links=False)
     _saved_tree(args)
-    output_path = output_file("--output", args.output, keep=[args.instruction, pdf_path, args.tree])
+    output_path = output_file("--output", args.output, keep=[args.instruction, pdf_path, args.tree], in_place=True)
     hosted_models(args)
     supplement = generate_supplementary_plan(
         str(pdf_path),
@@ -155,7 +155,7 @@ def cmd_specextract(args):
     import json
 
     pdf_path = input_pdf("--pdf", args.pdf, links=False)
-    output_path = output_file("--output", args.output, keep=[pdf_path])
+    output_path = output_file("--output", args.output, keep=[pdf_path], in_place=True)
     hosted_models(args)
     spec = extract_paper_spec(
         str(pdf_path),
@@ -289,7 +289,7 @@ def cmd_verify(args):
     gt_text = _reference_conclusion(args.ground_truth) if args.ground_truth is not None else None
     if args.data_dir is not None:
         input_folder("--data-dir", args.data_dir)
-    output_path = output_file("--output", args.output, keep=[instruction_gt_path, pdf_path])
+    output_path = output_file("--output", args.output, keep=[instruction_gt_path, pdf_path], in_place=True)
     hosted_models(args)
     metrics = verify_instruction_gt(
         str(instruction_gt_path),

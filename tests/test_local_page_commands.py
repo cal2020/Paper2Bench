@@ -4,6 +4,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -71,6 +73,22 @@ def test_a_page_never_replaces_a_device_or_a_pipe(words_for, tmp_path, name, cap
         main(words_for[name](tmp_path / "pipe"))
     assert stopped.value.code == 2 and (tmp_path / "pipe").is_fifo()
     assert "is not a regular file" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("option", ["-o", "--markdown"])
+def test_a_report_never_replaces_a_device_or_a_pipe(task, tmp_path, option, capsys):
+    os.mkfifo(tmp_path / "pipe")
+    words = ["-o", str(tmp_path / "pipe")] if option == "-o" else ["-o", str(tmp_path / "check.json"), "--markdown", str(tmp_path / "pipe")]
+    with pytest.raises(SystemExit) as stopped:
+        main(["check-draft", "--task", str(task), *words])
+    assert stopped.value.code == 2 and (tmp_path / "pipe").is_fifo() and not (tmp_path / "check.json").exists()
+    assert "is not a regular file" in capsys.readouterr().err
+
+
+def test_a_step_that_writes_into_its_file_can_still_print_it(task):
+    done = subprocess.run([sys.executable, "-m", "paper2bench", "render", "--config", str(task / "task_config.yaml"), "-o", "/dev/stdout"],
+                          cwd=Path(__file__).parents[1], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0 and done.stdout.startswith("You are a research agent"), done.stderr
 
 
 @pytest.mark.parametrize("name", ["check-draft", "runs"])

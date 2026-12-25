@@ -146,13 +146,19 @@ def _can_create(option, path, parent):
         raise ValueError(f"{option} {path} cannot be written: no permission to write in {parent}")
 
 
-def output_file(option, path, *, keep=(), new=False):
-    """A file to write, with its folder made. Checked first, so that finished work is never lost to a bad path."""
+def output_file(option, path, *, keep=(), new=False, in_place=False):
+    """A file to write, with its folder made. Checked first, so that finished work is never lost to a bad path.
+
+    Most commands swap the finished file in, which would put a file where a device such as /dev/null was.
+    A command that writes into the file itself says in_place=True and may write to /dev/stdout.
+    """
     if not str(path):
         raise ValueError(f"{option} is empty; give a file name")
     path = Path(path)
     if path.is_dir():
         raise ValueError(f"{option} {path} is a folder; give a file name in it")
+    if not in_place and path.exists() and not path.is_file():
+        raise ValueError(f"{option} {path} is not a regular file; choose another name")
     if new and os.path.lexists(path):
         raise ValueError(f"{option} {path} already exists; choose a new name")
     for source in keep:
@@ -455,8 +461,6 @@ def check_draft(args):
     if args.markdown:
         output_file("--markdown", args.markdown, keep=[*inputs, args.output])
     if args.html is not None:
-        if args.html and os.path.exists(args.html) and not os.path.isfile(args.html) and not os.path.isdir(args.html):
-            raise ValueError(f"--html {args.html} is not a regular file; choose another name")      # It would be replaced, even a device.
         output_file("--html", args.html, keep=[*inputs, args.output, *([args.markdown] if args.markdown else [])])
         for option, path in (("--output", args.output), ("--markdown", args.markdown)):
             if path and Path(path).resolve() == Path(args.html).resolve():      # Neither has to exist yet.

@@ -49,7 +49,10 @@ class OutcomeUnknown(ProviderError):
 
 
 class _Immutable(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid", allow_inf_nan=False)
+    # A credential pasted into the wrong field must not be repeated in the error.
+    model_config = ConfigDict(
+        frozen=True, extra="forbid", allow_inf_nan=False, hide_input_in_errors=True
+    )
 
 
 class ProviderProfile(_Immutable):

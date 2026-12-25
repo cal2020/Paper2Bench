@@ -278,7 +278,13 @@ bdi { unicode-bidi: isolate; }
 
   // Text from papers and drafts is shown as text. Characters that would reorder a line on screen are spelled out.
   const DROPPED = /[\u200b\u200e\u200f\u061c\u2060-\u2065\ufeff]/g;
-  const show = (value) => String(value === null || value === undefined ? '' : value)
+  // Some characters show nothing to a person, but a model reads them as letters. A reviewer has to know what they say.
+  const UNSEEN = /[\u{e0000}-\u{e01ef}]+/gu, PILED = /(\p{M}{8})\p{M}+/gu;
+  const reveal = (run) => {
+    const codes = Array.from(run, (sign) => sign.codePointAt(0) - 0xe0000), words = codes.filter((one) => one > 31 && one < 127).map((one) => String.fromCharCode(one)).join('');
+    return words ? `[hidden text: ${words}]` : `[${plural(codes.length, 'hidden character', 'hidden characters')}]`;
+  };
+  const show = (value) => String(value === null || value === undefined ? '' : value).replace(UNSEEN, reveal).replace(PILED, '$1')
     .replace(/[\u202a-\u202e\u2066-\u2069]/g, (sign) => `[U+${sign.charCodeAt(0).toString(16).toUpperCase()}]`)
     .replace(/\r\n?|[\u2028\u2029\u0085\u000b\u000c]/g, '\n').replace(DROPPED, '').replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g, '\ufffd');
   const inline = (value) => show(value).replace(/\s+/g, ' ').trim();
@@ -579,10 +585,11 @@ bdi { unicode-bidi: isolate; }
   function draftWords(item, words) {
     const line = lineOf(item.artifact, item.line), text = line ? inline(line.text) : inline(item.text);
     if (!line && (NOT_FROM_DRAFT.has(item.code) || !text)) return h('p', { class: 'nothing' }, missingLine(item));
-    const chars = Array.from(text), spot = search(chars, inline(item.text));
-    return h('blockquote', { class: 'draft-words' }, spot
-      ? [chars.slice(0, spot.start).join(''), h('mark', null, stress(chars.slice(spot.start, spot.end).join(''), words)), chars.slice(spot.end).join('')]
-      : h('mark', null, stress(text, words)));
+    // A very long line is cut here, so that the paper's side stays in reach. The link above opens the whole line.
+    const chars = Array.from(text), spot = search(chars, inline(item.text)) || { start: 0, end: chars.length }, reach = 400;
+    const lead = chars.slice(Math.max(0, spot.start - reach), spot.start).join(''), tail = chars.slice(spot.end, spot.end + reach).join('');
+    return h('blockquote', { class: 'draft-words' }, spot.start > reach ? '… ' : '', lead,
+      h('mark', null, stress(chars.slice(spot.start, Math.min(spot.end, spot.start + 3 * reach)).join(''), words)), spot.end - spot.start > 3 * reach ? ' … ' : '', tail, spot.end + reach < chars.length ? ' …' : '');
   }
   function paperWords(entry, words) {
     const spot = locate(entry);

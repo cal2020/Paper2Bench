@@ -108,9 +108,14 @@ def test_saved_tasks_give_exactly_the_agreed_documents(name, paper, monkeypatch)
 
 
 def test_a_loaded_index_and_requirements_give_the_same_document():
-    document = review_task(SAVED / "clean", index=load("task/grounding/evidence_index.json"),
-                           requirements=load("task/grounding/requirements.json")["requirements"])
-    assert document == load("clean.json")
+    index, saved = load("task/grounding/evidence_index.json"), load("task/grounding/requirements.json")
+    for requirements in (saved["requirements"], saved, {"requirements": saved["requirements"]}):
+        assert review_task(SAVED / "clean", index=index, requirements=requirements) == load("clean.json")
+    assert review_task(SAVED / "clean", index=index, requirements=dict(saved, status="partial"))["status"] == "inconclusive"
+    assert review_task(SAVED / "clean", index=index, requirements=[])["inconclusive_because"] == ["no_critical_requirements"]
+    for unusable in ({}, [5]):
+        with pytest.raises(ValueError, match="Requirements must be"):
+            review_task(SAVED / "clean", index=index, requirements=unusable)
 
 
 def test_the_same_input_gives_the_same_bytes(template):
@@ -337,7 +342,7 @@ def test_a_report_from_an_older_checker_still_opens():
 
 @pytest.mark.parametrize(("status", "severities", "because", "expected"), [
     ("clean", [], [], "clean"), ("clean", ["warning"], [], "clean"), ("clean", ["error"], [], "findings"), ("inconclusive", [], ["extraction_incomplete"], "inconclusive"),
-    ("clean", [], ["extraction_incomplete"], "inconclusive"), ("excellent", [], [], "inconclusive"), (None, [], [], "inconclusive"), (None, ["warning"], [], "findings")])
+    ("clean", [], ["extraction_incomplete"], "inconclusive"), ("excellent", [], [], "inconclusive"), (["clean"], [], [], "inconclusive"), (None, ["warning"], [], "findings")])
 def test_doubt_never_reads_as_clean(status, severities, because, expected):
     index, requirements, config, plan, instruction, report = with_findings(*(finding(severity=severity) for severity in severities))
     document = build_review(index, requirements, config, plan, instruction, dict(report, status=status, inconclusive_because=because))
@@ -355,6 +360,8 @@ def test_repairs_are_counted_and_missing_parts_stay_unknown():
         {"round": 2, "errors_before": None, "errors_after": None, "outcome": "", "accepted": 0, "refused": 0, "reason": None}]
     with pytest.raises(ReviewError, match="first draft was made for another paper"):
         build_review(*arguments, history=rounds, original_report=dict(arguments[-1], index_sha256="0" * 64))
+    for damaged in ({}, {"status": "clean"}, {"status": "clean", "summary": {"errors": None}}, "clean"):
+        assert build_review(*arguments, history=rounds, original_report=damaged)["repairs"]["original"] is None
     assert build_review(*arguments)["repairs"] is None and build_review(*arguments, history=[])["repairs"] == {"original": None, "rounds": []}
 
 

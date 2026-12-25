@@ -212,7 +212,7 @@ def _status(report, errors, warnings, because) -> str:
     """The report's own status, unless it is unknown here or contradicts the findings. Doubt never reads as clean."""
     if errors:
         return "findings"
-    if report.get("status") in {"clean", "inconclusive"}:
+    if report.get("status") in ("clean", "inconclusive"):
         return "inconclusive" if because else report["status"]
     return "findings" if warnings else "inconclusive"
 
@@ -228,8 +228,9 @@ def _repairs(history, original_report):
                        "outcome": _text(item.get("outcome")), "accepted": accepted,
                        "refused": len(_records(item.get("refused_edits"))) + len(decisions) - accepted,
                        "reason": None if item.get("reason") is None else _text(item["reason"])})
-    original = original_report if isinstance(original_report, dict) else None
-    return {"original": original and {"status": _text(original.get("status")), **_counts(original.get("summary"))}, "rounds": rounds}
+    first = original_report if isinstance(original_report, dict) else {}
+    counts = _counts(first.get("summary"))
+    return {"original": {"status": _text(first.get("status")), **counts} if "errors" in counts else None, "rounds": rounds}
 
 
 def build_review(index, requirements, config_text, plan, instruction, report, *, history=None, original_report=None) -> dict:
@@ -379,7 +380,8 @@ def review_task(task_dir, *, index=None, requirements=None) -> dict:
     if not isinstance(index, dict):
         index = _read(Path(index or folder / "evidence_index.json"), load_index)
     if isinstance(requirements, (list, dict)):
-        extraction = requirements if isinstance(requirements, dict) else {"status": "complete", "requirements": requirements}
+        given = requirements if isinstance(requirements, dict) else {"requirements": requirements}
+        extraction = {"status": given.get("status") or "complete", "requirements": given.get("requirements")}
     else:
         extraction = _read(Path(requirements or folder / "requirements.json"), saved_extraction)
     config_text, instruction, combined = (text(task / name) for name in ("task_config.yaml", "instruction.txt", "instruction_gt.txt"))

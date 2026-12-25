@@ -324,6 +324,7 @@ def test_messages_read_as_sentences():
     ("between one hundred and two hundred", ["100", "200"]), ("one thousand and two thousand", ["1000", "2000"]), ("forty and fifty", ["40", "50"]),
     ("a hundred trees and four forests", ["100", "4"]),
     ("120 kops/s", ["120000"]), ("1.2 Mreq/s", ["1200000"]), ("5ktokens", ["5000"]), ("120 km", ["120"]), ("20 Kelvin", ["20"]),
+    ("p99.9 read latency", ["99.9"]), ("P95 latency", ["95"]), ("the p53 gene", []), ("a half-millimetre mesh", ["0.5"]), ("half a metre", ["0.5"]),
     ("under a part per million", ["1"]), ("5 parts per billion", ["5"]), ("12 cases per hundred thousand", ["12", "100000"])])
 def test_numbers_are_read_as_a_person_would(text, expected):
     assert [token.readings[0] for token in lex(text).tokens if token.kind == "number"] == [Decimal(value) for value in expected]
@@ -409,6 +410,26 @@ def test_a_value_written_another_way_is_read_and_a_wrong_one_is_still_flagged(ri
     for plan, expected in ((right, False), (wrong, True)):
         found = flagged(audit_draft(paper, [], config={"task_id": "t", "research_question": "q"}, plan=f"- {plan}\n"))
         assert bool(found) == expected, (plan, [item["message"] for item in found])
+
+
+def test_a_requirement_is_met_by_the_same_value_written_another_way():
+    paper = index_text("Methods\nReport the 99.9th percentile of read latency. The test electrolyte contains 10 vol% TFME. The areal capacity is 2.4 mAh/cm2.\n"
+                       "Exclude any profile whose extrapolated part exceeds 20% of the area. Use a kick net of 500 micrometre mesh.")
+    page = paper["pages"][0]["text"]
+
+    def check(text, quote, plan):
+        span = next(span for span in paper["spans"] if quote in page[span["start"]:span["end"]])
+        item = {"id": "r", "kind": "method", "text": text, "status": "stated", "critical": True, "reason": "", "evidence": [{"span_id": span["id"], "quote": quote}]}
+        return [item["message"] for item in flagged(audit_draft(paper, [item], config={"task_id": "t", "research_question": "q"}, plan=f"- {plan}\n"))]
+    for text, right, wrong in (
+            ("Report the 99.9th percentile of read latency", "Report the p99.9 read latency.", "Report the p99 read latency."),
+            ("The test electrolyte contains 10 vol% TFME", "The test electrolyte contains a tenth of its volume as TFME.", "The test electrolyte contains a fifth of its volume as TFME."),
+            ("The areal capacity is 2.4 mAh/cm2", "The areal capacity is 2.4 mAh per square centimetre.", "The areal capacity is 3.4 mAh per square centimetre."),
+            ("Exclude any profile whose extrapolated part exceeds 20% of the area", "Exclude any profile whose extrapolated part exceeds a fifth of the area.",
+             "Exclude any profile whose extrapolated part exceeds half of the area."),
+            ("Use a kick net of 500 micrometre mesh", "Use a kick net of half-millimetre mesh.", "Use a kick net of half-metre mesh.")):
+        assert not check(text, text, right), (right, check(text, text, right))
+        assert check(text, text, wrong), wrong
 
 
 @pytest.mark.parametrize(("text", "labels"), [

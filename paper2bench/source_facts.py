@@ -139,6 +139,9 @@ _LEXER = re.compile(rf"""
   | (?P<word>[^\W\d_]+)
   | (?P<punct>\S)
 """, re.X)
+_PERCENTILE = re.compile(r"[pP](?:50|75|90|95|98|99)(?:\.[0-9]{1,3})?")
+_SQUARED = re.compile(r"(?:[kcdmnu]m|ft)[23]")
+_PERCENT = re.compile(r"\s?(?:(?:wt|vol|mol|at)\.?\s?)?(?:%|percent\b|per cent\b)")
 _ENUMERATOR = re.compile(r"^[ \t]*(?:[-*+•][ \t]+)?(?:\*\*)?[0-9]{1,3}[.)](?=[ \t])", re.M)
 
 
@@ -211,7 +214,11 @@ def lex(text):
         elif groups["ident"] is not None:
             raw = match.group("ident")
             split = _split_identifier(raw)
-            if split is None:
+            if _PERCENTILE.fullmatch(raw):
+                number(start + 1, end, [_decimal(raw[1:])])                          # "p99.9" is the 99.9th percentile.
+            elif _SQUARED.fullmatch(raw):
+                tokens.append(Token("word", start, end, text[start:end], norm=raw))   # "cm2" is a unit, not a name.
+            elif split is None:
                 # Plain or hyphenated words: emit each part as its own word.
                 for part in re.finditer(r"[A-Za-z]+", raw):
                     _word(tokens, text, start + part.start(), start + part.end())
@@ -228,7 +235,7 @@ def lex(text):
             if start + len(groups["sign"] or "") + len(groups["body"]) in enumerators and not suffix:
                 continue  # "3. Train the model": the 3 numbers the list, not the experiment.
             tail = clean[end:end + 10]
-            percent = bool(re.match(r"\s?(?:%|percent\b|per cent\b)", tail)) or suffix.lower() == "percent"
+            percent = bool(_PERCENT.match(clean, end)) or suffix.lower() == "percent"
             power = _MULTIPLIERS.get(suffix.lower()) if suffix != "K" or literal is not None else None
             following = re.match(r"\s(thousand|million|billion)\b", tail + clean[end + 10:end + 12], re.I)
             if suffix in {"M", "B"}:
@@ -397,7 +404,7 @@ def _read_spans(tokens, text):
     return result
 
 
-_SPANS = {"minute", "hour", "day", "week", "ppm", "ppb"}
+_SPANS = {"minute", "hour", "day", "week", "ppm", "ppb", *(f"{size}met{end}" for size in ("", "nano", "micro", "milli", "centi", "kilo") for end in ("er", "re"))}
 
 
 def _join_subscripts(tokens, clean):
@@ -561,7 +568,7 @@ def same_value(draft, source):
 
 _UNITS = {name: unit for unit, names in {
     "angstrom": "å angstrom angstroms", "nm": "nm nanometer nanometers nanometre nanometres",
-    "um": "um μm micrometer micrometers micron microns", "mm": "mm millimeter millimeters millimetre millimetres",
+    "um": "um μm micrometer micrometers micrometre micrometres micron microns", "mm": "mm millimeter millimeters millimetre millimetres",
     "cm": "cm centimeter centimeters centimetre centimetres", "km": "km kilometer kilometers kilometre kilometres",
     "ns": "ns nanosecond nanoseconds", "us": "us μs microsecond microseconds", "ms": "ms millisecond milliseconds",
     "second": "s sec secs second seconds", "minute": "min mins minute minutes", "hour": "h hr hrs hour hours",

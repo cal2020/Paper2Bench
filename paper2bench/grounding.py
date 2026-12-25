@@ -116,6 +116,7 @@ class _Line:
     intervals: set = field(default_factory=set)
     pointers: list = field(default_factory=list)
     proper: set = field(default_factory=set)
+    shares: set = field(default_factory=set)        # "a tenth of its volume" gives 0.1
     evaluation: bool = False        # under a heading about metrics or evaluation
     _names: dict = field(default_factory=dict)
 
@@ -419,6 +420,7 @@ def _prepare(lines, defined):
         line.functions |= {"negative"} if any(token.norm == "minus" for token in line.tokens) else set()
         line.proper = set(proper_names(line.tokens, familiar=_FAMILIAR))
         line.intervals = intervals(blanked)
+        line.shares = {value for _, _, value in shares(blanked)}
         line.declared = bool(_DECLARED.search(line.text))
         indent = len(line.text) - len(line.text.lstrip())
         if line.artifact == "plan" and re.match(r"\s*#", line.text):
@@ -541,6 +543,8 @@ def _states(wanted, line, required=()):
     unless that value is one of the ``required`` numbers too.
     """
     found, rival, same_unit = None, False, False
+    if any(same_value(Token("number", 0, 0, "", readings=(share,)), wanted.token) for share in line.shares):
+        found = "present"
     for position, token in enumerate(line.tokens):
         if token.kind != "number":
             continue

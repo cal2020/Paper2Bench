@@ -105,7 +105,7 @@ without the rule (`a1fa9ad`) flags the same 38 mistakes, 34 of them as errors, a
 15 correct plans.
 
 On all 29 development papers, the present version raises an error for 91 of 374 mistakes, a warning for 231,
-and nothing for 52, with no false error and 113 false warnings on 65 correct plans. Before the reading
+and nothing for 52, with no false error and 105 false warnings on 65 correct plans. Before the reading
 faults were fixed there were 2 false errors and 132 false warnings. The checker was tuned on these papers,
 so these figures flatter it.
 

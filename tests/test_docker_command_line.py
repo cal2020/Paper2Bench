@@ -133,8 +133,8 @@ def unanswered_create(client, monkeypatch):
     return calls
 
 
-def wait_for(condition):
-    deadline = time.monotonic() + 25
+def wait_for(condition, seconds=25):
+    deadline = time.monotonic() + seconds
     while not condition():
         assert time.monotonic() < deadline, "the fixture did not get ready"
         time.sleep(0.01)
@@ -151,6 +151,7 @@ def test_container_that_appears_after_an_unanswered_create_is_removed(client, tm
     engine.start()
     result = executor.execute(ExecutionRequest("pass", workspace(tmp_path)))
     engine.join()
+    assert unanswered_create.count("rm") >= 2  # One that found nothing, then one that removed it.
     assert result.status == "execution_error" and result.evidence["cleanup_confirmed"], result.to_dict()
     assert containers(client) == []
 

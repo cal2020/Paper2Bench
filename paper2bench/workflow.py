@@ -72,6 +72,23 @@ def _controller_active(run_dir):
         os.close(descriptor)
 
 
+@contextmanager
+def _no_controller(run_dir):
+    """Whether no controller works on the run. One that starts now waits until this block ends."""
+    import fcntl
+    run_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor = os.open(run_dir / "controller.lock", os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+    finally:
+        os.close(descriptor)
+
+
 def _records_jobs_first(spec):
     """Docker and SSH workers create a job only after its name is in the journal.
 
@@ -176,6 +193,8 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     workspace = attempt_dir / "workspace"
     try:
         controller.enter_context(_controller_lock(run_dir))
+        if journal.get(run_id)["attempts"][-1]["state"] != "submission_intent":
+            raise JournalError("This attempt was closed before it started; resume the run to try again")
         workspace.mkdir(parents=True, mode=0o700)
         for name in manifest["files"]:
             source = safe_file(path.parent, name)
@@ -202,7 +221,8 @@ def _execute(controller, task, evaluation_bundle, runs_dir, executor, evaluation
     except BaseException as error:
         # Nothing was dispatched and nothing was reserved: this is a known blocked
         # preparation failure, not an ambiguous remote execution.
-        journal.finish(run_id, attempt, "blocked", {"reason": "preparation_failed", "error_type": type(error).__name__})
+        with suppress(JournalError):  # 'reconcile' may have closed the attempt already.
+            journal.finish(run_id, attempt, "blocked", {"reason": "preparation_failed", "error_type": type(error).__name__})
         raise
     reservation = attempt + ":execution"
     try:
@@ -440,16 +460,16 @@ def reconcile(run_id, *, runs_dir="./runs", terminate=False, executor=None):
     if run["spec"].get("kind") != "execution" or not run["attempts"]:
         raise JournalError("This run has no reconcilable Docker execution")
     attempt = run["attempts"][-1]
-    # Look for a live controller first: one that is gone cannot record a job afterwards.
-    unstarted = (_records_jobs_first(run["spec"]) and attempt["state"] in {"submission_intent", "running"}
-                 and not _controller_active(journal.root / run_id))
+    if _records_jobs_first(run["spec"]) and attempt["state"] in {"submission_intent", "running"}:
+        with _no_controller(journal.root / run_id) as idle:
+            # Read the jobs only now: a controller that is gone cannot record one afterwards.
+            if idle and not _recorded_jobs(journal, run_id, attempt["id"]):
+                if terminate:
+                    journal.request_cancel(run_id)
+                state = _close_unstarted(journal, run_id, attempt["id"], {"reason": "interrupted_before_job"})
+                return {"run_id": run_id, "termination_confirmed": True, "controller_active": False, "backend_jobs": [],
+                        "state": state, "budget": journal.get(run_id)["budget"]}
     names = _recorded_jobs(journal, run_id, attempt["id"])
-    if not names and unstarted:
-        if terminate:
-            journal.request_cancel(run_id)
-        state = _close_unstarted(journal, run_id, attempt["id"], {"reason": "interrupted_before_job"})
-        return {"run_id": run_id, "termination_confirmed": True, "controller_active": False, "backend_jobs": [],
-                "state": state, "budget": journal.get(run_id)["budget"]}
     if not names:
         raise JournalError("No recorded backend job identity; automatic reconciliation is unsafe")
     if terminate:

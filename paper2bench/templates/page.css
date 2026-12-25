@@ -33,7 +33,8 @@ a { color: var(--accent); text-underline-offset: 0.15em; }
 button, input, select { font: inherit; color: inherit; }
 button, select, input[type="search"] { min-height: 2.75rem; padding: 0.4rem 0.9rem; border: 1px solid var(--rule-strong); border-radius: 0.5rem; background: var(--surface); }
 button { cursor: pointer; } button:hover { border-color: var(--accent); }
-button[aria-pressed="true"], button[aria-current="true"] { background: var(--accent-bg); border-color: var(--accent); }
+button[aria-pressed="true"], button[aria-current="true"] { background: var(--accent-bg); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }   /* A thicker edge, so colour is not the only sign. */
+@media (forced-colors: active) { button[aria-pressed="true"], button[aria-current="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; box-shadow: none; } }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .wrap { max-width: 80rem; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 2.5rem); }
 .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 0.75rem; padding: 1rem; }

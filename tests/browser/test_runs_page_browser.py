@@ -27,7 +27,7 @@ def make_run(number, state="succeeded", *, passed=True, task="linear-fit", kind=
     commands = [{"label": "Show this run", "command": "paper2bench status" + tail}]
     if state in {"failed", "blocked"}:
         commands.append({"label": "Try again", "command": "paper2bench resume" + tail})
-        attention = attention or "The run failed. Open its report for the output."
+        attention = attention or "The run failed. What it printed is in execution_result.json, in the folder of its last attempt."
     if state == "reconciling":
         commands.append({"label": "Check the worker", "command": "paper2bench reconcile" + tail})
         attention = attention or "The outcome is unknown. Check the worker, then reconcile this run."
@@ -161,7 +161,7 @@ def test_attention_items_say_what_happened_and_give_the_next_command(show):
 
 def test_the_advice_of_the_record_is_shown_as_it_is(show):
     spent = make_run(1, "blocked", attention="The run used up its budget, so nothing more was executed. Start a new run.")
-    seed = make_run(2, "failed", attention="The run failed. A protocol run never repeats a seed. Open its report for the output.")
+    seed = make_run(2, "failed", attention="The run failed. A protocol run never repeats a seed. What it printed is in execution_result.json, in the folder of its last attempt.")
     saved = make_run(3, "failed", attention="The run stopped before it finished. Try again: finished steps are kept.")
     spent["commands"][1] = {"label": "Start a new run", "command": f"paper2bench reproduce --run {ident(1)} --runs-dir runs"}
     seed["commands"][1] = {"label": "Show its protocol run", "command": f"paper2bench status --run {ident(9)} --runs-dir runs"}
@@ -186,6 +186,18 @@ def test_a_page_with_only_some_of_the_runs_says_so(show):
     none = show({**document, "runs": []})
     assert none.locator("#answer").inner_text() == "No runs are on this page" and none.locator("#empty").is_hidden()
     assert show(make_document(make_run(1))).locator("#partial").is_hidden()
+
+
+@pytest.mark.parametrize("folder, said", [("runs", True), ("'my runs'", True), ("work/runs", True), ("../runs", True), ("/data/runs", False), ("~/runs", False), ("~/'my runs'", False), ("'/data/my runs'", False)])
+def test_the_page_says_where_its_commands_work(show, folder, said):
+    """A folder that is not written out in full is only found from the right place."""
+    document = make_document(make_run(1, "failed"))
+    for item in document["runs"][0]["commands"]:
+        item["command"] = item["command"].replace("--runs-dir runs", f"--runs-dir {folder}")
+    note = show(document).locator("#made-where")
+    assert note.is_visible() == said
+    if said:
+        assert note.inner_text() == f"The commands on this page work in the folder where {folder} is."
 
 
 def test_the_command_for_a_new_snapshot_uses_the_folder_of_the_run_commands(show):
@@ -288,6 +300,22 @@ def test_a_child_leads_to_its_parent_and_back(show):
     # The list is where it was, and the keyboard is on the run that was opened.
     assert page.locator("#board").is_visible() and abs(page.evaluate("scrollY") - top) < 2
     assert page.evaluate("document.activeElement.closest('.run').run.id") == ident(2)
+
+
+def test_an_address_reported_twice_keeps_the_place_and_the_focus(show):
+    """Going back several steps at once reports the last address once for each step."""
+    page = show(make_document(*MIXED))
+    page.locator("#board .run a").nth(2).click()
+    until(page, "document.activeElement.id === 'run-title'")
+    page.go_back()
+    until(page, "document.getElementById('run').hidden && document.activeElement.closest('.run') !== null")
+    before = page.evaluate("[document.activeElement.closest('.run').run.id, scrollY]")
+    page.evaluate("dispatchEvent(new HashChangeEvent('hashchange'))")
+    assert page.evaluate("[document.activeElement.closest('.run')?.run.id, scrollY]") == before
+    page.locator("#state").select_option("failed")      # A choice changes the address without an event. A link to the first address still works.
+    until(page, "location.hash === '#state=failed'")
+    page.evaluate("location.hash = '#state='")
+    until(page, "document.getElementById('state').value === ''")
 
 
 def test_a_run_started_from_another_is_not_called_a_part_of_it(show):
@@ -462,6 +490,14 @@ def test_the_page_works_without_storage(show):
     page = show(make_document(*MIXED), before="Object.defineProperty(window, 'localStorage', {get() { throw new DOMException('denied', 'SecurityError'); }})")
     page.get_by_role("button", name="Dark").click()
     assert page.evaluate("document.documentElement.dataset.theme") == "dark" and page.locator("#board .run").count() == 9
+
+
+def test_the_links_of_the_list_tell_their_runs_apart(show):
+    page = show(make_document(*MIXED), size=DESKTOP)
+    labels = [link.get_attribute("aria-label") for link in page.locator("#board .run .task a").all()]
+    assert len(set(labels)) == len(labels) > 3
+    for link, label in zip(page.locator("#board .run .task a").all_inner_texts(), labels):
+        assert label.startswith(link) and re.search(r", \w[^,]*(, did not pass|, not scored)?, run [0-9a-f]{8}$", label), label
 
 
 def test_the_page_can_be_used_with_the_keyboard(show):

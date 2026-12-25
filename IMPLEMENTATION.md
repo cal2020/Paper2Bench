@@ -348,6 +348,7 @@ re-executing completed work.
 .venv/bin/python -m paper2bench cancel --run RUN_ID
 .venv/bin/python -m paper2bench reconcile --run RUN_ID
 .venv/bin/python -m paper2bench reconcile --run RUN_ID --terminate
+.venv/bin/python -m paper2bench reconcile --run RUN_ID --count-as-used
 ```
 
 Normal non-`--split-rqs` `run` with a runtime profile checkpoints parse,
@@ -365,6 +366,19 @@ resume rejects changed source inputs or historical snapshot artifacts. The task
 lock covers journal creation through finalization. After a controller crash,
 resume can recover fully settled stages and completed receipts without replaying
 model calls. Running/unknown stages or reserved usage still require reconciliation.
+
+A request that the provider refused or never answered, such as an HTTP 429, stays
+reserved because it may have been billed, and the run waits as `reconciling`.
+`reconcile --run RUN_ID` lists these requests with their reserved amounts and the
+state of each stage, and changes nothing. After checking the provider's usage page,
+a person can add `--count-as-used`. The requests then count as used at their full
+reserved amount, or at the measured amount where that is higher. The decision is
+recorded, the attempt ends as failed, and `resume` continues: finished stages are
+kept, and a stage without a known outcome runs, and may be billed, again. The flag is
+refused while the program of the run may still be working, does nothing the second
+time, and does not apply to execution or protocol runs. A run that saved no stages can
+be settled this way but not resumed.
+
 Cancellation that wins finalization raises an error instead of returning authoring
 success. Checkpoint limits apply to the exact serialized bytes written.
 

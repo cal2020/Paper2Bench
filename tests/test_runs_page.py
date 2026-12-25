@@ -5,6 +5,7 @@ Every run here is synthetic. Workers and model calls are stand-ins, so nothing i
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import sqlite3
@@ -149,7 +150,7 @@ def test_a_file_that_is_no_record_is_named(tmp_path, content, message):
 # Nothing private ----------------------------------------------------------------------------------
 
 SECRETS = ["sk-" + "ant-api03-" + "Zq9" * 9, "ghp_" + "Zq9" * 12, "hf_" + "Zq9" * 11, "AKIA" + "ZQ9X" * 4, "Bearer Zq9.Zq9-Zq9",
-           "password=Zq9Zq9", "api_key: Zq9Zq9", "https://person:Zq9Zq9@host.example/x", "eyJhbGciOi." + "eyJzdWIiZq9.Zq9"]
+           "password=Zq9Zq9", "api_key: Zq9Zq9", "AccountName=x;AccountKey=" + "Zq9" * 12 + "==", "tgp_v1_" + "Zq9" * 10, "Zq9@mail.example", "https://person:Zq9Zq9@host.example/x", "eyJhbGciOi." + "eyJzdWIiZq9.Zq9"]
 PRIVATE = ["/home/zoe/work/client/plan.txt", "/Users/zoe/plan.txt", "C:\\Users\\Zoe Zoe\\work\\plan.txt", "/home/zoe", "file:///home/zoe/a/b/c",
            "see /home/zoe/work/client/deep/plan.txt now", "/data/clients/acme/zoe plan/x.txt"]
 
@@ -158,13 +159,14 @@ def test_secrets_and_home_folders_stay_out_wherever_they_are(tmp_path):
     journal = RunJournal(tmp_path / "runs")
     planted = [*SECRETS, *PRIVATE, "The model wrote this sentence about zoe."]
     for text in planted:
-        everywhere = {name: text for name in ("task", "source_task", "image", "evaluation_profile", "profile", "seed", "max_attempts", "kind")}
+        everywhere = {name: text for name in ("task", "source_task", "image", "evaluation_profile", "profile", "seed", "kind")}
         plan = {"task_id": text, "pdf": text, "paper_type": text, "model": text, "research_question": text,
                 "runtime": {"roles": {"author": "m"}, "models": {"m": {"model": text, "api_key": text}}}}
         ident = journal.create({**everywhere, "generation": plan, "limits": {"timeout_seconds": text}, "executor_config": {"backend": text, "ssh": {"user": text}},
                                 "seed_schedule": [text], "api_key": text, "nested": {"token": text}}, limits={"requests": 3, text: 4})
         attempt = journal.begin_attempt(ident)
-        journal.event(ident, text, {"note": text, text: "ok", "OPENAI_API_KEY": "zoe", "workerUser": "zoe", "worker_host": "zoe", "client-secret": 7777,
+        sql(journal.root, "UPDATE runs SET spec=json_set(spec, '$.max_attempts', ?) WHERE id=?", text, ident)   # An attempt cannot begin with it.
+        journal.event(ident, text, {"note": text, text: "ok", "OPENAI_API_KEY": "zoe", "workerUser": "zoe", "worker_host": "zoe", "client-secret": 424242424242,
                                     "stdout": "zoe", "hf_token": "zoe", "deep": {"password": text}})
         journal.finish(ident, attempt, "failed", {"reason": text, "error_type": text, "report_data": {
             "evaluation_protocol": text, "execution": text, "method_output": text, "scientific_reproduction": text, "evaluation_status": text, "transfer_verdict": text,
@@ -173,20 +175,22 @@ def test_secrets_and_home_folders_stay_out_wherever_they_are(tmp_path):
         sql(journal.root, "UPDATE runs SET state=? WHERE rowid % 2 = 0 AND id=?", text, ident)
         sql(journal.root, "UPDATE attempts SET state=? WHERE id=?", text, attempt)
     shown = json.dumps(document(journal.root), ensure_ascii=False)
-    assert "Zq9" not in shown and "ZQ9X" not in shown and "7777" not in shown
+    assert "Zq9" not in shown and "ZQ9X" not in shown and "424242424242" not in shown
     assert "zoe" not in shown.lower().replace("zoe plan/x.txt", "")      # Only the last two parts of a path.
     assert "acme" not in shown and "work/client" not in shown and "client/deep" not in shown and "wrote this" not in shown
     assert "[redacted]" in shown and "[not shown]" in shown
 
 
 @pytest.mark.parametrize("kept", ["sk-learn-digits", "task-12345678", "sha256:07d4824036af", "method_output/v1", "meta-llama/Llama-3.1-8B", "python:3.11-slim",
-                                  "0d5e4a8d578349508a8c1dff180e63e9:execution", "input_tokens", "naïve-模型"])
+                                  "0d5e4a8d578349508a8c1dff180e63e9:execution", "input_tokens", "naïve-模型",
+                                  "team/worker@sha256:07d4824036af", "authoring.keys=3"])
 def test_ordinary_names_are_left_alone(kept):
     assert runs_page._label(kept) == kept
 
 
 def test_text_cannot_steer_a_terminal():
     assert runs_page._text("a\x1b[31mred\x07\u202egnp.exe\u2066 b\nc\ud800") == "a [31mred gnp.exe b c?"
+    assert runs_page._text("fit\u061c\u00ad\u034f\u180e\u3164\uffa0\U000e0041\U000e0100") == "fit"       # Nothing that is there but not seen.
 
 
 # The runs folder is only read ----------------------------------------------------------------------
@@ -379,7 +383,9 @@ def test_a_failed_run_can_be_tried_again_until_its_attempts_are_used(tmp_path, m
     folder = tmp_path / "runs"
     ident = execute(folder, Worker("failed"))
     run = find(folder, ident)
-    assert run["attention"] == "The run failed. Open its report for the output."
+    assert run["attention"] == "The run failed. What it printed is in execution_result.json, in the folder of its last attempt."
+    assert (folder / ident / "attempts" / run["attempts"][-1]["id"] / "execution_result.json").is_file()
+    assert "stderr" not in (folder / ident / "evaluation_report.json").read_text()      # The report itself holds no output.
     assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Try again"]
     for _ in range(2):
         workflow.resume(ident, runs_dir=folder, executor=Worker("failed"))
@@ -390,7 +396,7 @@ def test_a_failed_run_can_be_tried_again_until_its_attempts_are_used(tmp_path, m
 
 
 @pytest.mark.parametrize("break_it, says, labels", [
-    ("staging", "The run could not be prepared, so nothing was executed.", ["Show this run", "Try again"]),
+    ("staging", "The run could not be prepared, so nothing was executed. Try again.", ["Show this run", "Try again"]),
     ("budget", "The run used up its budget, so nothing more was executed. Start a new run.", ["Show this run", "Start a new run"])])
 def test_blocked_runs(tmp_path, monkeypatch, capsys, break_it, says, labels):
     folder = tmp_path / "runs"
@@ -411,10 +417,42 @@ def test_unknown_outcomes(tmp_path, monkeypatch, capsys):
         run = find(folder, execute(folder, worker))
         assert (run["state"], run["attention"]) == ("reconciling", "The outcome is unknown. Check the worker, then reconcile this run.")
         assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Check the worker"]
-    run = find(folder, execute(folder, Worker(breaks="before the job")))
+    sql(folder, "DELETE FROM events WHERE kind='job_intent' AND run_id=?", run["id"])     # As an earlier version could leave it.
+    run = find(folder, run["id"])
     assert run["state"] == "reconciling" and "no job was recorded" in run["attention"]
     assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Start a new run"]
     assert refused("reconcile", run, folder, monkeypatch, capsys) and refused("resume", run, folder, monkeypatch, capsys)
+
+
+def test_a_worker_that_fails_before_the_job_leaves_a_run_to_try_again(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "runs"
+    run = find(folder, execute(folder, Worker(breaks="before the job")))
+    assert (run["state"], run["attempts"][0]["reason"]) == ("blocked", "backend_failed_before_job")
+    assert run["attention"] == "The worker failed before it started a job, so nothing was executed. Check that the worker is available, then try again."
+    assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Try again"]
+
+
+@pytest.mark.parametrize("reason, says", [
+    ("no_job_started", "No job was started on the worker, so nothing was executed. Try again."),
+    ("interrupted_before_job", "The run was interrupted before it started a job, so nothing was executed. Try again.")])
+def test_a_run_that_never_started_a_job_says_so(tmp_path, monkeypatch, capsys, reason, says):
+    folder = tmp_path / "runs"
+    ident = execute(folder, Worker(breaks="before the job"))
+    sql(folder, "UPDATE attempts SET result=?", json.dumps({"reason": reason}))
+    run = find(folder, ident)
+    assert run["attention"] == says and runs_page._word(run) == "could not start"
+    assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Try again"]
+
+
+def test_an_error_after_the_job_is_not_blamed_on_the_submission(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "runs"
+    with monkeypatch.context() as patch:
+        patch.setattr(workflow, "score", lambda *_: [].pop())
+        ident = execute(folder, Worker())
+    run = find(folder, ident)
+    assert (run["state"], run["attempts"][0]["reason"]) == ("failed", "controller_error")
+    assert run["attention"] == "The code ran, but an error in Paper2Bench stopped the run before its result was recorded. Try again."
+    assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Try again"]
 
 
 def test_stopping_a_run_that_nobody_is_watching(tmp_path, monkeypatch, capsys):
@@ -435,11 +473,11 @@ def test_output_that_could_not_be_scored_is_pointed_out(tmp_path):
 
 
 @pytest.mark.parametrize("state, job, says, labels", [
-    ("pending", False, "recorded but never started", ["Show this run", "Stop it", "Start a new run"]),
+    ("pending", False, "The run was recorded but never started, and nothing will start it by itself. Start it, or stop it.", ["Show this run", "Start it", "Stop it"]),
     ("running", True, "Nothing was recorded for 5 hours, so the program that ran it has probably ended. Check the worker.", ["Show this run", "Check the worker"]),
-    ("running", False, "has probably ended. Start a new run.", ["Show this run", "Start a new run"]),
+    ("running", False, "It recorded no job. Check the worker to close it, then it can be tried again.", ["Show this run", "Check the worker"]),
     ("cancellation_requested", True, "Stopping it was asked for 5 hours ago and is not confirmed", ["Show this run", "Check the worker"]),
-    ("cancellation_requested", False, "nothing is left to stop", ["Show this run"])])
+    ("cancellation_requested", False, "It recorded no job. Check the worker to close it.", ["Show this run", "Check the worker"])])
 def test_a_run_whose_program_has_ended(tmp_path, monkeypatch, capsys, state, job, says, labels):
     folder = tmp_path / "runs"
     ident = execute(folder, Worker())
@@ -496,10 +534,47 @@ def test_a_protocol_run_with_its_seeds(tmp_path, monkeypatch, capsys):
     # Children run a frozen copy inside the runs folder. They are named after the task, not after the copy.
     assert {run["facts"][0]["value"] for run in found["runs"]} == {"task/task_manifest.json"}
     child = next(run for run in children if run["state"] == "failed")
-    assert child["attention"] == "The run failed. A protocol run never repeats a seed. Open its report for the output."
+    assert child["attention"] == "The run failed. A protocol run never repeats a seed. What it printed is in execution_result.json, in the folder of its last attempt."
     assert check_commands(child, folder, monkeypatch, capsys) == ["Show this run", "Show its protocol run"]
     assert ident in child["commands"][1]["command"]
     assert refused("resume", child, folder, monkeypatch, capsys)
+
+
+def test_the_score_comes_first_under_its_own_name(tmp_path):
+    """The list shows the first metric as the score. It must not be the number of samples, which is the same for a pass and a miss."""
+    folder = tmp_path / "runs"
+    passed, missed = (find(folder, execute(folder, Worker(predictions=values)))["evaluation"] for values in ((9, 11, 21), (0, 0, 0)))
+    assert (passed["pass"], missed["pass"]) == (True, False)
+    assert passed["metrics"][0] == {"name": "mean_squared_error", "value": 0} and missed["metrics"][0]["name"] == "mean_squared_error" and missed["metrics"][0]["value"] > 100
+    assert [item["name"] for item in passed["metrics"]].count("mean_squared_error") == 1 and "value" not in [item["name"] for item in passed["metrics"]]
+
+
+def test_a_seed_that_never_ran_leads_to_its_protocol_run(tmp_path, monkeypatch, capsys):
+    folder, ident = protocol_run(tmp_path, Worker(breaks="before the job", seeds={1}))
+    seed = next(run for run in document(folder, name=str(folder))["runs"] if run["parent"] == ident and run["state"] == "blocked")
+    if find(folder, ident)["state"] == "succeeded":         # The protocol run went on without this seed and is complete.
+        assert seed["attention"] == ("The worker failed before it started a job, so nothing was executed. "
+                                     "Its protocol run is over, so correct the cause, then start a new protocol run.")
+        sql(folder, "UPDATE runs SET state='blocked' WHERE id=?", ident)
+        sql(folder, "UPDATE attempts SET state='blocked', result=? WHERE run_id=?", json.dumps({"report_data": {"orchestration_reason": "child_preflight_failed_before_submission"}}), ident)
+        seed = find(folder, seed["id"])
+    assert seed["attention"] == "The worker failed before it started a job, so nothing was executed. Try its protocol run again."
+    assert check_commands(seed, folder, monkeypatch, capsys) == ["Show this run", "Try its protocol run again"]
+    assert ident in seed["commands"][1]["command"]
+    sql(folder, "UPDATE runs SET state='running' WHERE id=?", ident)        # The other seeds may still be at work.
+    seed = find(folder, seed["id"])
+    assert seed["attention"] == "The worker failed before it started a job, so nothing was executed. Open its protocol run."
+    assert check_commands(seed, folder, monkeypatch, capsys) == ["Show this run", "Show its protocol run"]
+
+
+def test_a_worker_that_failed_is_not_a_failed_submission(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "runs"
+    ident = execute(folder, Worker("failed"))
+    sql(folder, "UPDATE attempts SET result=json_set(result, '$.report_data.execution', 'inconclusive')")
+    run = find(folder, ident)
+    assert run["attention"] == ("The worker failed, so the code never ran. The error is in execution_result.json, in the folder of its last attempt. "
+                                "Check that the worker is available, then try again.")
+    assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Try again"]
 
 
 def test_a_measured_mean_is_listed_with_the_metrics(tmp_path):
@@ -536,9 +611,8 @@ def test_a_protocol_run_after_a_copy_was_made_from_it(tmp_path, monkeypatch, cap
     folder, ident = protocol_run(tmp_path, Worker(breaks="check 3"))
     workflow.reproduce(ident, runs_dir=folder, executor=Worker())
     run = find(folder, ident)
-    assert "because a new run was already made from it" in run["attention"]
-    assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Start a new run"]
-    assert refused("resume", run, folder, monkeypatch, capsys)
+    assert run["attention"] == "The worker was not ready, so a seed could not start. Check that the worker is available, then try again."
+    assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run", "Try again"]
     assert document(folder)["runs"][3]["facts"][0]["value"] == "task/task_manifest.json"
 
 
@@ -607,7 +681,7 @@ def test_a_model_run_written_by_the_command_line_scope(tmp_path, monkeypatch, ca
         ("authoring.input_tokens", "Authoring: input tokens", 10000, 4, 0), ("authoring.output_tokens", "Authoring: output tokens", 10000, 2, 0),
         ("authoring.requests", "Authoring: model requests", 30, 1, 0)]
     assert command("runs", "--runs-dir", str(folder)) == 0
-    assert f"{done['id']}   now  succeeded  authoring, generation-fixture\n" in capsys.readouterr().out
+    assert f"{done['id']}   now  not scored  authoring, generation-" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("error, held, says", [
@@ -628,7 +702,7 @@ def test_model_runs_that_stopped(tmp_path, monkeypatch, capsys, error, held, say
     run, = document(folder, name=str(folder))["runs"]
     assert (run["state"], run["attention"]) == ("reconciling" if held else "failed", says)
     assert check_commands(run, folder, monkeypatch, capsys) == ["Show this run"]
-    assert all(refused(action, run, folder, monkeypatch, capsys) for action in ("resume", "reproduce", "reconcile"))
+    assert all(refused(action, run, folder, monkeypatch, capsys) for action in ("resume", "reproduce"))
 
 
 def test_a_drafting_run_keeps_its_finished_steps(tmp_path, monkeypatch, capsys):
@@ -671,8 +745,28 @@ def test_the_table_fits_80_columns_with_long_and_wide_names(tmp_path, capsys):
     assert all(ident in rows for ident in ids)          # Whole IDs: every other command needs them.
     assert rows[ids[0]].endswith("..., seed 12345") and rows[ids[2]].endswith("  fit, seed 12345")
     waiting = out.split("Needs attention")[1]
-    assert f"\n{ids[1]}  failed\n  The run failed. Open its report for the output.\n  Try again:\n  paper2bench resume --run {ids[1]} --runs-dir " in waiting
+    assert (f"{ids[1]} failed The run failed. What it printed is in execution_result.json, in the folder of its last attempt. "
+            f"Try again: paper2bench resume --run {ids[1]} --runs-dir ") in " ".join(waiting.split())
     assert max(len(line) for line in waiting.splitlines() if "paper2bench" not in line) <= 80
+
+
+def test_the_table_uses_the_words_of_the_page(example_record, capsys):
+    """A run that finished without a pass must not read as a success in either place."""
+    page = (ROOT / "paper2bench/templates/runs.html").read_text(encoding="utf-8")
+    words = set(re.findall(r'"(?:good|warn|bad|busy|calm)", "\w+", "([^"]*)"', page.split("const SIGNALS = {")[1].split("};")[0]))
+    not_started = set(re.findall(r'"(\w+)"', page.split("const NOT_STARTED = new Set([")[1].split("]")[0]))
+    reasons = page.split("const REASONS = {")[1].split("};")[0]
+    assert not_started == runs_page._NOT_STARTED
+    assert all(re.search(rf"\b{reason}: \"", reasons) for reason in not_started | {"controller_error", "child_resource_usage_requires_reconciliation"})
+    missed = execute(example_record, Worker(predictions=(0, 0, 0)))
+    assert find(example_record, missed)["state"] == "succeeded"
+    assert {runs_page._word(run) for run in document(example_record)["runs"]} <= words | {"not started yet", "stopping"}
+    assert command("runs", "--runs-dir", str(example_record)) == 0
+    out = capsys.readouterr().out
+    assert "succeeded" not in out and f"{missed}   now  did not pass     linear-fit" in out
+    for chosen, count in (("did not pass", 1), ("passed", 5), ("succeeded", 6)):       # Either name selects.
+        assert command("runs", "--runs-dir", str(example_record), "--state", chosen, "--json") == 0
+        assert len(json.loads(capsys.readouterr().out)["runs"]) == count, chosen
 
 
 def test_only_a_terminal_gets_colour(example_record, capsys, monkeypatch):
@@ -681,7 +775,8 @@ def test_only_a_terminal_gets_colour(example_record, capsys, monkeypatch):
     monkeypatch.setenv("TERM", "xterm")
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
     command("runs", "--runs-dir", str(example_record))
-    assert "\x1b[31mfailed" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "\x1b[31mfailed" in out and set(re.findall(r"\x1b\[32m([a-z ]*\w)", out)) == {"passed"}        # Green is for a pass only.
     monkeypatch.setenv("NO_COLOR", "1")
     command("runs", "--runs-dir", str(example_record))
     assert "\x1b" not in capsys.readouterr().out
@@ -751,8 +846,12 @@ def test_folders_with_spaces_can_be_pasted(example_record, tmp_path):
 
 def test_every_offered_command_is_known_to_the_real_parser(example_record, monkeypatch):
     parsed = []
-    monkeypatch.setattr(cli_runtime, "dispatch", lambda args: parsed.append(args))
+    monkeypatch.chdir(example_record.parent)
+    for name in ("status", "resume", "reconcile", "cancel", "reproduce"):       # Parse and find the run as always, then do nothing.
+        monkeypatch.setattr(cli_runtime, name, lambda args: cli_runtime._journal(args) and parsed.append(args))
     commands = [item["command"] for at in (SOON, "2027-12-25T05:20:00Z") for run in document(example_record, at=at)["runs"] for item in run["commands"]]
+    sql(example_record, "UPDATE runs SET spec=json_set(spec, '$.max_attempts', 1)")       # Nothing left to try: these need a new run.
+    commands += [item["command"] for run in document(example_record, at=SOON)["runs"] for item in run["commands"]]
     for text in commands:
         cli.main(shlex.split(text)[1:])
     assert {args.command for args in parsed} >= {"status", "resume", "reconcile", "cancel", "reproduce"}

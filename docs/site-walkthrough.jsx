@@ -19,7 +19,7 @@ const WSTAGES = [
   {
     n: 3,
     label: 'Render the briefs',
-    desc: 'instruction.txt is what the agent literally reads. instruction_gt.txt appends a generated reference plan for curator review. The example illustrates authoring output; conclusion scoring does not validate the scientific method.',
+    desc: 'instruction.txt is what the agent reads. instruction_gt.txt adds a generated reference plan, which a person has to review. A good score for a conclusion does not show that the method was right.',
   },
 ];
 

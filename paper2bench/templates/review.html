@@ -11,6 +11,7 @@
 :root { --quote: var(--good-bg); --voice-draft: 400 0.875rem/1.6 var(--mono); --voice-paper: 400 1.0625rem/1.6 Newsreader, Georgia, "Times New Roman", serif; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --quote: color-mix(in srgb, var(--good) 24%, var(--surface)); } }
 :root[data-theme="dark"] { --quote: color-mix(in srgb, var(--good) 24%, var(--surface)); }
+html { scroll-padding-bottom: 6rem; }      /* The bar at the bottom must not cover what has the focus. */
 .link { min-height: 2.75rem; padding: 0; border: 0; border-radius: 0.25rem; background: none; color: var(--accent); text-align: left; text-decoration: underline; text-underline-offset: 0.15em; }
 .top { padding-top: 1rem; }
 .bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
@@ -18,7 +19,7 @@
 .subject { max-width: 44rem; padding-top: 0.6rem; color: var(--muted); } .subject b, .subject span { display: block; } .subject b { color: var(--fg); font-weight: 600; }
 #answer { max-width: 24ch; margin-top: 1.5rem; font-size: clamp(1.875rem, 1.3rem + 2.5vw, 3.125rem); line-height: 1.12; }
 #answer span { display: block; }
-#next { max-width: 40rem; margin-top: 0.9rem; }
+#next { max-width: 40rem; margin-top: 0.9rem; } #next code { display: block; margin-top: 0.5rem; color: var(--muted); }
 .work { padding-bottom: 4rem; }
 #findings { margin-top: 1.75rem; }
 .work > * { min-width: 0; }
@@ -169,6 +170,10 @@ bdi { unicode-bidi: isolate; }
   .phone-only { display: none; }
 }
 @media (min-width: 100rem) { .wrap { max-width: 116rem; } .work { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+@media (forced-colors: active) {      /* The system draws marked words in black, so they need their marker behind them. */
+  .lines .current mark { background: Mark; color: MarkText; } .lines li { border-left-color: Canvas; } .lines .flagged { border-left-color: CanvasText; }
+  button[aria-disabled="true"] { border-color: GrayText; color: GrayText; }
+}
 @media print {
   .work { display: block; } #place, #copy, .choices, .mover, .private { display: none !important; }
   .finding, .plain > li { break-inside: avoid; } .finding.open { background: none; border-top: 1px solid var(--rule); }
@@ -290,7 +295,13 @@ bdi { unicode-bidi: isolate; }
 
   // Text from papers and drafts is shown as text. Characters that would reorder a line on screen are spelled out.
   const DROPPED = /[\u200b\u200e\u200f\u061c\u2060-\u2065\ufeff]/g;
-  const show = (value) => String(value === null || value === undefined ? '' : value)
+  // Some characters show nothing to a person, but a model reads them as letters. A reviewer has to know what they say.
+  const UNSEEN = /[\u{e0000}-\u{e01ef}]+/gu, PILED = /(\p{M}{8})\p{M}+/gu;
+  const reveal = (run) => {
+    const codes = Array.from(run, (sign) => sign.codePointAt(0) - 0xe0000), words = codes.filter((one) => one > 31 && one < 127).map((one) => String.fromCharCode(one)).join('');
+    return words ? `[hidden text: ${words}]` : `[${plural(codes.length, 'hidden character', 'hidden characters')}]`;
+  };
+  const show = (value) => String(value === null || value === undefined ? '' : value).replace(UNSEEN, reveal).replace(PILED, '$1')
     .replace(/[\u202a-\u202e\u2066-\u2069]/g, (sign) => `[U+${sign.charCodeAt(0).toString(16).toUpperCase()}]`)
     .replace(/\r\n?|[\u2028\u2029\u0085\u000b\u000c]/g, '\n').replace(DROPPED, '').replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g, '\ufffd');
   const inline = (value) => show(value).replace(/\s+/g, ' ').trim();
@@ -686,10 +697,11 @@ bdi { unicode-bidi: isolate; }
   function draftWords(item, words) {
     const line = lineOf(item.artifact, item.line), text = line ? inline(line.text) : inline(item.text);
     if (!line && (NOT_FROM_DRAFT.has(item.code) || !text)) return h('p', { class: 'nothing' }, missingLine(item));
-    const chars = Array.from(text), spot = search(chars, inline(item.text));
-    return h('blockquote', { class: 'draft-words' }, spot
-      ? [chars.slice(0, spot.start).join(''), h('mark', null, stress(chars.slice(spot.start, spot.end).join(''), words)), chars.slice(spot.end).join('')]
-      : h('mark', null, stress(text, words)));
+    // A very long line is cut here, so that the paper's side stays in reach. The link above opens the whole line.
+    const chars = Array.from(text), spot = search(chars, inline(item.text)) || { start: 0, end: chars.length }, reach = 400;
+    const lead = chars.slice(Math.max(0, spot.start - reach), spot.start).join(''), tail = chars.slice(spot.end, spot.end + reach).join('');
+    return h('blockquote', { class: 'draft-words' }, spot.start > reach ? '… ' : '', lead,
+      h('mark', null, stress(chars.slice(spot.start, Math.min(spot.end, spot.start + 3 * reach)).join(''), words)), spot.end - spot.start > 3 * reach ? ' … ' : '', tail, spot.end + reach < chars.length ? ' …' : '');
   }
   function paperWords(entry, words) {
     const spot = locate(entry);
@@ -918,6 +930,7 @@ bdi { unicode-bidi: isolate; }
   function addFold(title, count, make, isOpen) {
     const body = h('div', { class: 'fold' }), node = h('details', null, h('summary', null, h('h3', null, title), count ? h('span', null, count) : null), body);
     node.build = () => { if (!body.firstChild) body.append(h('div', null, make())); };
+    node.firstChild.addEventListener('click', node.build);              // Before it opens, so it is never seen empty.
     node.addEventListener('toggle', () => { if (node.open) node.build(); });
     if (isOpen) { node.build(); node.open = true; }
     byId('about').append(node);
@@ -928,7 +941,9 @@ bdi { unicode-bidi: isolate; }
     const count = (group) => things.filter((thing) => thing.group === group).length;
     const errors = count(GROUPS[0]), warnings = count(GROUPS[1]), reasons = list(review.inconclusive_because).map((reason) => REASONS[reason] || humanize(reason));
     const because = reasons.length ? reasons.join(', and ') : 'the check could not finish', open = review.status === 'inconclusive' || reasons.length > 0;
-    const critical = summary.critical_requirements ? `${summary.critical_requirements_reflected || 0} of ${summary.critical_requirements} critical requirements of the paper are in the draft.` : '';
+    const reflected = summary.critical_requirements_reflected || 0;      // A paper that was only partly read may have more of them.
+    const critical = !summary.critical_requirements ? '' : list(review.inconclusive_because).includes('extraction_incomplete') ? `${reflected} of the ${summary.critical_requirements} critical requirements that were found so far ${reflected === 1 ? 'is' : 'are'} in the draft.`
+      : `${reflected} of ${summary.critical_requirements} critical requirements of the paper are in the draft.`;
     const whole = 'read the whole draft next to the paper: the check cannot tell whether a method is described the right way.';
     if (errors) return [`${plural(errors, 'thing', 'things')} to fix before this draft can be used`, critical, `When you have changed the draft, run the check again.${open ? ` The check is also not conclusive: ${because}.` : ''}`];
     if (open) return [`Not conclusive: ${because}`, critical, `Something important may be missing without the check noticing. ${warnings ? `Decide on the ${plural(warnings, 'thing', 'things')} below, then r` : 'R'}${whole.slice(1)}`];
@@ -944,6 +959,7 @@ bdi { unicode-bidi: isolate; }
   const parts = sentence.split('. ');                                 // Each sentence of the answer on its own line.
   byId('answer').replaceChildren(...parts.flatMap((part, index) => (index < parts.length - 1 ? [h('span', null, `${part}.`), ' '] : [h('span', null, part)])));
   byId('next').textContent = following.filter(Boolean).join(' ');
+  if (things.some((thing) => thing.group === GROUPS[0])) byId('next').append(h('code', null, 'paper2bench check-draft --task TASK_FOLDER --html check.html -o check.json'));
   const main = byId('findings'), supported = list(review.support), traced = supported.filter((item) => list(item.evidence).length).length;
   if (findings.length) {
     const button = (name, label, count) => h('button', { type: 'button', 'data-filter': name, 'aria-pressed': String(name === 'all'), click: () => setFilter(name) }, `${label} `, h('b', null, String(count)));

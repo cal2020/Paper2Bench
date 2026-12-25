@@ -105,6 +105,8 @@ code, pre { font-family: var(--mono); }
 #content { outline: none; }
 .no-script { max-width: 62ch; margin: 80px auto; padding: 0 var(--gutter); }
 .no-script a { color: var(--accent); text-decoration: underline; }
+.late { animation: late 1ms 5s both; }
+@keyframes late { from { visibility: hidden; } }
 
 /* ---- Nav ---- */
 .nav {

@@ -11,6 +11,7 @@ input gives the same bytes.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import difflib
 import json
 import re
@@ -193,7 +194,7 @@ class Demo:
 def tally(rounds):
     """Counts over recorded rounds. A mistake counts as missed unless the check raised something about it."""
     kinds = {kind: {"planted": 0, "error": 0, "warning": 0, "missed": 0} for kind in KINDS}
-    plans = {wording: {"plans": 0, "blocked": 0, "false_errors": 0} for wording in ("plain", "loose")}
+    plans = {wording: {"plans": 0, "blocked": 0, "false_errors": 0, "warned": 0} for wording in ("plain", "loose")}
     for record in rounds:
         for item in record["planted"]:
             entry = kinds["facts" if item["type"] in FACTS else "wording"]
@@ -204,6 +205,7 @@ def tally(rounds):
             entry["plans"] += 1
             entry["blocked"] += item["errors"] > 0
             entry["false_errors"] += item["errors"]
+            entry["warned"] += item["warnings"] > 0
         outcomes = Counter(item["outcome"] for item in record["planted"])
         if (outcomes != Counter(record["planted_mistakes"]["outcomes"]) or record["synthetic"] is not True
                 or sum(item["errors"] for item in record["faithful"]) != record["faithful_drafts"]["errors"]):
@@ -213,22 +215,32 @@ def tally(rounds):
             "planted": sum(entry["planted"] for entry in kinds.values()), **kinds, "correct_plans": plans}
 
 
-def measured(directory):
-    """The rounds to lead with, and the others. Papers by somebody who never saw the checker are the best estimate."""
+def checker_sha256(root=ROOT):
+    """Names one version of the checker, so that a recorded round can say whether it measured the present one."""
+    return hashlib.sha256(b"".join((root / name).read_bytes() for name in ("paper2bench/grounding.py", "paper2bench/source_facts.py"))).hexdigest()
+
+
+def measured(directory, *, checker=None):
+    """The round to lead with, and the others.
+
+    The best estimate is the last round on papers written without access to the
+    checker. ``current`` says whether it measured the checker as it is now.
+    """
     rounds = sorted((json.loads(path.read_text(encoding="utf-8")) for path in Path(directory).glob("round-*.json")), key=lambda item: item["round"])
-    lead = [record for record in rounds if record.get("author") == "independent"]
-    independent = bool(lead)
+    blind = [record for record in rounds if record.get("author") == "independent"]
+    independent, lead = bool(blind), blind[-1:]
     if not independent:
         if len(rounds) < TOGETHER:
             raise ValueError(f"Expected at least {TOGETHER} recorded rounds in {directory}")
         lead = rounds[-TOGETHER:]
-    result, others = tally(lead), [record for record in rounds if record not in lead]
+    result, others = tally(lead), [record for record in rounds if record not in lead and record not in blind]
     if others:
         others = tally(others)
         # The page says that the other rounds looked better only when they did, for facts and for wording.
         others["missed_fewer"] = all(others[kind]["missed"] * result[kind]["planted"] < result[kind]["missed"] * others[kind]["planted"]
                                      for kind in KINDS)
-    return {"independent": independent, **result, "others": others or None}
+    return {"independent": independent, "current": independent and lead[0].get("checker_sha256") == (checker or checker_sha256()), **result,
+            "earlier": [tally([record]) for record in reversed(blind[:-1])], "others": others or None}
 
 
 def build(root=ROOT):

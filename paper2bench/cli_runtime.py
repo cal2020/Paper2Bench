@@ -377,7 +377,7 @@ def reproduce(args):
 def reconcile(args):
     from .workflow import reconcile as run
     _journal(args)
-    _print(run(args.run, runs_dir=args.runs_dir, terminate=args.terminate))
+    _print(run(args.run, runs_dir=args.runs_dir, terminate=args.terminate, count_as_used=args.count_as_used))
 
 
 def index_paper(args):
@@ -454,8 +454,13 @@ def check_draft(args):
     output_file("--output", args.output, keep=inputs)
     if args.markdown:
         output_file("--markdown", args.markdown, keep=[*inputs, args.output])
-    if args.html:
+    if args.html is not None:
+        if args.html and os.path.exists(args.html) and not os.path.isfile(args.html) and not os.path.isdir(args.html):
+            raise ValueError(f"--html {args.html} is not a regular file; choose another name")      # It would be replaced, even a device.
         output_file("--html", args.html, keep=[*inputs, args.output, *([args.markdown] if args.markdown else [])])
+        for option, path in (("--output", args.output), ("--markdown", args.markdown)):
+            if path and Path(path).resolve() == Path(args.html).resolve():      # Neither has to exist yet.
+                raise ValueError(f"--html {args.html} is also the file for {option}; choose another name")
     paper = args.pdf or args.index or saved / "evidence_index.json"
     with naming("--pdf" if args.pdf else "--index", paper):
         index = index_pdf(paper) if args.pdf else load_index(paper)
@@ -590,9 +595,12 @@ def register(subparsers):
         p = subparsers.add_parser(name, help=purpose)
         p.add_argument("--run", required=True, help="ID of the run, as printed by the command that started it")
         p.set_defaults(func=function)
-    reconciliation = subparsers.add_parser("reconcile", help="Inspect or explicitly terminate controller-recorded orphan jobs")
+    reconciliation = subparsers.add_parser("reconcile", help="Look at a run whose job or model request has no known outcome, and settle it if asked")
     reconciliation.add_argument("--run", required=True)
-    reconciliation.add_argument("--terminate", action="store_true")
+    decision = reconciliation.add_mutually_exclusive_group()
+    decision.add_argument("--terminate", action="store_true", help="End the recorded job of an execution or protocol run")
+    decision.add_argument("--count-as-used", action="store_true",
+                          help="Authoring runs: count model requests without a known outcome as used in full, so that resume can go on")
     reconciliation.set_defaults(func=reconcile)
     evidence = subparsers.add_parser("index", help="Index PDF pages, sections and source spans")
     evidence.add_argument("--pdf", required=True)

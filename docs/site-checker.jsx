@@ -119,7 +119,7 @@ function CheckerVerdict({ choice, requirements }) {
       ))}</ul>}
       {outcome === 'error' && <p>An error blocks the draft until it is fixed.</p>}
       {outcome === 'warning' && <p>Do not skip a warning: the mistake here is real. A warning does not block the draft, because this kind of finding has been wrong too often or is too little tested. A person has to compare the draft with the paper.</p>}
-      {named && <p className="check-source">{named} is one of the {requirements} requirements listed for this paper.</p>}
+      {named && <p className="check-named">{named} is one of the {requirements} requirements listed for this paper.</p>}
       {outcome === 'clean' && <React.Fragment>
         <p className="check-silent">Nothing. No error and no warning.</p>
         <p>The check tied {summary.statements_supported} numbers and names in this draft to sentences of the paper, and found {summary.critical_requirements_reflected} of the {summary.critical_requirements} critical requirements in it.</p>

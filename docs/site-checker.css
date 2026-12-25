@@ -53,6 +53,7 @@
 .check-correct > span { display: block; font-family: var(--sans); }
 .check-paper blockquote { margin: 0; font: 400 21px/1.5 var(--display); }
 .check-source { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
+.check-named { color: var(--muted); }
 
 #draft-check mark { color: inherit; padding: .06em .14em; background: color-mix(in srgb, var(--mark) 17%, transparent); text-decoration: underline 2px var(--mark); text-underline-offset: .22em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 #draft-check mark { --mark: var(--check-paper); }

@@ -42,3 +42,19 @@ def test_an_f1_just_below_80_still_fails(monkeypatch):
 def test_no_supported_claim_scores_zero(monkeypatch):
     report = judge(monkeypatch, candidate=["a"], reference=["b"], supported=[])
     assert (report["precision"], report["recall"], report["f1"], report["pass"]) == (0.0, 0.0, 0.0, False)
+
+
+def test_a_repeated_claim_counts_once(monkeypatch):
+    # One right finding said eight times must not outweigh the two wrong ones.
+    report = judge(monkeypatch, candidate=["The error is 2.5 mm."] * 7 + ["The  error is 2.5 mm.", "wrong one", "wrong two"],
+                   reference=["The error is 2.5 mm."], supported=["The error is 2.5 mm."])
+    assert report["agent_claims_count"] == 3
+    assert report["precision"] == 33.3
+    assert report["pass"] is False
+
+
+def test_claims_that_differ_only_in_unit_case_stay_separate(monkeypatch):
+    report = judge(monkeypatch, candidate=["Power is 5 mW", "Power is 5 MW"], reference=["Power is 5 mW"],
+                   supported=["Power is 5 mW"])
+    assert report["agent_claims_count"] == 2
+    assert report["precision"] == 50.0

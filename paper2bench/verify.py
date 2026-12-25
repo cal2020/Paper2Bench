@@ -475,7 +475,11 @@ def _decompose_into_claims(text: str, model: str, api_key: Optional[str]) -> lis
         raise EvaluationError("subclaims must be a nonempty bounded array")
     if any(not isinstance(x, str) or not x.strip() or len(x) > 8192 for x in value):
         raise EvaluationError("Each subclaim must be a bounded nonempty string")
-    return value
+    # A finding that the text repeats is one claim; counting it again would tilt the score.
+    unique = {}
+    for claim in value:
+        unique.setdefault(" ".join(claim.split()), claim)
+    return list(unique.values())
 
 
 def _check_claim(claim: str, reference: str, model: str, api_key: Optional[str]) -> bool:

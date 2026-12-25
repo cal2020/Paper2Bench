@@ -50,6 +50,13 @@
     ReactDOM.createRoot(document.getElementById('root')).render(
       paper ? <window.ExampleApp paper={paper} /> : <window.ExampleIndex asked={asked} />
     );
+    // The browser looks for #walkthrough or #diff before they are drawn.
+    const goToHash = (tries) => {
+      const place = document.getElementById(window.location.hash.slice(1));
+      if (place) place.scrollIntoView();
+      else if (tries) setTimeout(goToHash, 50, tries - 1);
+    };
+    if (window.location.hash) goToHash(100);
   }
   tryMount();
 </script>

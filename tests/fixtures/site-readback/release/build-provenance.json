@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "kind": "paper2bench-static-demo",
+  "note": "Synthetic test fixture. No such build exists.",
+  "source": {
+    "repository": "https://github.example/fixture",
+    "commit": "0000000000000000000000000000000000000001",
+    "tree": "0000000000000000000000000000000000000002",
+    "dirty": false,
+    "files": {}
+  },
+  "build": {
+    "mode": "release"
+  },
+  "hosting": {
+    "project_id": "appgprj_fixture"
+  }
+}

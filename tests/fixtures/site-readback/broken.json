@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "kind": "paper2bench-site-observations",
+  "evidence": "fixture",
+  "note": "Synthetic. One kind of problem for each file, and two files that are fine.",
+  "observations": [
+    {
+      "url": "https://site.example/asset-manifest.json",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:12Z",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "content-length": "1117"
+      },
+      "body": {
+        "sha256": "851a755776a05e16ab5efb1343208b396c4e975220e858b595f7c18cbe5857e7",
+        "size": 1117
+      }
+    },
+    {
+      "url": "https://site.example/build-provenance.json",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:13Z",
+      "status": 200,
+      "headers": {
+        "content-type": "application/json",
+        "content-length": "439"
+      },
+      "body": {
+        "sha256": "f3ebb4634249ef30cffc0cfe9fd4dd5abc7eb45a110af899f908e48053577666",
+        "size": 439
+      }
+    },
+    {
+      "url": "https://site.example/build-provenance.json",
+      "method": "GET",
+      "client": "fixture client B",
+      "observed_at": "2026-01-31T12:00:14Z",
+      "status": 403,
+      "headers": {
+        "content-type": "text/html",
+        "content-length": "22"
+      },
+      "body": {
+        "text": "<title>Refused</title>"
+      }
+    },
+    {
+      "url": "https://site.example/index.html",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:15Z",
+      "redirects": [
+        {
+          "status": 302,
+          "location": "https://login.elsewhere.test/start?state=fixture-secret"
+        },
+        {
+          "status": 302,
+          "location": "https://site.example/"
+        }
+      ],
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "content-length": "321"
+      },
+      "body": {
+        "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Fixture home — not a real Site</title>\n<link rel=\"stylesheet\" href=\"site-styles.css\">\n\n</head>\n<body>\n<div id=\"root\"><p>Synthetic test page: 3 papers, 2 runs.</p></div>\n\n<script defer src=\"assets/index-0000000000000001.js\"></script>\n</body>\n</html>\n"
+      }
+    },
+    {
+      "url": "https://site.example/example.html",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:16Z",
+      "status": 403,
+      "headers": {
+        "content-type": "text/html",
+        "content-length": "22"
+      },
+      "body": {
+        "text": "<title>Refused</title>"
+      }
+    },
+    {
+      "url": "https://site.example/examples/demo/index.html",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:17Z",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "content-length": "315"
+      },
+      "body": {
+        "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Fixture demo</title>\n<link rel=\"stylesheet\" href=\"../../site-styles.css\">\n\n</head>\n<body>\n<div id=\"root\"><p>Sy"
+      }
+    },
+    {
+      "url": "https://site.example/site-styles.css",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:18Z",
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain",
+        "content-length": "10"
+      },
+      "body": {
+        "text": "Not found\n"
+      }
+    },
+    {
+      "url": "https://site.example/assets/index-0000000000000001.js",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:19Z",
+      "status": 200,
+      "headers": {
+        "content-type": "text/html; charset=utf-8",
+        "content-length": "321"
+      },
+      "body": {
+        "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Fixture home — not a real Site</title>\n<link rel=\"stylesheet\" href=\"site-styles.css\">\n\n</head>\n<body>\n<div id=\"root\"><p>Synthetic test page: 3 papers, 2 runs.</p></div>\n\n<script defer src=\"assets/index-0000000000000001.js\"></script>\n</body>\n</html>\n"
+      }
+    },
+    {
+      "url": "https://site.example/examples/demo/config.yaml",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:20Z",
+      "status": 200,
+      "headers": {
+        "content-type": "text/yaml",
+        "content-length": "15"
+      },
+      "body": {
+        "text": "title: changed\n"
+      }
+    },
+    {
+      "url": "https://site.example/results/run%20notes%20%28100%25%29.txt",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:21Z",
+      "failure": "timeout"
+    },
+    {
+      "url": "https://site.example/results/files.zip",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:22Z",
+      "redirects": [
+        {
+          "status": 301,
+          "location": "https://site.example.evil.test/results/files.zip"
+        }
+      ],
+      "status": 200,
+      "headers": {
+        "content-type": "application/zip",
+        "content-length": "22"
+      },
+      "body": {
+        "sha256": "8957dffd308a1f0ebfd6f30d87a378651122c8065782a74c722e23d211b873f7",
+        "size": 22
+      }
+    },
+    {
+      "url": "https://site.example/results/summary.json",
+      "method": "GET",
+      "client": "fixture client A",
+      "observed_at": "2026-01-31T12:00:23Z",
+      "status": 200,
+      "headers": {
+        "content-type": "text/plain",
+        "content-length": "20"
+      },
+      "body": {
+        "sha256": "729cd4435656683931ea719191f6786bbca51754bd7e573f413a655d71fdde49",
+        "size": 20
+      }
+    }
+  ]
+}

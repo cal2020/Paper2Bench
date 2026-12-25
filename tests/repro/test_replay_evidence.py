@@ -18,7 +18,7 @@ from paper2bench.repro.models import (
     parse_predictions,
 )
 from paper2bench.repro.providers import Generation, ProviderClient
-from paper2bench.repro.remote import RemoteCoordinator
+from paper2bench.repro.remote import RemoteConflict, RemoteCoordinator
 
 SOURCE = "Synthetic fixture. Classify each row by its sign; accuracy is 1.0."
 IMAGE = "sha256:" + "a" * 64
@@ -66,35 +66,39 @@ def model_run(engine, monkeypatch):
     return engine.run(freeze(engine, workload, {"max_provider_calls": 24}), "model")
 
 
-def remote_run(engine):
-    """The synthetic worker also answers "neg" for every case."""
+def submit_remote(engine):
     workload = {
         "kind": "python",
         "implementation_sha256": engine.artifacts.put(b"print('never executed here')\n"),
         "image": IMAGE,
     }
     engine.submit(freeze(engine, workload, {"local_only": False, "placement": "remote"}), "remote")
-    coordinator = RemoteCoordinator(engine)
-    job = coordinator.claim("worker-a", (IMAGE,), 1024)
+    return RemoteCoordinator(engine)
+
+
+def report(job, **changes):
+    """The synthetic worker also answers "neg" for every case."""
     ids = [row["id"] for row in job["input"]["test"]]
-    coordinator.complete(
-        "worker-a",
-        job["run_id"],
-        job["token"],
-        {
-            "state": "completed",
-            **{name: job[name] for name in ("input_sha256", "implementation_sha256", "image")},
-            "predictions": {"ids": ids, "labels": ["neg"] * len(ids)},
-            "measurements": {
-                "runtime": "docker",
-                "image": IMAGE,
-                "wall_seconds": 0.1,
-                "memory_limit_enforced": True,
-                "network_used": False,
-                "cleanup_confirmed": True,
-            },
+    return {
+        "state": "completed",
+        **{name: job[name] for name in ("input_sha256", "implementation_sha256", "image")},
+        "predictions": {"ids": ids, "labels": ["neg"] * len(ids)},
+        "measurements": {
+            "runtime": "docker",
+            "image": IMAGE,
+            "wall_seconds": 0.1,
+            "memory_limit_enforced": True,
+            "network_used": False,
+            "cleanup_confirmed": True,
         },
-    )
+        **changes,
+    }
+
+
+def remote_run(engine):
+    coordinator = submit_remote(engine)
+    job = coordinator.claim("worker-a", (IMAGE,), 1024)
+    coordinator.complete("worker-a", job["run_id"], job["token"], report(job))
     return engine.runs.get_run(job["run_id"])
 
 
@@ -147,3 +151,28 @@ def test_remote_predictions_need_the_matching_worker_receipt(tmp_path, drop, mes
     assert replay_bundle(path)["assessment"]["accuracy"] == 0.5
     with pytest.raises(ValueError, match=message):
         replay_bundle(with_perfect_predictions(path, tmp_path / "changed.zip", drop=drop))
+
+
+def test_report_of_an_earlier_attempt_is_an_expected_part_of_the_archive(tmp_path, monkeypatch):
+    now = [1_800_000_000.0]
+    monkeypatch.setattr("paper2bench.repro.storage.time.time", lambda: now[0])
+    engine = Engine(tmp_path / "state")
+    coordinator = submit_remote(engine)
+    first = coordinator.claim("worker-a", (IMAGE,), 1024, lease_seconds=5)
+    now[0] += 5
+    second = coordinator.claim("worker-b", (IMAGE,), 1024)
+    late = report(
+        first,
+        state="cancelled",
+        predictions=None,
+        error="lease_lost_or_cancelled",
+        measurements={"cleanup_confirmed": False, "container_name": "paper2bench-" + "f" * 32},
+    )
+    with pytest.raises(RemoteConflict):
+        coordinator.complete("worker-a", first["run_id"], first["token"], late)
+    coordinator.complete("worker-b", second["run_id"], second["token"], report(second))
+    record = engine.result(first["run_id"])
+    assert len(record["attempt_diagnostics"]) == 1
+    assert record["attempt_diagnostics"][0]["artifact_sha256"] != record["run"]["result_hash"]
+    path = export_bundle(engine, first["run_id"], tmp_path / "run.zip")
+    assert replay_bundle(path)["scores"] == "recomputed"

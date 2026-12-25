@@ -375,11 +375,11 @@ def test_says_that_a_word_is_on_no_page(show):
 
 def test_finds_words_however_the_paper_writes_them(show):
     document = review()
-    document["paper"]["pages"].append({"page": 3, "text": "The \ufb01lter keeps a count-min\nsketch, a na\u00efve bound and pre-\ntraining for 10\u201320 hours in \u0130zmir. It\u2019s a|b.\n"})
+    document["paper"]["pages"].append({"page": 3, "text": "The \ufb01lter keeps a count-min\nsketch, a na\u00efve bound and pre-\ntraining for 10\u201320 hours in \u0130zmir. It\u2019s a|b.\nZero\u200bwidth re\u00adsult.\n"})
     page = show(document)
     box, found = page.get_by_role("searchbox", name="Find a word in the paper"), page.locator("#found")
     for words, shown in (("FILTER keeps", "\ufb01lter keeps"), ("count-min sketch", "count-min sketch"), ("naive", "na\u00efve"), ("pretraining", "pre-training"), ("pre-training", "pre-training"),
-                         ("10-20 hours", "10\u201320 hours"), ("izmir", "\u0130zmir"), ("it's", "It\u2019s"), ("a|b.", "a|b.")):
+                         ("10-20 hours", "10\u201320 hours"), ("izmir", "\u0130zmir"), ("it's", "It\u2019s"), ("a|b.", "a|b."), ("zerowidth", "Zerowidth"), ("result", "re\u00adsult")):
         box.fill(words)
         box.press("Enter")
         assert (words, found.inner_text(), " ".join(page.locator("#paper-text mark.here").inner_text().split())) == (words, "Found once, on page 3.", shown)

@@ -575,13 +575,14 @@ bdi { unicode-bidi: isolate; }
   // ---- Finding a word in the paper ---------------------------------------------------------------------------
   // One page of the paper is built at a time, so the browser's own search would miss all the others.
   const PLAIN = { '‘': "'", '’': "'", '“': '"', '”': '"', '\u00ad': '-', '‐': '-', '‑': '-', '–': '-', '—': '-', '−': '-' };
-  /** Text the way it is compared: no case, accents, ligatures, line breaks or hyphens inside a word. `at` leads back to the characters. */
+  /** Text the way it is compared: no case, accents, ligatures, line breaks, hyphens inside a word or invisible signs. `at` leads back to the characters. */
   function compared(chars) {
     const at = [], isLetter = (char) => /\p{L}/u.test(char || '');
     let text = '';
     const add = (piece, index) => { text += piece; for (let unit = 0; unit < piece.length; unit += 1) at.push(index); };
     for (let index = 0; index < chars.length; index += 1) {
-      const char = PLAIN[chars[index]] || chars[index];
+      const char = PLAIN[chars[index]] || chars[index], simple = char < '\u0080';
+      if (!simple && /\p{Cf}/u.test(char)) continue;
       if (/\s/.test(char)) { if (text && !text.endsWith(' ')) add(' ', index); continue; }
       if (char === '-') {
         let next = index + 1;
@@ -589,7 +590,7 @@ bdi { unicode-bidi: isolate; }
         const left = chars[index - 1], right = chars[next], together = next === index + 1 || chars.slice(index, next).includes('\n');
         if (together && isWord(left) && isWord(right) && (isLetter(left) || isLetter(right))) { index = next - 1; continue; }
       }
-      add(char < '\u0080' ? char.toLowerCase() : show(char).normalize('NFKD').toLowerCase().replace(/\p{M}/gu, ''), index);
+      add(simple ? char.toLowerCase() : char.normalize('NFKD').toLowerCase().replace(/[\p{M}\p{Cf}]/gu, ''), index);
     }
     return { text, at };
   }
@@ -645,7 +646,8 @@ bdi { unicode-bidi: isolate; }
   });
   /** Where the check says that the paper never mentions something, one tap shows whether that is so. */
   function confirmButton(thing) {
-    const item = thing.items[0], words = SUBJECT_IS_TEXT.has(item.code) ? inline(item.subject) : keyWords(item).draft[0], letters = Array.from(words || '');
+    const item = thing.items[0], said = SUBJECT_IS_TEXT.has(item.code) ? item.subject : keyWords(item).draft[0];
+    const words = inline(String(said || '').replace(/\p{Cf}/gu, '')), letters = Array.from(words);
     if (!letters.length || !pages.length || item.code === 'unknown_requirement') return null;
     return h('button', { type: 'button', class: 'link', click: (event) => { openPlace(sidesOf(thing), 'paper', event.currentTarget); finder.value = words; look(); } },
       `Search the paper for ${letters.length > 60 ? `${letters.slice(0, 60).join('')}…` : words}`);

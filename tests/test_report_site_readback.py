@@ -452,7 +452,7 @@ def test_only_one_explicit_https_origin_can_be_approved(origin, reason):
     with pytest.raises(readback.ArtifactError, match=reason) as refused:
         report(seen(), origin=origin)
     assert "fixture-secret" not in str(refused.value)
-    with pytest.raises(readback.ArtifactError):
+    with pytest.raises(readback.ArtifactError, match="edge origin.*" + reason):
         report(seen(), edge_origins=[origin])
 
 
@@ -599,10 +599,11 @@ def test_collector_stops_at_a_second_redirect(server):
 
 
 def drip(handler, head):
-    """Never finish: one byte at a time, each well inside a socket timeout."""
+    """Answer one byte at a time, each well inside a socket timeout, for far longer than the limit."""
     handler.wfile.write(head)
+    end = time.monotonic() + 8
     try:
-        while True:
+        while time.monotonic() < end:
             handler.wfile.write(b"a")
             handler.wfile.flush()
             time.sleep(0.02)
@@ -611,19 +612,20 @@ def drip(handler, head):
 
 
 @pytest.mark.parametrize("head", [b"HTTP/1.0 200 OK\r\nContent-Type: text/css\r\n\r\n", b"HTTP/1.1 200 OK\r\nX-Slow: "])
-def test_collector_gives_up_on_an_answer_that_never_ends(server, head):
+def test_collector_gives_up_on_an_answer_that_trickles_in(server, head):
     server.replies["/site-styles.css"] = lambda handler: drip(handler, head)
     started = time.monotonic()
     _, paths = collected(server, "site-styles.css", seconds=0.4)
-    assert time.monotonic() - started < 10
+    assert time.monotonic() - started < 6
     assert paths["site-styles.css"]["result"] == "not observed" and "timeout" in paths["site-styles.css"]["reason"]
 
 
 def test_collector_limits_bytes_and_notices_a_cut_answer(server):
     server.replies["/site-styles.css"] = lambda handler: send(handler, 200, b"a" * 5000, **{"Content-Type": "text/css"})
-    raw, paths = collected(server, "site-styles.css", max_bytes=1000)
-    size = next(item["body"]["size"] for item in json.loads(raw)["observations"] if item["url"].endswith(".css"))
-    assert 1000 < size <= 5000 and paths["site-styles.css"]["result"] == "unexpected"
+    for limit in ({"max_bytes": 1000}, {"total_bytes": 1000}):
+        raw, paths = collected(server, "site-styles.css", **limit)
+        body = json.loads(raw)["observations"][0]["body"]
+        assert (body["size"], body["complete"]) == (1001, False) and paths["site-styles.css"]["result"] == "unexpected"
     server.replies["/site-styles.css"] = lambda handler: send(
         handler, 200, b"body {", **{"Content-Type": "text/css", "Content-Length": "22"})
     _, paths = collected(server, "site-styles.css")

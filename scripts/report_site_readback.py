@@ -65,7 +65,7 @@ TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z")
 # Only what RFC 3986 allows. Browsers read a backslash, a tab or a line break in
 # an address differently from urllib, so an address that has one is not trusted.
 PLAIN_URL = re.compile(r"(?:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})+")
-# Names that can never be a public Site (RFC 2606 and 6761). Fixtures must use
+# Hosts set aside for tests and examples (RFC 2606 and 6761). Fixtures must use
 # one and real observations cannot, so the two cannot be mistaken for each other.
 RESERVED_HOST = re.compile(r"(?:.+\.)?(?:test|example|invalid|localhost|example\.(?:com|net|org))|127\.0\.0\.1")
 
@@ -112,17 +112,17 @@ def _parts(url):
     return origin, path, "?" in url or "#" in url
 
 
-def approved_origin(text, *, fixture=False):
+def approved_origin(text, *, fixture=False, what="approved origin"):
     """Admit one origin: https and public, or for fixtures a name reserved for tests."""
     try:
         origin, path, extra = _parts(text)
     except ValueError as error:
-        raise ArtifactError(f"The approved origin {error}") from None
+        raise ArtifactError(f"The {what} {error}") from None
     if path not in {"", "/"} or extra:
-        raise ArtifactError("The approved origin must be a scheme and a host only, such as https://site.example")
+        raise ArtifactError(f"The {what} must be a scheme and a host only, such as https://site.example")
     host = urlsplit(origin).hostname
     if origin.startswith("http://") and not (fixture and host == "127.0.0.1"):
-        raise ArtifactError("The approved origin must use https, not plain http")
+        raise ArtifactError(f"The {what} must use https, not plain http")
     if bool(RESERVED_HOST.fullmatch(host)) != fixture:
         raise ArtifactError("Fixtures must use a host reserved for tests, such as site.example or 127.0.0.1" if fixture
                             else "This host is reserved for tests, so its answers cannot be real observations")
@@ -497,7 +497,7 @@ def classify(seen, release, origin, edge_origins=()):
 def build_report(release, origin, raw_observations, edge_origins=()):
     """Classify every expected file. Refused input raises ArtifactError and gives no report."""
     fixture, origin, observations = load_observations(raw_observations, origin, release)
-    edge_origins = {approved_origin(text, fixture=fixture) for text in edge_origins}
+    edge_origins = {approved_origin(text, fixture=fixture, what="edge origin") for text in edge_origins}
     attempts = {name: [] for name in release.files}
     for seen in sorted(observations, key=lambda seen: seen["time"], reverse=True):
         body = seen["body"] or {}
@@ -620,7 +620,7 @@ def _request(origin, path, method, seconds, max_bytes):
         connection.request(method, path, headers={"User-Agent": CLIENT, "Accept-Encoding": "identity"})
         with connection.getresponse() as answer:
             try:
-                while complete and (chunk := answer.read1(65536)):
+                while complete and (chunk := answer.read1(min(65536, max_bytes + 1 - len(body)))):
                     body += chunk
                     complete = len(body) <= max_bytes
             except http.client.IncompleteRead:

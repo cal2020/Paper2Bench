@@ -69,6 +69,21 @@ def test_a_second_sentence_of_the_question_is_kept(model):
     assert polish_research_question({"node": SPOILER, "children": [LEAF]}) == question
 
 
+@pytest.mark.parametrize("question", [
+    "Improved sampling: does it raise recall?", "The revised rules for bidding: do they raise revenue?",
+    "Polished steel under load: when does it crack?", "Hereditary traits: how often do they skip a generation?"])
+def test_the_subject_before_a_colon_is_kept(model, question):
+    model(question)
+    assert polish_research_question({"node": SPOILER, "children": [LEAF]}) == question
+
+
+@pytest.mark.parametrize("preamble", ["Improved version: ", "The revised research question: ", "Polished RQ1: ", "Rewritten: ", "Certainly! Here's a neutral version: ",
+                                      "Here you go: ", "Sure, the rewritten question is: "])
+def test_the_words_a_model_puts_before_a_question_are_dropped(model, preamble):
+    model(preamble + NEUTRAL)
+    assert polish_research_question({"node": SPOILER, "children": [LEAF]}) == NEUTRAL
+
+
 def test_quotation_marks_that_belong_to_the_question_are_kept(model):
     question = '"Sycophancy" means agreeing with the user: how often does it happen across tasks?'
     model(question)

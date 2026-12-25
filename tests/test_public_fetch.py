@@ -153,18 +153,33 @@ def test_a_pdf_cut_off_without_a_declared_length_is_not_saved(monkeypatch, tmp_p
 
 def test_a_dead_address_leaves_time_for_the_next_one(monkeypatch):
     """Broken IPv6 is common: the first address never answers and the second works."""
-    with contextlib.ExitStack() as cleanup, website(monkeypatch, lambda line, connection: connection.sendall(reply("200 OK", body=b"ok"))):
-        full = cleanup.enter_context(socket.create_server(("127.0.0.1", 0), backlog=0))
-        for _ in range(4):  # Fill the queue, so the next connection waits.
-            waiting = cleanup.enter_context(socket.socket())
-            waiting.setblocking(False)
-            waiting.connect_ex(full.getsockname())
+    dead, connect = ("192.0.2.1", 80), socket.socket.connect
+
+    def connect_or_wait(self, address):
+        if address != dead:
+            return connect(self, address)
+        time.sleep(self.gettimeout())
+        raise TimeoutError("timed out")
+    monkeypatch.setattr(socket.socket, "connect", connect_or_wait)
+    with website(monkeypatch, lambda line, connection: connection.sendall(reply("200 OK", body=b"ok"))):
         working = network._destination
 
         def destination(url, timeout_seconds=10):
             parsed, hostname, port, approved = working(url, timeout_seconds)
-            return parsed, hostname, port, [(socket.AF_INET, socket.SOCK_STREAM, 6, full.getsockname()), *approved]
+            return parsed, hostname, port, [(socket.AF_INET, socket.SOCK_STREAM, 6, dead), *approved]
         monkeypatch.setattr(network, "_destination", destination)
         started = time.monotonic()
         assert network.safe_fetch("http://public.example/", timeout_seconds=2).body == b"ok"
         assert time.monotonic() - started < 2
+
+
+def test_the_second_request_of_a_link_check_gets_only_the_time_that_is_left(monkeypatch):
+    limits = []
+
+    def fetch(url, *, timeout_seconds, **options):
+        limits.append(timeout_seconds)
+        time.sleep(0.05)
+        return network.FetchResult(url, 405 if len(limits) == 1 else 200, {}, b"")
+    monkeypatch.setattr(network, "safe_fetch", fetch)
+    assert network.url_reachable("https://data.example", timeout=5) is True
+    assert limits[0] == 5 and 4 < limits[1] <= 4.95

@@ -66,9 +66,12 @@ def _slugify(name: str) -> str:
 
 
 def _dates_as_text(value):
-    """YAML reads a bare 2024-05-01 as a date, which the JSON records of a run cannot hold."""
+    """YAML reads a bare 2024-05-01 as a date, which the JSON records of a run cannot hold.
+
+    A bare 5 as the name of a field is a number, which they cannot sort among other names.
+    """
     if isinstance(value, dict):
-        return {key: _dates_as_text(item) for key, item in value.items()}
+        return {str(key): _dates_as_text(item) for key, item in value.items()}
     if isinstance(value, list):
         return [_dates_as_text(item) for item in value]
     return value.isoformat() if isinstance(value, datetime.date) else value
@@ -237,7 +240,7 @@ def _run(
             render=render, options=grounding, model=model, api_key=api_key, stage=stage)
         if grounded["draft"].config_text != yaml_content:
             yaml_content = grounded["draft"].config_text
-            config = yaml.safe_load(yaml_content)
+            config = _dates_as_text(yaml.safe_load(yaml_content))
             config_path.write_text(yaml_content, encoding="utf-8")
             instruction = render(config)
             instruction_path.write_text(instruction, encoding="utf-8")
@@ -446,8 +449,8 @@ def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, a
     from .generation import GenerationCheckpoint, pipeline_identity, task_output_lock, read_verification_data
     from .bundles import digest, _read_regular_file
     from .runtime_config import load_runtime_config
-    journal = RunJournal(model_runs_dir)
-    run_record = journal.get(run_id)
+    # Reading only: opening a mistyped folder for writing would make a journal there.
+    run_record = RunJournal(model_runs_dir, read_only=True).get(run_id)
     plan = run_record["spec"].get("generation")
     if run_record["spec"].get("kind") != "authoring" or not isinstance(plan, dict):
         raise JournalError("Run has no generation checkpoint")
@@ -468,6 +471,7 @@ def resume_generation(run_id, *, model_runs_dir="./runs", runtime_config=None, a
     with task_output_lock(Path(plan["output_dir"]) / "tasks" / plan["task_id"]):
         # The output lock also covers live controllers between model calls. A
         # settled budget alone cannot distinguish that interval from a crash.
+        journal = RunJournal(model_runs_dir)
         run_record = journal.get(run_id)
         if run_record["state"] in {"cancelled", "cancellation_requested"}:
             raise JournalError("Cancelled authoring cannot resume")

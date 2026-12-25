@@ -234,6 +234,11 @@ The two workflows are independent — you can use either on its own.
 | `specextract` | Extract 7-component paper specification |
 | `generate` | Generate benchmark variant instances from a paper spec |
 
+`paper2bench --help` lists the other commands, and `paper2bench COMMAND --help` the options of one.
+
+Exit codes: 0 success, 1 the check found problems, 2 wrong use or bad input. Set `PAPER2BENCH_TRACEBACK=1` for the
+full traceback.
+
 ---
 
 ## Usage guide
@@ -254,6 +259,7 @@ Useful `run` flags:
 | Flag | Effect |
 |------|--------|
 | `--pdf PATH` | Use a local PDF instead of searching arXiv |
+| `--query TEXT` | Title and authors to search for, or an arXiv ID or address such as `2309.12288` |
 | `--paper-type TYPE` | Skip auto-classification and force `llm_evaluation` / `novel_architecture` / `empirical_study` |
 | `--skip-hf-validation` | Skip the HuggingFace-Hub existence check on dataset loaders |
 | `--split-rqs` | Emit a separate benchmark task per research question in the parsed tree (`--research-question` becomes optional) |
@@ -269,7 +275,7 @@ Useful `run` flags:
 Run any stage on its own — each writes a self-contained artifact.
 
 ```bash
-# 1. Download from arXiv
+# 1. Download from arXiv. A title followed by an author works best; an arXiv ID or address names one exact paper.
 paper2bench download "Paper title and authors" --task-id my_task -o ./papers/
 
 # 2. Parse into problem tree
@@ -319,7 +325,8 @@ Every paper is auto-classified into one of three archetypes; the type drives bot
 All three schemas also include:
 
 - **`references`** — author-year citations get their own field so they aren't mis-extracted as fake synthetic datasets.
-- **HuggingFace loader validation** — any `source: huggingface` loader is checked against the Hub; missing repos are demoted to `source: unknown` (bypass with `--skip-hf-validation`).
+- **HuggingFace loader validation** — any `source: huggingface` loader is checked against the Hub; missing repos are demoted to `source: unknown`. A loader the Hub did not confirm is labelled `[loader not checked]` in
+  the instruction. With `--skip-hf-validation` nothing is looked up, and nothing is labelled.
 
 ### Checking a draft against its paper
 

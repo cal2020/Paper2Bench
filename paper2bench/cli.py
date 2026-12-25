@@ -378,6 +378,7 @@ def _run_pipeline_for_rq(
     )
     instruction_gt = build_instruction_gt(instruction, supplement)
     gt_path = tasks_dir / "instruction_gt.txt"
+    (tasks_dir / "verify_results.json").unlink(missing_ok=True)  # It is about the draft replaced here.
     gt_path.write_text(instruction_gt, encoding="utf-8")
     print(f"instruction_gt.txt saved to {gt_path}")
 
@@ -534,7 +535,7 @@ def _run_steps(args):
         sys.exit("--research-question is required unless --split-rqs is used.")
 
     if args.split_rqs:
-        rqs = extract_rqs_from_tree(tree)
+        rqs = extract_rqs_from_tree(tree, polish_model=args.model)
         if not rqs:
             print("paper2bench run: no research question was found in the paper; give one with --research-question instead of --split-rqs",
                   file=sys.stderr)
@@ -681,7 +682,7 @@ def _explain(error, args):
         text = f"{paper} holds no text; a scanned paper needs text recognition (OCR) first"
     elif isinstance(error, ExecutionUnavailable):
         text += "; start Docker, then check with: paper2bench doctor --execution"
-    elif isinstance(error, ProviderError) and error.code in {"unavailable_model", "authentication"}:
+    elif isinstance(error, ProviderError) and error.code in {"unavailable_model", "authentication"} and not error.not_sent:
         names = [getattr(args, name) for name in ("model", "agent_model", "eval_model") if getattr(args, name, None)]
         used = "the models in the runtime profile" if args.runtime_config or os.environ.get("PAPER2BENCH_RUNTIME_CONFIG") else ", ".join(dict.fromkeys(names))
         text += f"; check the {'model name' if error.code == 'unavailable_model' else 'API key'} for {used}"
@@ -689,8 +690,9 @@ def _explain(error, args):
         frame = traceback.extract_tb(error.__traceback__)[-1]
         text = (f"unexpected {type(error).__name__} in {Path(frame.filename).name} line {frame.lineno}: {error}. "
                 "Set PAPER2BENCH_TRACEBACK=1 and run it again for the details")
-    if not isinstance(error, yaml.YAMLError) and where(error.__cause__) and where(error.__cause__) not in text:
-        text += where(error.__cause__)
+    place = where(error.__cause__, text)
+    if not isinstance(error, yaml.YAMLError) and place not in text:
+        text += place
     return _one_line(text)
 
 
@@ -701,7 +703,7 @@ def _left_behind(args, started):
     try:
         if not (Path(root) / "runs.sqlite3").is_file():
             return ""
-        journal = RunJournal(root)
+        journal = RunJournal(root, read_only=True)
         new = [run["id"] for run in journal.summaries() if run["parent_run"] is None and run["created"] >= started]
         if not new and args.command != "resume":
             return ""
@@ -732,7 +734,7 @@ def build_parser():
 
     # --- download ---
     dl = subparsers.add_parser("download", help="Search arXiv and download a paper PDF")
-    dl.add_argument("query", help="Search query (title and/or authors)")
+    dl.add_argument("query", help="Paper title and/or author names, or an arXiv ID or address")
     dl.add_argument("--task-id", required=True, help="Task ID for naming the PDF")
     dl.add_argument("-o", "--output-dir", default="./papers", help="Output directory")
     dl.add_argument("--auto", action="store_true", help="Auto-select first result")
@@ -837,7 +839,7 @@ def build_parser():
     rp.add_argument("--task-id", required=True)
     paper = rp.add_mutually_exclusive_group(required=True)
     paper.add_argument("--pdf", default=None, help="Path to a local PDF (skips download)")
-    paper.add_argument("--query", default=None, help="arXiv search query (downloads PDF)")
+    paper.add_argument("--query", default=None, help="Paper title and/or author names, or an arXiv ID or address (downloads the PDF)")
     rp.add_argument("--research-question", default=None,
                      help="Research question (required unless --split-rqs is used)")
     rp.add_argument("--output-dir", default="./output", help="Base output directory")

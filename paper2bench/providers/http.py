@@ -7,6 +7,7 @@ import math
 import queue
 import re
 import socket
+import ssl
 import threading
 import time
 from urllib import error, request
@@ -275,8 +276,9 @@ def _perform_post(ref: ModelRef, url: str, payload: dict, headers: dict, state: 
         raise ProviderError("timeout", "provider request timed out; completion and billing may be unknown", outcome_unknown=True) from None
     except error.URLError as exc:
         if not state.connected:
-            raise ProviderError("unavailable_model", f"could not connect to {ref.endpoint}; nothing was sent. Check that "
-                                "the model server is running and that its address is right", not_sent=True) from None
+            advice = ("Python does not accept the certificate of that server" if isinstance(exc.reason, ssl.SSLCertVerificationError)
+                      else "Check that the model server is running and that its address is right")
+            raise ProviderError("unavailable_model", f"could not connect to {ref.endpoint}; nothing was sent. {advice}", not_sent=True) from None
         timeout = isinstance(exc.reason, (TimeoutError, socket.timeout))
         raise ProviderError("timeout" if timeout else "transport", "provider connection failed; completion and billing may be unknown", outcome_unknown=True) from None
     except OSError:
@@ -430,6 +432,10 @@ class TextHTTPAdapter:
             raise ProviderError("malformed_response", "provider returned an unsupported or missing completion reason")
         if not isinstance(content, str):
             raise ProviderError("malformed_response", "provider output is not text")
+        try:
+            content.encode("utf-8")
+        except UnicodeEncodeError:  # An emoji cut in two, which no file or record can hold.
+            raise ProviderError("malformed_response", "provider output contains half of a surrogate pair") from None
         return ChatResponse(content=content, input_tokens=input_tokens or 0, output_tokens=output_tokens or 0,
                             total_tokens=(input_tokens or 0) + (output_tokens or 0), provider=self.provider,
                             model=ref.model, usage_complete=input_tokens is not None and output_tokens is not None,

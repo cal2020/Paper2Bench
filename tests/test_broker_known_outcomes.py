@@ -106,6 +106,18 @@ def test_reply_that_was_received_but_is_not_usable_is_a_known_outcome(tmp_path, 
     assert answers(workspace)[0]["error_code"] == "broker_output_token_limit"
 
 
+def test_reply_with_half_of_a_character_pair_does_not_end_the_broker(tmp_path):
+    workspace = tmp_path / "workspace"
+    batch(workspace)
+    with subject_server(content="cut \ud83d here") as (url, calls), active(tmp_path, config(url)):
+        report = broker(tmp_path).process(workspace)
+        [answer] = answers(workspace)
+        again = broker(tmp_path).process(workspace)
+    # The broker leaves every reply that it cannot read to a person, and never pays for it twice.
+    assert (answer["status"], answer["error_code"]) == ("reconciliation_required", "malformed_response")
+    assert report["unknown_outcomes"] == again["unknown_outcomes"] == 1 and len(calls) == 1
+
+
 @pytest.mark.parametrize("code", ["context_overflow", "truncated"])
 def test_verification_run_goes_on_after_a_refused_or_cut_request(tmp_path, monkeypatch, code):
     from paper2bench import verify

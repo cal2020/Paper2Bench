@@ -68,7 +68,8 @@ def test_a_plan_inside_one_fence_is_saved_without_it(model, reply):
 
 @pytest.mark.parametrize("reply, answer", [
     ('"Models agree with users."', "Models agree with users."), ('Models show "sycophancy"', 'Models show "sycophancy"'),
-    ('"Sycophancy" grows with size.', '"Sycophancy" grows with size.')])
+    ('"Sycophancy" grows with size.', '"Sycophancy" grows with size.'),
+    ('"Wider" layers beat "deeper"', '"Wider" layers beat "deeper"')])
 def test_only_quotation_marks_around_the_whole_answer_are_removed(model, reply, answer):
     model(reply)
     assert conclusion_polisher.polish_conclusion("Do they?", "A long conclusion.") == answer

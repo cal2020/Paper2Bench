@@ -531,6 +531,16 @@ def test_config_repair_rerenders_the_public_instruction(authoring):
     assert "0.052" not in result.instruction_gt_path.read_text()
 
 
+def test_a_bare_date_or_number_name_in_a_repaired_configuration_does_not_end_the_run(authoring, monkeypatch):
+    real = grounded_authoring.ground_draft
+
+    def repaired(index, extraction, draft, **options):
+        return {**real(index, extraction, draft, **options), "draft": Draft(draft.config_text + "released: 2024-05-01\nsplits: {5: a, b: 6}\n", draft.plan)}
+    monkeypatch.setattr(grounded_authoring, "ground_draft", repaired)
+    result = authoring(Script(FAITHFUL))
+    assert result.config["released"] == "2024-05-01" and result.config["splits"] == {"5": "a", "b": 6}
+
+
 def test_paper_results_are_withheld_from_the_drafting_prompt(authoring):
     script = Script(FAITHFUL)
     authoring(script)

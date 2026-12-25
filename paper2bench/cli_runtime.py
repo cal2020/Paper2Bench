@@ -5,7 +5,6 @@ import argparse
 import json
 import os
 import re
-import sqlite3
 import sys
 from contextlib import contextmanager, nullcontext, redirect_stdout
 from pathlib import Path
@@ -99,8 +98,10 @@ def named_fields(option, path, text):
     return data
 
 
-def where(error):
-    """The line, column and reason of a YAML or JSON mistake, as text to add to a message."""
+def where(error, said=""):
+    """The line, column and reason of a YAML or JSON mistake, as text to add to a message, unless ``said`` has them."""
+    if error is not None and str(error) and str(error) in said:
+        return ""
     mark = getattr(error, "problem_mark", None)
     if mark is not None:
         return f" (line {mark.line + 1}, column {mark.column + 1}: {error.problem})"
@@ -119,7 +120,7 @@ def naming(option, path):
     except ValueError as error:
         if str(path) in str(error):
             raise
-        raise ValueError(f"{option} {path}: {error}{where(error.__cause__)}") from error
+        raise ValueError(f"{option} {path}: {error}{where(error.__cause__, str(error))}") from error
     except (AttributeError, KeyError, TypeError) as error:
         raise ValueError(f"{option} {path} has a field in the wrong form: {error}") from error
 
@@ -212,16 +213,16 @@ def progress_on_stderr():
 
 
 def _journal(args):
-    """Open a journal that exists. Opening one at a mistyped path would create it."""
+    """Open the journal that holds this run, for reading only. Opening one at a mistyped path would create it."""
     path = Path(args.runs_dir) / "runs.sqlite3"
     if not path.is_file():
         raise ValueError(f"--runs-dir {args.runs_dir} holds no recorded runs; give the folder that the run was started with")
+    journal = RunJournal(args.runs_dir, read_only=True)
     try:
-        journal = RunJournal(args.runs_dir)
         journal.get(args.run)
-    except sqlite3.DatabaseError as error:
-        raise ValueError(f"{path} cannot be used as a run journal: {error}") from error
     except JournalError as error:
+        if str(error) != "Unknown run ID":
+            raise ValueError(f"{path} cannot be used as a run journal: {error.__cause__ or error}") from error
         raise ValueError(f"--run {args.run} is not in {args.runs_dir}; check the ID and --runs-dir") from error
     return journal
 
@@ -298,7 +299,8 @@ def status(args):
 
 
 def cancel(args):
-    state = _journal(args).request_cancel(args.run)
+    _journal(args)
+    state = RunJournal(args.runs_dir).request_cancel(args.run)
     _print({"run_id": args.run, "state": state,
             "note": "Active controller confirms termination; a stopped controller requires reconciliation"})
 
@@ -405,6 +407,15 @@ def check_draft(args):
     paper = args.pdf or args.index or saved / "evidence_index.json"
     with naming("--pdf" if args.pdf else "--index", paper):
         index = index_pdf(paper) if args.pdf else load_index(paper)
+    manifest = task / "task_manifest.json"
+    if not (args.pdf or args.index) and manifest.exists():
+        # A later draft without --ground replaces the draft but not the evidence of the earlier one.
+        with naming("the draft's", manifest):
+            named = read_json(manifest)
+        named = named.get("source") if isinstance(named, dict) else None
+        named = named.get("paper_sha256") if isinstance(named, dict) else None
+        if named is not None and named != index["source"]["sha256"]:
+            raise ValueError("The saved evidence is from another paper; give --pdf" + ("" if args.requirements else " and --requirements (see evidence-extract)"))
     source = args.requirements or saved / "requirements.json"
     with naming("--requirements", source):
         extraction = reviewed_requirements(source)

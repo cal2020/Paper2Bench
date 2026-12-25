@@ -1,7 +1,9 @@
 """Calling a model by name alone, and answers that are not what they seem."""
 import contextlib
+import http.client
 import json
 import socket
+import ssl
 import struct
 import threading
 import time
@@ -168,16 +170,15 @@ def test_a_connection_lost_after_sending_still_counts_as_possibly_billed():
 def test_a_server_that_never_accepts_does_not_use_up_a_long_limit(monkeypatch):
     from paper2bench.providers import http
     monkeypatch.setattr(http, "_CONNECT_SECONDS", 0.3)
-    with contextlib.ExitStack() as cleanup:
-        full = cleanup.enter_context(socket.create_server(("127.0.0.1", 0), backlog=0))
-        for _ in range(4):  # Fill the queue, so the next connection waits.
-            waiting = cleanup.enter_context(socket.socket())
-            waiting.setblocking(False)
-            waiting.connect_ex(full.getsockname())
-        started = time.monotonic()
-        with runtime_scope(_budgeted(f"http://127.0.0.1:{full.getsockname()[1]}", timeout_seconds=30)), pytest.raises(ProviderError) as caught:
-            chat("ignored", QUESTION, max_tokens=10)
-        assert time.monotonic() - started < 5
+
+    def wait(self, address):
+        time.sleep(self.gettimeout())
+        raise TimeoutError("timed out")
+    monkeypatch.setattr(socket.socket, "connect", wait)
+    started = time.monotonic()
+    with runtime_scope(_budgeted("http://127.0.0.1:9", timeout_seconds=30)), pytest.raises(ProviderError) as caught:
+        chat("ignored", QUESTION, max_tokens=10)
+    assert time.monotonic() - started < 5
     assert caught.value.code == "unavailable_model" and not caught.value.outcome_unknown
 
 
@@ -196,3 +197,48 @@ def test_a_request_cut_off_while_being_sent_is_not_called_unsent():
         thread.join(timeout=2)
     assert caught.value.code == "transport"
     assert caught.value.outcome_unknown and not caught.value.not_sent
+
+
+@pytest.mark.parametrize("provider,reply", [
+    ("openai", lambda text: {**OPENAI, "choices": [{"message": {"content": text}, "finish_reason": "stop"}]}),
+    ("ollama", lambda text: {**OLLAMA, "message": {"content": text}}),
+    ("anthropic", lambda text: {"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"})])
+def test_half_of_a_character_pair_is_a_malformed_reply(provider, reply):
+    """A server may escape an emoji that was cut in two. No file and no record can hold that half."""
+    with model_server(lambda body: (200, {}, reply("cut \ud83d here"))) as (endpoint, _):
+        with pytest.raises(ProviderError) as caught:
+            ask(provider, endpoint)
+    assert caught.value.code == "malformed_response" and not caught.value.outcome_unknown
+    with model_server(lambda body: (200, {}, reply("whole \U0001f920 pair"))) as (endpoint, _):
+        assert ask(provider, endpoint).content == "whole \U0001f920 pair"
+
+
+def test_reaching_a_hosted_server_has_its_own_limit():
+    """The limit for a local server is tested above. A hosted one is reached through http.client itself."""
+    from paper2bench.providers import http
+    limits = []
+
+    class Connection:
+        sock = None
+
+        def __init__(self, host, timeout=None):
+            self.timeout = timeout
+
+        def connect(self):
+            limits.append(self.timeout)
+
+        def send(self, data):
+            pass
+    state = http._DeadlineState(time.monotonic() + 600)
+    state.connection_factory(Connection)("api.example", timeout=600).connect()
+    assert 0 < limits[0] <= http._CONNECT_SECONDS < 600 and state.connected
+
+
+def test_a_refused_certificate_is_not_called_a_stopped_server(monkeypatch):
+    def refuse(self):
+        raise ssl.SSLCertVerificationError(1, "certificate verify failed")
+    monkeypatch.setattr(http.client.HTTPSConnection, "connect", refuse)
+    with pytest.raises(ProviderError) as caught:
+        chat("gpt-4o", QUESTION, api_key="test-key")
+    assert "certificate" in str(caught.value) and "nothing was sent" in str(caught.value) and "is running" not in str(caught.value)
+    assert caught.value.not_sent and not caught.value.outcome_unknown

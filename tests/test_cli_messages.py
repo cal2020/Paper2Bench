@@ -2,11 +2,14 @@
 
 No test here calls a model, Docker or a network service: each paid step is replaced by a recorder.
 """
+import contextlib
 import json
 import os
 import re
 import shlex
 import signal
+import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -17,6 +20,7 @@ import pytest
 from paper2bench import __version__, api, cli  # api first: it binds the steps that the tests replace.
 from paper2bench.bundles import atomic_json
 from paper2bench.evidence import index_text
+from paper2bench.instruction_generator import render_instruction
 from paper2bench.journal import RunJournal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +124,15 @@ def test_commands_named_in_prose_exist():
             assert set(re.findall(r"(?<!\S)--[a-z-]+", rest)) <= known, f"{path.relative_to(ROOT)}: paper2bench {name}{rest}"
 
 
+def test_the_readme_uses_the_words_of_the_program(run):
+    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    [codes] = re.findall(r"Exit codes: .*", run("--help")[1])
+    assert codes in readme and "`PAPER2BENCH_TRACEBACK=1`" in readme
+    task = {"research_question": "Q", "datasets": [{"name": "D", "loader": "load()", "loader_checked": False}]}
+    [label] = re.findall(r"(?m)^- D: D  (\[.*\])$", render_instruction(task))
+    assert f"labelled `{label}`" in readme
+
+
 # -- help and version ------------------------------------------------------------------------
 
 def test_help_groups_every_command_once(run):
@@ -133,6 +146,12 @@ def test_help_groups_every_command_once(run):
 def test_a_command_without_a_group_is_still_listed(monkeypatch, run):
     monkeypatch.setattr(cli, "_GROUPS", cli._GROUPS[:-1])
     assert re.search(r"(?m)^Other:\n(?:  .*\n)*  status ", run("--help")[1])
+
+
+@pytest.mark.parametrize("command", ["download", "run"])
+def test_the_help_says_that_an_arxiv_id_or_address_will_do(run, command):
+    assert "an arXiv ID or address" in " ".join(run(command, "--help")[1].split())
+    assert "arXiv ID or address" in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_version_and_module_entry_point():
@@ -173,7 +192,7 @@ def test_a_mistyped_command_suggests_the_right_one(run):
     ("run --task-id t --pdf paper.pdf --research-question q --max-repairs 1", "--max-repairs is only used together with --ground"),
     ("validate --task nope.json", "nope.json does not exist"),
     ("validate --task folder", "folder has no task_manifest.json"),
-    ("validate --task broken.json", "broken.json: Invalid bounded JSON input (line 1, column 7"),
+    ("validate --task broken.json", "broken.json: Invalid bounded JSON input: Expecting value: line 1 column 7"),
     (f"export --task {KNAPSACK} --audience candidate --output folder", "folder already exists"),
     ("execute --task nope.json", "nope.json does not exist"),
     ("index --pdf notes.pdf -o o.json", "notes.pdf is not a PDF"),
@@ -200,7 +219,7 @@ def test_a_mistake_is_one_line_with_exit_code_2_and_leaves_nothing_behind(place,
     before = sorted(place.rglob("*"))
     code, out, err = run(*shlex.split(arguments))
     assert code == 2 and not out and err.count("\n") == 1 and err.startswith("paper2bench ")
-    assert said in err and "Error" not in err
+    assert said in err and "Error" not in err and err.count("Expecting value") <= 1  # The place of a mistake is given once.
     assert sorted(place.rglob("*")) == before and not paid
 
 
@@ -232,7 +251,30 @@ def test_a_field_in_the_wrong_form_names_its_file(place, run):
     assert run(*base)[0] == 1  # Not known to be complete, so the check stays inconclusive.
     (place / "runtime.yaml").write_text("models: {m: {provider: [ollama], model: x}}\nroles: {author: m}\n")
     code, _, err = run("doctor", "--runtime-config", "runtime.yaml")
-    assert code == 2 and "--runtime-config runtime.yaml has a field in the wrong form" in err
+    assert code == 2 and "--runtime-config runtime.yaml: provider must be openai" in err
+
+
+def test_a_draft_is_not_judged_by_the_evidence_of_another_paper(place, run):
+    index = index_text(PAPER)
+    citation = {"span_id": index["spans"][0]["id"], "quote": "10 epochs"}
+    requirement = {"id": "r1", "kind": "hyperparameter", "text": "Train for 10 epochs", "status": "stated", "critical": True, "reason": "", "evidence": [citation]}
+    (place / "draft/grounding").mkdir(parents=True)
+    for name, text in (("task_config.yaml", "research_question: Q\n"), ("instruction.txt", "Do it.\n"), ("instruction_gt.txt", "Do it.\n\n---\n\nTrain for 10 epochs.\n")):
+        (place / "draft" / name).write_text(text)
+    atomic_json(place / "draft/grounding/evidence_index.json", index)
+    atomic_json(place / "draft/grounding/requirements.json", {"requirements": [requirement], "status": "complete"})
+    atomic_json(place / "index.json", index)
+    base = ["check-draft", "--task", "draft", "-o", "o.json"]
+    # The manifest of an older or a hand-made draft may be missing, or may not name its paper.
+    for manifest in (None, {}, {"source": {}}, {"source": None}, {"source": {"paper_sha256": index["source"]["sha256"]}}):
+        if manifest is not None:
+            atomic_json(place / "draft/task_manifest.json", manifest)
+        assert "evidence is from another paper" not in run(*base)[2] and (place / "o.json").exists()
+        (place / "o.json").unlink()
+    atomic_json(place / "draft/task_manifest.json", {"source": {"paper_sha256": "b" * 64}})
+    code, _, err = run(*base)
+    assert code == 2 and "The saved evidence is from another paper; give --pdf" in err and not (place / "o.json").exists()
+    assert "another paper" not in run(*base, "--index", "index.json")[2]  # Named by the person, so their choice.
 
 
 def test_a_pdf_that_cannot_be_read_says_why(place, run, monkeypatch):
@@ -248,6 +290,17 @@ def test_a_pdf_that_cannot_be_read_says_why(place, run, monkeypatch):
         for arguments in ("parse paper.pdf", "classify --pdf paper.pdf", "run --task-id t --pdf paper.pdf --research-question q"):
             code, _, err = run(*shlex.split(arguments))
             assert code == 2 and said in err.splitlines()[-1] and "sources" not in err.splitlines()[-1]
+
+
+def test_a_stopped_model_server_is_not_a_wrong_model_name(place, run, monkeypatch):
+    with contextlib.closing(socket.create_server(("127.0.0.1", 0))) as closed:
+        address = f"http://127.0.0.1:{closed.getsockname()[1]}"
+    (place / "runtime.yaml").write_text(json.dumps({
+        "models": {"m": {"provider": "ollama", "model": "m", "endpoint": address}}, "roles": {"author": "m"},
+        "budgets": {"authoring": {"requests": 5, "input_tokens": 100000, "output_tokens": 100000}}}))
+    monkeypatch.setattr("paper2bench.tree_parser.extract_text_from_pdf", lambda path: "text")
+    code, _, err = run("parse", "paper.pdf", "--runtime-config", "runtime.yaml")
+    assert code == 2 and f"could not connect to {address}" in err and "nothing was sent" in err and "model name" not in err
 
 
 def test_no_variant_replaces_another(place, run, monkeypatch):
@@ -386,7 +439,8 @@ def test_a_draft_that_fails_its_check_exits_1_like_check_draft(run, drafted, mon
 def test_split_runs_report_missing_and_unscored_tasks(place, run, paid, monkeypatch):
     from paper2bench import tree_parser
     questions = [{"index": number, "rq_text": f"Question {number}", "subtree": {}} for number in (1, 2)]
-    monkeypatch.setattr(tree_parser, "extract_rqs_from_tree", lambda tree: questions)
+    reviewed_by = []
+    monkeypatch.setattr(tree_parser, "extract_rqs_from_tree", lambda tree, **options: reviewed_by.append(options) or questions)
     drafts = {"t_rq1": {"task_id": "t_rq1", "instruction_gt": "a", "verify": {"pass": False, "eval_mode": "claim_f1", "f1": None}}, "t_rq2": None}
     monkeypatch.setattr(cli, "_run_pipeline_for_rq", lambda pdf, task_id, *args, **options: drafts[task_id])
     base = ["run", "--task-id", "t", "--pdf", "paper.pdf", "--split-rqs"]
@@ -396,7 +450,16 @@ def test_split_runs_report_missing_and_unscored_tasks(place, run, paid, monkeypa
     assert run(*base)[0] == 1
     for name in drafts:
         drafts[name] = {"task_id": name, "instruction_gt": "a", "verify": None}
-    assert run(*base)[0] == 0
+    assert run(*base, "--model", "gpt-4o-mini")[0] == 0
+    assert [options["polish_model"] for options in reviewed_by] == ["gpt-4o", "gpt-4o", "gpt-4o-mini"]
+
+
+def test_a_split_run_does_not_keep_the_verdict_of_an_older_draft(place, run, paid, monkeypatch):
+    monkeypatch.setattr("paper2bench.tree_parser.extract_rqs_from_tree", lambda tree, **options: [{"index": 0, "rq_text": "Question", "subtree": {}}])
+    base = ["run", "--task-id", "t", "--pdf", "paper.pdf", "--split-rqs", "--paper-type", "empirical_study"]
+    assert run(*base, "--verify")[0] == 0
+    [verdict] = (place / "output").rglob("verify_results.json")
+    assert run(*base)[0] == 0 and (verdict.parent / "instruction_gt.txt").exists() and not verdict.exists()
 
 
 def test_verify_shows_its_verdict(place, run, paid, monkeypatch):
@@ -425,7 +488,45 @@ def test_a_run_is_looked_up_without_changing_the_folder(place, run):
     (place / "bad").mkdir()
     (place / "bad/runs.sqlite3").write_text("not a database " * 100)
     code, _, err = run("status", "--run", run_id, "--runs-dir", "bad")
-    assert code == 2 and "bad/runs.sqlite3 cannot be used as a run journal" in err
+    assert code == 2 and "bad/runs.sqlite3 cannot be used as a run journal: file is not a database" in err
+
+
+@pytest.mark.parametrize("command", ["status", "cancel"])
+def test_looking_a_run_up_writes_nothing(place, run, command):
+    run_id = RunJournal("runs").create({"kind": "execution"})
+    code, _, err = run(command, "--run", run_id, "--runs-dir", "rnus")
+    assert code == 2 and "rnus holds no recorded runs" in err and not (place / "rnus").exists()
+    # A database of another program at that name must stay as it is, not become a journal.
+    (place / "other").mkdir()
+    with contextlib.closing(sqlite3.connect(place / "other/runs.sqlite3")) as other:
+        other.execute("CREATE TABLE notes (text)")
+        other.commit()
+    before = (place / "other/runs.sqlite3").read_bytes()
+    code, _, err = run(command, "--run", run_id, "--runs-dir", "other")
+    assert code == 2 and "cannot be used as a run journal" in err
+    assert (place / "other/runs.sqlite3").read_bytes() == before and [item.name for item in (place / "other").iterdir()] == ["runs.sqlite3"]
+
+
+def test_a_failed_command_leaves_another_programs_database_alone(place, run):
+    (place / "runs").mkdir()
+    with contextlib.closing(sqlite3.connect(place / "runs/runs.sqlite3")) as other:
+        other.execute("CREATE TABLE notes (text)")
+        other.commit()
+    before = (place / "runs/runs.sqlite3").read_bytes()
+    assert run("parse", "missing.pdf")[0] == 2
+    assert (place / "runs/runs.sqlite3").read_bytes() == before
+
+
+def test_status_opens_the_journal_for_reading_only(place, run, monkeypatch):
+    run_id = RunJournal("runs").create({"kind": "execution"})
+    monkeypatch.setattr(RunJournal, "_transaction", lambda self: pytest.fail("status changes the journal"))
+    assert json.loads(run("status", "--run", run_id)[1])["id"] == run_id
+
+
+def test_cancel_still_records_the_request(place, run):
+    run_id = RunJournal("runs").create({"kind": "execution"})
+    code, out, _ = run("cancel", "--run", run_id)
+    assert code == 0 and json.loads(out)["state"] == RunJournal("runs").get(run_id)["state"] == "cancelled"
 
 
 @pytest.mark.parametrize("spec, state, action", [

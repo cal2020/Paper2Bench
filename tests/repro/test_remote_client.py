@@ -530,3 +530,27 @@ def test_invalid_runtime_result_is_durably_failed_before_submission(
     assert coordinator.completions[0] == coordinator.completions[1]
     assert coordinator.completions[1]["completion"]["predictions"] is None
     assert not (worker.spool / "pending.json").exists()
+
+
+def test_large_transfers_get_more_time_than_a_heartbeat(tmp_path, monkeypatch):
+    """A 14 MB assignment takes about 7 seconds on a 16 Mbit/s connection."""
+    allowed = {}
+    coordinator = Coordinator(assignment(lease_seconds=0.09))
+
+    def handle(request):
+        allowed[request.url.path] = request.extensions["timeout"]["read"]
+        return coordinator.handle(request)
+
+    def run_input(self, code, input_payload, spec, *, cancelled):
+        deadline = time.monotonic() + 3
+        while "/worker/heartbeat" not in allowed and time.monotonic() < deadline:
+            time.sleep(0.005)
+        return ExecutionResult(Predictions(ids=("test-1",), labels=("pos",)), {})
+
+    monkeypatch.setattr("paper2bench.repro.remote_client.DockerRunner.run_input", run_input)
+    worker, _ = client(tmp_path, monkeypatch, transport=httpx.MockTransport(handle))
+    assert worker.run_once()["state"] == "completed"
+    # The claim must still end well inside the server's 30 second lease.
+    assert 15 <= allowed["/worker/claim"] <= 20
+    assert allowed["/worker/complete"] >= 60
+    assert allowed["/worker/heartbeat"] <= 5

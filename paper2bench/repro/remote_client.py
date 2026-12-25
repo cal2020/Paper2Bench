@@ -43,6 +43,10 @@ from .runtime import (
 
 MAX_BODY_BYTES = 20 * 1024 * 1024
 MAX_CODE_BYTES = 1024 * 1024
+# Assignments and completions can hold many megabytes. The lease starts when the
+# server answers a claim, so a claim must finish well before those 30 seconds.
+_CLAIM_SECONDS = 20
+_COMPLETE_SECONDS = 60
 _RUN_ID = re.compile(r"[0-9a-f]{32}\Z")
 _WORKER_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 _CONTAINER_NAME = re.compile(r"paper2bench-[0-9a-f]{32}\Z")
@@ -562,6 +566,7 @@ class WorkerClient:
                     "token": pending.token,
                     "completion": pending.completion.model_dump(mode="json"),
                 },
+                timeout=_COMPLETE_SECONDS,
             )
         except _RemoteHTTPError as exc:
             if exc.status in {409, 410}:
@@ -610,6 +615,7 @@ class WorkerClient:
                         "images": list(self.images),
                         "max_memory_mb": self.max_memory_mb,
                     },
+                    timeout=_CLAIM_SECONDS,
                 )
                 if set(response) != {"assignment"}:
                     raise WorkerClientError("invalid_claim_response")
